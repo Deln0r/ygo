@@ -19,7 +19,10 @@ nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
 
-## [Unreleased]
+## [1.56.0] - 2026-12-01
+
+Commands only (`cmd/yserve/v1.56.0`, `cmd/ygo-server/v1.56.0`); the core library is unchanged since 1.55.0.
+
 
 **Upgrade impact** (`yserve`, `ygo-server`):
 - Their log lines go through `log/slog` on stderr, text by default (`time=... level=INFO msg="listening on" addr=[::]:8080` instead of `yserve: listening on :8080`); scripts that read them need updating. What still goes through the standard `log` package is logged at Warn.
@@ -2814,6 +2817,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.56.0]: https://github.com/Deln0r/ygo/releases/tag/v1.56.0
 [1.55.0]: https://github.com/Deln0r/ygo/releases/tag/v1.55.0
 [1.54.0]: https://github.com/Deln0r/ygo/releases/tag/v1.54.0
 [1.53.0]: https://github.com/Deln0r/ygo/releases/tag/v1.53.0
