@@ -285,7 +285,8 @@ func TestLog_NotUnderRegistryLock(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("deadlock: a line written under the registry lock called Stats")
+		// The cleanup would wait on the deadlocked server: end the run.
+		panic("deadlock: a line written under the registry lock called Stats")
 	}
 	h.wait(t, "backplane message of unknown kind", map[string]string{"doc": "doc"})
 }
@@ -427,7 +428,9 @@ func TestLog_UnauthorizedNeverLogsTheToken(t *testing.T) {
 	x := hpDial(t, wsURL)
 	x.send(t, "h", syncpkg.EncodeAuthToken(secretToken))
 	x.want(t, "h", syncpkg.MessageAuth)
-	h.wait(t, "refused: not authorized", map[string]string{"doc": "h", "transport": "hocuspocus"})
+	if r := h.wait(t, "refused: not authorized", map[string]string{"doc": "h", "transport": "hocuspocus"}); !strings.HasPrefix(r.attrs["socket"], "hp-") {
+		t.Fatalf("no socket: %v", r.attrs)
+	}
 	httpDo(t, http.MethodGet, syncURL+"g?token="+secretToken, nil, nil)
 	h.wait(t, "refused: not authorized", map[string]string{"doc": "g", "transport": "http"})
 	if strings.Contains(h.text(), secretToken) {
@@ -485,12 +488,14 @@ func TestLog_FramesThatEndAConnection(t *testing.T) {
 	wsURL, _ := startTestServer(t, server.Options{Logger: slog.New(h)})
 	c := dialClient(t, wsURL, "doc", 1)
 	c.read(t)
+	drain(c)                                          // completes the close handshake
 	c.write(t, syncpkg.EncodeSyncUpdate([]byte{255})) // an update that does not decode
 	r := h.wait(t, "connection closed: frame not handled", map[string]string{"doc": "doc", "transport": "ws"})
 	wantLevel(t, r, slog.LevelDebug)
 	if r.attrs["err"] == "" {
 		t.Fatal("no err")
 	}
+	h.wait(t, "connection closed", map[string]string{"conn": r.attrs["conn"], "cause": "closed by the server"})
 	c.close()
 
 	// A Hocuspocus provider on the y-websocket endpoint.
@@ -502,6 +507,12 @@ func TestLog_FramesThatEndAConnection(t *testing.T) {
 	// Hocuspocus: a socket closed for an invalid envelope, a document
 	// reset, an update acknowledged without being applied.
 	x := hpDial(t, wsURL)
+	hpSync(t, x, "u")
+	if err := x.ws.Write(x.ctx, websocket.MessageBinary, append(syncpkg.EncodeRoute("u"), 0, 7)); err != nil {
+		t.Fatal(err)
+	}
+	x.want(t, "u", syncpkg.MessageClose)
+	h.wait(t, "connection closed", map[string]string{"doc": "u", "cause": "unknown sync message"})
 	hpSync(t, x, "a")
 	x.send(t, "a", syncpkg.EncodeSyncUpdate([]byte{255}))
 	x.want(t, "a", syncpkg.MessageSyncStatus)
@@ -544,6 +555,29 @@ func TestLog_Handshake(t *testing.T) {
 	if strings.Contains(h.text(), "evil") {
 		t.Fatalf("the Origin is in the log:\n%s", h.text())
 	}
+	// The cause comes from what the server checks, not the error's text: an
+	// Upgrade header naming Origin, and a plain GET with a foreign Origin,
+	// are not WebSocket handshakes.
+	for _, hdr := range []map[string]string{{"Connection": "Upgrade", "Upgrade": "Origin"}, {"Origin": evil}} {
+		n := len(h.find("refused at the handshake"))
+		httpDo(t, http.MethodGet, httpURL+"/doc", nil, hdr)
+		waitFor(t, 5*time.Second, func() bool { return len(h.find("refused at the handshake")) > n })
+		if got := h.find("refused at the handshake")[n]; got.attrs["cause"] != "not a WebSocket handshake" {
+			t.Fatalf("%v: cause %q", hdr, got.attrs["cause"])
+		}
+	}
+}
+
+// TestLog_MalformedOriginPattern: one line at New for each malformed entry.
+func TestLog_MalformedOriginPattern(t *testing.T) {
+	h := &captureHandler{}
+	s := server.New(server.Options{Logger: slog.New(h), OriginPatterns: []string{"[bad", "*.good.example"}})
+	defer s.Close(context.Background())
+	got := h.find("OriginPatterns entry is malformed and never matches")
+	if len(got) != 1 || got[0].attrs["pattern"] != "[bad" {
+		t.Fatalf("%v", h.all())
+	}
+	wantLevel(t, got[0], slog.LevelWarn)
 }
 
 func TestLog_Versioning(t *testing.T) {
@@ -692,6 +726,8 @@ func TestLog_WriteFailed(t *testing.T) {
 	if r.attrs["err"] == "" {
 		t.Fatal("no err")
 	}
+	// Whichever goroutine noticed first, the end is the failed write.
+	h.wait(t, "connection closed", map[string]string{"conn": r.attrs["conn"], "cause": "write failed"})
 }
 
 // slowStore's loads wait for the request to end, then fail with an error

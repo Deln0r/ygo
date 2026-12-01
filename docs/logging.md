@@ -23,7 +23,7 @@ Server lines: tokens, request headers, query strings, Origin values, update and 
 
 Client lines: the client's URLs appear without user information and query (`?(query removed)`). The text of errors from the application's own token function is logged as returned.
 
-coder/websocket itself writes one line through the standard `log` package when an `OriginPatterns` entry is malformed; `Options.Logger` does not receive it.
+A malformed `OriginPatterns` entry never matches. The server says so once, at `New` (`OriginPatterns entry is malformed and never matches`, Warn, with `pattern`); coder/websocket also writes a line through the standard `log` package at every handshake it checks against that entry, which `Options.Logger` does not receive.
 
 ## Limited lines
 
@@ -48,14 +48,15 @@ A line a client or an outage can repeat once per update or per request is writte
 | `refused at a limit` | Warn, limited per cause | transport, cause (`server-conns`, `server-docs`, `doc-conns`), doc when known | `MaxConns`, `MaxDocs`, `MaxConnsPerDoc`. |
 | `connection opened` | Debug | doc, conn, transport, socket on Hocuspocus | `OnConnect` accepted (or there is none). Per document on a Hocuspocus socket. |
 | `connection closed` | Debug | doc, conn, transport, socket on Hocuspocus, cause, `duration` | The end of a connection `connection opened` logged. |
-| `connection closed` | Debug | conn, transport, cause | The server closed a Hocuspocus socket (an invalid frame, a timeout, a pending limit, a failed admission). |
-| `connection closed: write failed` | Debug | doc, conn, transport, err | A write to the client failed or timed out; any abrupt disconnect causes it. |
+| `connection closed` | Debug | conn, transport, cause | The server closed a Hocuspocus socket (an invalid frame, a timeout, a pending limit, a failed admission, `CloseDocument`); its documents' lines then say `closed by the server`. |
+| `connection closed: write failed` | Debug | doc, conn, transport, err | A write to the client failed or timed out; any abrupt disconnect causes it. The connection's `connection closed` then says `write failed` too, whichever side noticed first. |
 | `connection closed: frame not handled` | Debug | doc, conn, transport, err | A y-websocket frame that did not decode or apply. |
 | `connection closed: Hocuspocus client on the y-websocket endpoint` | Debug | doc, conn, transport | |
 | `document reset: frame not handled` | Debug | doc, conn, transport, err | A Hocuspocus document's frame failed; that document is reset, the socket stays. |
 | `update not applied` | Debug | doc, conn, transport, err | A Hocuspocus update that failed to apply; it is acknowledged, as Hocuspocus does. |
 | `refused: not authorized` | Debug | doc, transport, conn when one exists, socket on Hocuspocus | `OnConnect`, `OnAuthenticate`, `OnAuthenticateRequest`, `OnHTTPRequest` or `ReadOnly` (for an HTTP write) refused. |
-| `refused at the handshake` | Debug | transport, cause (`origin`, `not a WebSocket handshake`, `request body`) | `origin` when the Origin header fails the server's own check (the host, or `OriginPatterns`). |
+| `refused at the handshake` | Debug | transport, cause (`not a WebSocket handshake`, `origin`, `handshake failed`, `request body`) | From the request, not the error's text: no `Connection: upgrade` and `Upgrade: websocket`, then an Origin that fails the server's own check (the host, or `OriginPatterns`), then anything else (version, key). |
+| `OriginPatterns entry is malformed and never matches` | Warn | `pattern`, err | At `New`, once per entry. |
 
 No line is written while the server holds its document registry: a Handler may call back into the server (`Stats`, say).
 
@@ -63,4 +64,4 @@ A panic in an adopter's hook reaches net/http, which logs it to `http.Server.Err
 
 ## Client lines
 
-Without `OnError`, `client.Options.Logger` gets `client error` with doc and err: at Warn for a local persistence error, a refused update (`ErrUpdateRefused`) and a failed token refresh; at Debug for dial and connection errors, which repeat on every retry while offline.
+Without `OnError`, `client.Options.Logger` gets `client error` with doc and err: at Warn for a local persistence error (loading or storing), a refused update (`ErrUpdateRefused`) and a failed token refresh the server asked for; at Debug for whatever ends a connection attempt or a session, which repeats on every retry: dial errors, a refused token or a failed token function at connect, a dropped connection, a sync frame that does not apply. `err` is cut to 1,024 bytes. The user information and query of the configured URL are removed from it, whole and piece by piece (a parse error can quote a password as a port), and every URL in it is written without user information or query (one that does not parse, as `<scheme>://(url)`). Text the server chose (a permission-denied reason) is logged as received.

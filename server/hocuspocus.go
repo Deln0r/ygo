@@ -387,8 +387,12 @@ func (s *hocuspocusSession) releaseKey(key, cause string) {
 func (s *hocuspocusSession) releaseAll() {
 	// Defer each release so an adopter's panicking OnDisconnect cannot
 	// strand the other keys. Socket cleanup is independently deferred.
+	cause := "socket closed"
+	if s.transport.queue.terminalCause() == causeServerClose {
+		cause = "closed by the server"
+	}
 	for key := range s.keys {
-		defer s.releaseKey(key, "socket closed")
+		defer s.releaseKey(key, cause)
 	}
 }
 

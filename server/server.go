@@ -508,9 +508,10 @@ type Server struct {
 	// logSlots limit the lines a client or an outage can repeat (see
 	// logLimited); deferredLogs holds lines raised under docsMu, guarded by
 	// it; testNow replaces the limiter's clock in tests.
-	logSlots     [numLogEvents]logSlot
-	deferredLogs []deferredLog
-	testNow      func() int64
+	logSlots      [numLogEvents]logSlot
+	deferredLogs  []deferredLog
+	deferredCount atomic.Int32
+	testNow       func() int64
 
 	docsMu sync.Mutex
 	docs   map[string]*docState
@@ -640,6 +641,7 @@ func New(opts Options) *Server {
 		closeLimit: defaultCloseHandshakeLimit,
 		closedCh:   make(chan struct{}),
 	}
+	s.warnBadOriginPatterns()
 	s.startVersioning()
 	s.startAwarenessSweep()
 	s.startIdleSweep()
@@ -1055,10 +1057,10 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// connection's writer has exited and its socket is closed.
 	accepted := s.opts.OnConnect == nil
 	defer func() {
-		cause := c.endCause() // before the release sets its own
-		s.releaseConn(r.Context(), state, c)
+		pre := c.queue.terminalCause()       // before the release sets its own
+		s.releaseConn(r.Context(), state, c) // joins the writer
 		if accepted {
-			c.logClosed(cause)
+			c.logClosed(c.endCause(pre))
 		}
 		if accepted && s.opts.OnDisconnect != nil {
 			s.opts.OnDisconnect(c.idForLog, docName)
@@ -1688,6 +1690,9 @@ type conn struct {
 	// the goroutine that serves the connection.
 	opened  time.Time
 	readErr error
+	// writeErr is the write that failed, set by the writer before it exits;
+	// read only after releaseConn has joined it.
+	writeErr error
 }
 
 var connIDCounter atomic.Uint64
@@ -1777,6 +1782,7 @@ func (c *conn) writeLoop() {
 			c.queue.replied()
 		}
 		if err != nil {
+			c.writeErr = err // read after the writer is joined
 			// The cause goes in before the reply's caller learns of the
 			// error, so the read loop it wakes cannot choose its own close.
 			c.queue.terminate(causeWriteFailed) // kept if another cause came first

@@ -28,8 +28,10 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -944,25 +946,76 @@ func (c *Client) report(err error, level slog.Level) {
 	if !l.Enabled(ctx, level) {
 		return
 	}
-	l.LogAttrs(ctx, level, "client error", slog.String("doc", c.opts.DocName), slog.String("err", redactURLs(err.Error())))
+	l.LogAttrs(ctx, level, "client error", slog.String("doc", c.opts.DocName), slog.String("err", redactErr(c.opts.URL, err.Error())))
 }
 
-// urlInText matches a URL in an error's text: scheme, user information,
-// the rest up to a query, and the query.
-var urlInText = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s"@]*@)?([^\s"?]*)(\?[^\s"]*)?`)
+// maxLoggedErr bounds the err attribute of a client line.
+const maxLoggedErr = 1024
 
-// redactURLs removes the user information and query of every URL in text
-// (the dial errors quote the URL, in both its ws and http forms).
-func redactURLs(text string) string {
-	return urlInText.ReplaceAllStringFunc(text, func(m string) string {
-		p := urlInText.FindStringSubmatch(m)
-		out := p[1] + p[3]
-		if q := p[4]; q != "" {
-			out += "?(query removed)"
-			if strings.HasSuffix(q, ":") {
-				out += ":"
+// redactErr is an error's text for a log line: the user information of
+// the configured URL removed wherever it appears (as net/url reads it, up to
+// the last @, so a password holding @, / or spaces goes whole), every URL
+// then without user information or query (one that does not parse, without
+// its authority), cut to maxLoggedErr bytes.
+func redactErr(configured, text string) string {
+	if i := strings.Index(configured, "://"); i >= 0 {
+		rest := configured[i+3:]
+		var secret []string
+		if at := strings.LastIndex(rest, "@"); at > 0 {
+			text = strings.ReplaceAll(text, rest[:at+1], "")
+			secret = append(secret, rest[:at])
+			rest = rest[at+1:]
+		}
+		if q := strings.IndexAny(rest, "?#"); q >= 0 {
+			secret = append(secret, rest[q+1:])
+		}
+		// A parse error quotes pieces of them (a password as an invalid
+		// port, a query value as an invalid escape): each piece goes too.
+		var pieces []string
+		for _, s := range secret {
+			for _, p := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(":/?#@&=; ", r) }) {
+				if len(p) >= 4 {
+					pieces = append(pieces, p)
+				}
 			}
 		}
-		return out
-	})
+		slices.SortFunc(pieces, func(a, b string) int { return len(b) - len(a) })
+		for _, p := range pieces {
+			text = strings.ReplaceAll(text, p, "***")
+		}
+	}
+	text = urlInText.ReplaceAllStringFunc(text, redactURL)
+	if len(text) > maxLoggedErr {
+		cut := maxLoggedErr
+		for cut > 0 && text[cut]&0xC0 == 0x80 {
+			cut--
+		}
+		text = text[:cut] + "... (" + strconv.Itoa(len(text)) + " bytes)"
+	}
+	return text
+}
+
+// urlInText matches a URL in an error's text, up to a space or quote.
+var urlInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"]*`)
+
+// redactURL is m without user information, query and fragment; trailing
+// punctuation of the sentence is kept.
+func redactURL(m string) string {
+	tail := ""
+	for len(m) > 0 && strings.ContainsRune(":,;.)", rune(m[len(m)-1])) {
+		tail = m[len(m)-1:] + tail
+		m = m[:len(m)-1]
+	}
+	scheme := m[:strings.Index(m, "://")]
+	u, err := url.Parse(m)
+	if err != nil {
+		return scheme + "://(url)" + tail
+	}
+	q := u.RawQuery != "" || u.ForceQuery || u.Fragment != ""
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	out := u.String()
+	if q {
+		out += "?(query removed)"
+	}
+	return out + tail
 }

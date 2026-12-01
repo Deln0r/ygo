@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -103,8 +104,8 @@ func (s *Server) logLimited(ev logEvent, level slog.Level, msg string, attrs ...
 		return
 	}
 	slot := &s.logSlots[ev]
-	now := s.monoNow()
 	last := slot.last.Load()
+	now := s.monoNow()
 	if last != 0 && now-last < int64(logEvery) {
 		slot.suppressed.Add(1)
 		return
@@ -166,12 +167,17 @@ type deferredLog struct {
 // logLater queues a limited line. The caller holds docsMu.
 func (s *Server) logLater(ev logEvent, level slog.Level, msg string, attrs ...slog.Attr) {
 	s.deferredLogs = append(s.deferredLogs, deferredLog{ev, level, msg, attrs})
+	s.deferredCount.Add(1)
 }
 
 // flushDeferredLogs writes the lines queued under docsMu. The caller does
-// not hold it.
+// not hold it. With nothing queued it takes no lock.
 func (s *Server) flushDeferredLogs() {
+	if s.deferredCount.Load() == 0 {
+		return
+	}
 	s.docsMu.Lock()
+	s.deferredCount.Store(0)
 	lines := s.deferredLogs
 	s.deferredLogs = nil
 	s.docsMu.Unlock()
@@ -266,10 +272,37 @@ func (s *Server) logHandshake(transport, cause string) {
 // handshakeCause names why an upgrade r failed, from what the server
 // checks rather than the error's text: a foreign Origin, or anything else.
 func (s *Server) handshakeCause(r *http.Request) string {
+	if !headerHasToken(r.Header, "Connection", "upgrade") || !headerHasToken(r.Header, "Upgrade", "websocket") {
+		return "not a WebSocket handshake"
+	}
 	if checkOrigin(r, s.opts.OriginPatterns) != nil {
 		return "origin"
 	}
-	return "not a WebSocket handshake"
+	return "handshake failed"
+}
+
+// headerHasToken reports whether a comma-separated header holds token,
+// ignoring case.
+func headerHasToken(h http.Header, key, token string) bool {
+	for _, v := range h.Values(key) {
+		for _, t := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(t), token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// warnBadOriginPatterns writes one line at New for each malformed
+// OriginPatterns entry: it never matches, and coder/websocket logs it
+// through the log package at every handshake.
+func (s *Server) warnBadOriginPatterns() {
+	for _, p := range s.opts.OriginPatterns {
+		if _, err := path.Match(p, ""); err != nil {
+			s.logAt(slog.LevelWarn, "OriginPatterns entry is malformed and never matches", slog.String("pattern", p), errAttr(err))
+		}
+	}
 }
 
 func (s *Server) logHandshakeLine(transport, cause string) {
@@ -289,17 +322,21 @@ func (c *conn) logClosed(cause string) {
 	c.server.logAt(slog.LevelDebug, "connection closed", attrs...)
 }
 
-// endCause names how a y-websocket connection ended. Read it before the
-// release, which stops the queue with its own cause.
-func (c *conn) endCause() string {
-	switch c.queue.terminalCause() {
+// endCause names how a y-websocket connection ended: pre is its queue's
+// cause read before the release (which sets its own), and the writer has
+// been joined. A failed write closes the transport, so the read loop may
+// notice first; the write still names the end.
+func (c *conn) endCause(pre closeCause) string {
+	switch pre {
 	case causeQueueFull:
 		return "send queue full"
 	case causeQueueStalled:
 		return "send queue stalled"
-	case causeWriteFailed:
+	}
+	if c.writeErr != nil || pre == causeWriteFailed {
 		return "write failed"
-	case causeServerClose:
+	}
+	if pre == causeServerClose {
 		return "closed by the server"
 	}
 	if c.readErr != nil {
@@ -339,7 +376,12 @@ func (c *conn) logSlowClose(cause closeCause, writeErr error) {
 		s.logLimited(evQueueFull, slog.LevelWarn, "connection closed: too slow", append(c.connAttrs(), slog.String("cause", "send queue full"))...)
 	case causeQueueStalled:
 		s.logLimited(evQueueStalled, slog.LevelWarn, "connection closed: too slow", append(c.connAttrs(), slog.String("cause", "send queue stalled"))...)
-	case causeWriteFailed:
+	case causeWriteFailed, causeReleased:
+		// A failed write closes the transport, so the read loop may
+		// release the connection before the writer sets its cause.
+		if cause == causeReleased && writeErr == nil {
+			return
+		}
 		attrs := c.connAttrs()
 		if writeErr != nil {
 			attrs = append(attrs, errAttr(writeErr))

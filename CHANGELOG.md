@@ -21,7 +21,7 @@ listed in the core's entries.
 
 ## [Unreleased]
 
-**Upgrade impact**: the server's log lines go through `log/slog`. With no `Options.Logger` and an untouched `slog.Default()` they still reach the standard `log` output, in a new form (`WARN backplane publish failed doc=notes kind=0 err=...` instead of `server: backplane publish for "notes": ...`). New lines at Warn and Error appear by default: documents that fail to load, flushes that fail on idle, unload and close, clients closed for being too slow, refusals at `MaxConns`, `MaxDocs` and `MaxConnsPerDoc`, and on the client without `OnError`, refused updates and failed token refreshes.
+**Upgrade impact**: the server's log lines go through `log/slog`. With no `Options.Logger` and an untouched `slog.Default()` they still reach the standard `log` output, in a new form (`WARN backplane publish failed doc=notes kind=0 err=...` instead of `server: backplane publish for "notes": ...`). New lines at Warn and Error appear by default: documents that fail to load, flushes that fail on idle, unload and close, clients closed for being too slow, refusals at `MaxConns`, `MaxDocs` and `MaxConnsPerDoc`, and on the client without `OnError`, refused updates, failed token refreshes and a local store that fails to load (silent until now). The client's persistence line `client: local persistence: <err>` is now `client error` with `doc` and `err`. A malformed `OriginPatterns` entry gets a Warn at `New`.
 
 ### Added
 

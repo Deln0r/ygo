@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Deln0r/ygo/internal/memstore"
 )
 
 type recordsHandler struct {
@@ -82,6 +84,24 @@ func TestLog_ErrBounded(t *testing.T) {
 	if got := errAttr(errors.New(strings.Repeat("e", 5000))).Value.String(); len(got) > maxLoggedErr+40 {
 		t.Fatalf("%d bytes", len(got))
 	}
+	if got := errAttrDoc("doc", errors.New(strings.Repeat("e", 5000))).Value.String(); len(got) > maxLoggedErr+40 {
+		t.Fatalf("errAttrDoc: %d bytes", len(got))
+	}
+}
+
+// TestLog_OneVersionLinePerSweep: three documents failing in one sweep give
+// one line.
+func TestLog_OneVersionLinePerSweep(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h), VersionInterval: time.Hour}}
+	for _, name := range []string{"a", "b", "c"} {
+		s.markVersionDirty(name)
+	}
+	// Nothing is stored: every save fails (persist.ErrUnknownDocument).
+	s.sweepVersions(context.Background(), memstore.New())
+	if len(h.msgs) != 1 || !strings.Contains(h.msgs[0], "failed=3") {
+		t.Fatalf("%q", h.msgs)
+	}
 }
 
 // TestLog_SocketWithoutDocument: the Hocuspocus socket's writer closes it
@@ -131,5 +151,90 @@ func TestLog_LimiterConcurrent(t *testing.T) {
 	s.logLimited(evNotStored, slog.LevelError, "x")
 	if len(h.msgs) != 2 || h.msgs[1] != "x suppressed=999" {
 		t.Fatalf("%q", h.msgs)
+	}
+}
+
+// TestLog_LimiterOneWinner: goroutines that all saw the slot free write one
+// line between them; the next carries the others.
+func TestLog_LimiterOneWinner(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h)}}
+	const n = 8
+	var arrived sync.WaitGroup
+	arrived.Add(n)
+	release := make(chan struct{})
+	s.testNow = func() int64 {
+		arrived.Done()
+		<-release
+		return 1
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.logLimited(evNotStored, slog.LevelError, "x")
+		}()
+	}
+	arrived.Wait() // every goroutine has read the slot as free
+	close(release)
+	wg.Wait()
+	if len(h.msgs) != 1 {
+		t.Fatalf("%d lines, want 1: %q", len(h.msgs), h.msgs)
+	}
+	s.testNow = func() int64 { return 1 + int64(time.Second) }
+	s.logLimited(evNotStored, slog.LevelError, "x")
+	if len(h.msgs) != 2 {
+		t.Fatalf("%q", h.msgs)
+	}
+	// A loser may count itself before the winner reads the count: only the
+	// total over the lines is exact.
+	total := 0
+	for _, m := range h.msgs {
+		var k int
+		if _, err := fmt.Sscanf(m, "x suppressed=%d", &k); err == nil {
+			total += k
+		}
+	}
+	if total != n-1 {
+		t.Fatalf("suppressed %d in total, want %d: %q", total, n-1, h.msgs)
+	}
+}
+
+// TestLog_LoadFailedSkipsAnEndedRequest: a load that failed after its
+// request ended is not logged, whatever the error.
+func TestLog_LoadFailedSkipsAnEndedRequest(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h)}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.logLoadFailed(ctx, transportWS, "doc", errors.New("driver: interrupted"))
+	s.logLoadFailed(context.Background(), transportWS, "doc", errDocClosing)
+	if len(h.msgs) != 0 {
+		t.Fatalf("%q", h.msgs)
+	}
+	s.logLoadFailed(context.Background(), transportWS, "doc", errors.New("disk"))
+	if len(h.msgs) != 1 {
+		t.Fatalf("%q", h.msgs)
+	}
+}
+
+// TestLog_EndCause: a failed write names the end whichever goroutine
+// noticed first; a server close is not a release.
+func TestLog_EndCause(t *testing.T) {
+	c := &conn{queue: newSendQueue(1, 1, time.Second)}
+	c.writeErr = errors.New("i/o timeout")
+	if got := c.endCause(causeReleased); got != "write failed" {
+		t.Fatalf("release first: %q", got)
+	}
+	if got := c.endCause(causeNone); got != "write failed" {
+		t.Fatalf("no cause yet: %q", got)
+	}
+	c.writeErr = nil
+	if got := c.endCause(causeServerClose); got != "closed by the server" {
+		t.Fatalf("%q", got)
+	}
+	if got := c.endCause(causeQueueFull); got != "send queue full" {
+		t.Fatalf("%q", got)
 	}
 }

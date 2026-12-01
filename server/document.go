@@ -509,7 +509,7 @@ func (s *Server) closeDocument(st *docState) {
 	// its keys and their frames in progress.
 	for _, c := range st.snapshotConns() {
 		if c.session != nil {
-			c.session.transport.closeFromServer(websocket.StatusGoingAway, closedByServerReason)
+			c.session.closeSocket(websocket.StatusGoingAway, closedByServerReason)
 		} else {
 			c.closeFromServer(websocket.StatusGoingAway, closedByServerReason)
 		}

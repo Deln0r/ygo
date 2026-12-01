@@ -507,10 +507,17 @@
 - **Where:** `server/log.go`, `docs/logging.md`.
 - **What:**
   - Limited lines (one a second per event) report the lines skipped since the previous one on the next line; those skipped after the last failure are never reported. Under concurrency only the total is exact. The limit is per event, not per document, so a second document's failure within the second shows only in `suppressed`.
-  - Store, `OnLoadDocument` and Backplane error text is logged as returned; an adapter that puts secrets in its errors puts them in the log.
+  - Store, `OnLoadDocument` and Backplane error text is logged as returned (bounded); an adapter that puts secrets in its errors puts them in the log. On the client, text the server chose (a permission-denied reason) is logged as received.
+  - A malformed `OriginPatterns` entry is reported once at `New`, but coder/websocket also writes a line through the standard `log` package at every handshake that checks it.
   - Documents loaded and unloaded are not logged.
   - `yserve` and `ygo-server` take no log flags until their next release.
 - **When to address:** a per-document limit if operators need every failing document named; document lifecycle lines if asked.
+
+### TestHocuspocusAwarenessBackplaneAndSweep failed once in CI
+
+- **Where:** `server/hocuspocus_test.go` (`TestHocuspocusAwarenessBackplaneAndSweep`), CI run 46596378236 (Go 1.27.4, linux), 1 December 2026.
+- **What:** the test failed in 0.01 s with "sweep did not remove presence": the second presence message the Hocuspocus key on the other instance received was not the sweep's removal (which cannot arrive before the one-second sweep interval) and left the relayed state in place. The commit changed no server code. 300 runs under `-race` at one and two CPUs (Go 1.26.3, macOS), 300 at two and four CPUs (Go 1.27.4, linux/arm64 in Docker) and 200 plain runs did not reproduce it; a rerun of the job passed; it had not failed in the 60 CI runs before.
+- **When to address:** find which presence message a Hocuspocus key can receive right after a relayed one (a reproduction under Go 1.27 on linux first); until then a CI failure of this test is rerun.
 
 ### Persistence: every SyncUpdate is stored as a separate row
 

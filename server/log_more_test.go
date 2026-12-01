@@ -236,6 +236,60 @@ func TestLog_HugeNameBounded(t *testing.T) {
 	if size > 2048 {
 		t.Fatalf("line of %d bytes", size)
 	}
+	if strings.Contains(r.attrs["err"], strings.Repeat("n", 300)) {
+		t.Fatalf("err carries %d bytes of the name", strings.Count(r.attrs["err"], "n"))
+	}
+}
+
+// nameStore's writes fail with the document's name in the error.
+type nameStore struct{ *memstore.Store }
+
+func (nameStore) StoreUpdate(_ context.Context, name string, _ []byte) error {
+	return fmt.Errorf("store %q: full", name)
+}
+
+// TestLog_HugeNameInAStoreError: the name an error quotes is cut as doc is.
+func TestLog_HugeNameInAStoreError(t *testing.T) {
+	h := &captureHandler{}
+	url, _ := startTestServer(t, server.Options{Logger: slog.New(h), ReadLimit: 4 << 20, Store: nameStore{memstore.New()}})
+	x := hpDial(t, url)
+	x.ws.SetReadLimit(-1) // replies carry the name
+	key := strings.Repeat("n", 100000)
+	hpSync(t, x, key)
+	x.send(t, key, syncpkg.EncodeSyncUpdate(hpUpdate(t, "v")))
+	r := h.wait(t, "update not stored", nil)
+	if strings.Contains(r.attrs["err"], strings.Repeat("n", 300)) || !strings.Contains(r.attrs["err"], "full") {
+		t.Fatalf("err %d bytes: %.120q", len(r.attrs["err"]), r.attrs["err"])
+	}
+}
+
+// TestLog_RefusalCausesLimitedApart: two causes within one second each get
+// their line.
+func TestLog_RefusalCausesLimitedApart(t *testing.T) {
+	h := &captureHandler{}
+	wsURL, s := startTestServer(t, server.Options{Logger: slog.New(h), MaxDocs: 1, MaxConnsPerDoc: 1})
+	server.SetLogClock(s, (&stepClock{}).now)
+	c := dialClient(t, wsURL, "a", 1)
+	drain(c)
+	defer c.close()
+	dialExpectClose(t, wsURL, "a")
+	dialExpectClose(t, wsURL, "b")
+	h.wait(t, "refused at a limit", map[string]string{"cause": "doc-conns"})
+	h.wait(t, "refused at a limit", map[string]string{"cause": "server-docs"})
+}
+
+// TestLog_CloseDocumentOnAHocuspocusSocket: the socket's close is logged
+// and its documents end closed by the server.
+func TestLog_CloseDocumentOnAHocuspocusSocket(t *testing.T) {
+	h := &captureHandler{}
+	url, s := startTestServer(t, server.Options{Logger: slog.New(h)})
+	x := hpDial(t, url)
+	hpSync(t, x, "d")
+	if err := s.CloseDocument(context.Background(), "d", true); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(t, "connection closed", map[string]string{"transport": "hocuspocus", "cause": "document closed by the server"})
+	h.wait(t, "connection closed", map[string]string{"doc": "d", "cause": "closed by the server"})
 }
 
 // TestLog_EveryAuthRefusalWithoutTheToken: every refusal site, none logging
