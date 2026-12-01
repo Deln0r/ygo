@@ -95,6 +95,7 @@ type config struct {
 	tokenSet                    bool
 	readOnly                    bool
 	open                        bool
+	needLoopback                bool // anonymous HTTP writes: serve only on a loopback socket
 	logFormat, logLevel         string
 }
 
@@ -140,8 +141,14 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 	}
 	if cfg.httpSync {
 		logger.Warn("HTTP sync is on: the WebSocket endpoint on the same URLs takes no token, so -http-sync-token guards HTTP only")
-		if !cfg.tokenSet {
-			logger.Warn("HTTP sync is open: anyone who reaches the server can read and write documents over HTTP (set -http-sync-token or " + tokenEnv + ")")
+		switch {
+		case cfg.tokenSet:
+		case cfg.open:
+			logger.Warn("HTTP sync is open (-http-sync-open): anyone who reaches yserve can read and write documents over HTTP; authentication must happen in front of it")
+		case cfg.readOnly:
+			logger.Warn("HTTP sync reads are open: anyone who reaches yserve can read documents over HTTP")
+		default:
+			logger.Warn("HTTP sync is open on a loopback address: anyone on this host can read and write documents over HTTP")
 		}
 		if cfg.storePath == "" && !cfg.readOnly {
 			logger.Warn("in memory: every document written over HTTP stays resident (and holds a -max-docs slot) until the server stops")
@@ -151,11 +158,19 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 	srv := server.New(serverOptions(cfg, store, logger))
 	handler := newHandler(cfg, srv, logger)
 
-	ln, err := net.Listen("tcp", cfg.addr)
+	ln, err := listen("tcp", cfg.addr)
 	if err != nil {
 		logger.Error("listen", "addr", cfg.addr, "err", err.Error())
 		_ = srv.Close(context.Background())
 		return 1
+	}
+	// The address the name resolved to decides, not the name: a hosts file
+	// can map localhost elsewhere.
+	if cfg.needLoopback && !boundLoopback(ln.Addr()) {
+		logger.Error("refusing to serve: -http-sync without a token bound a non-loopback address", "addr", ln.Addr().String())
+		_ = ln.Close()
+		_ = srv.Close(context.Background())
+		return 2
 	}
 	httpSrv := newHTTPServer(handler, logger)
 	served := make(chan error, 1)
@@ -277,15 +292,18 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		return usage("-http-sync-token, -http-sync-read-only and -http-sync-open need -http-sync")
 	}
 	if cfg.open && (cfg.tokenSet || cfg.readOnly) {
-		return usage("-http-sync-open is for writes without a token: drop it, or the token and -http-sync-read-only")
-	}
-	// Secure by default: anonymous HTTP writes only on a loopback address,
-	// or when -http-sync-open says authentication happens in front.
-	if cfg.httpSync && !cfg.tokenSet && !cfg.readOnly && !cfg.open && !loopbackAddr(cfg.addr) {
-		return usage("-http-sync on " + cfg.addr + " would take writes from anyone: set a token (-http-sync-token or " + tokenEnv + "), -http-sync-read-only, or -http-sync-open if authentication happens in front of yserve")
+		return usage("-http-sync-open is for writes without a token: drop it, or the token (-http-sync-token or " + tokenEnv + ") and -http-sync-read-only")
 	}
 	if cfg.httpSync && cfg.storePath == "" && !cfg.readOnly && !cfg.tokenSet {
-		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops, so anyone could fill it: pass -store, a token (-http-sync-token) or -http-sync-read-only")
+		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops, so anyone could fill it: pass -store, a token (-http-sync-token or " + tokenEnv + ") or -http-sync-read-only")
+	}
+	// HTTP sync writes without a token only on a loopback address, or when
+	// -http-sync-open says authentication happens in front. (The WebSocket
+	// endpoint takes no token either way.) The address is not echoed: an
+	// unset variable can put the next flag, a token, in its place.
+	cfg.needLoopback = cfg.httpSync && !cfg.tokenSet && !cfg.readOnly && !cfg.open
+	if cfg.needLoopback && !loopbackAddr(cfg.addr) {
+		return usage("-http-sync without a token on a non-loopback -addr would take HTTP writes from anyone: set a token (-http-sync-token or " + tokenEnv + "), -http-sync-read-only, or -http-sync-open if authentication happens in front of yserve")
 	}
 	if cfg.versionInterval > 0 && cfg.storePath == "" {
 		return usage("-version-interval requires -store")
@@ -585,4 +603,13 @@ func loopbackAddr(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// listen is net.Listen; a test replaces it to bind where a name would.
+var listen = net.Listen
+
+// boundLoopback reports whether a listener's address is a loopback IP.
+func boundLoopback(a net.Addr) bool {
+	tcp, ok := a.(*net.TCPAddr)
+	return ok && tcp.IP.IsLoopback()
 }

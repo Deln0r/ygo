@@ -704,11 +704,94 @@ func TestSlowResponseKeepsTheConnection(t *testing.T) {
 func TestLoopbackAddr(t *testing.T) {
 	for addr, want := range map[string]bool{
 		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "192.168.1.2:8080": false, "example.com:80": false,
+		"localhost.example.com:80": false, "notlocalhost:80": false, "[fe80::1]:80": false, "[fe80::1%lo0]:80": false,
 		"127.0.0.1:8080": true, "127.1.2.3:0": true, "localhost:8080": true, "LOCALHOST:1": true, "[::1]:8080": true,
-		"nonsense": false,
+		"[::ffff:127.0.0.1]:80": true,
+		"nonsense":              false,
 	} {
 		if got := loopbackAddr(addr); got != want {
 			t.Errorf("%s: %v, want %v", addr, got, want)
 		}
+	}
+}
+
+func TestBoundLoopback(t *testing.T) {
+	for addr, want := range map[net.Addr]bool{
+		&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1}:  true,
+		&net.TCPAddr{IP: net.ParseIP("::1"), Port: 1}:        true,
+		&net.TCPAddr{IP: net.ParseIP("172.17.0.3"), Port: 1}: false,
+		&net.TCPAddr{IP: net.IPv6zero, Port: 1}:              false,
+		&net.UnixAddr{Name: "/tmp/x", Net: "unix"}:           false,
+	} {
+		if got := boundLoopback(addr); got != want {
+			t.Errorf("%v: %v, want %v", addr, got, want)
+		}
+	}
+}
+
+// TestRefusalReasons: each refusal names its own reason, and none prints
+// the -addr value (it can be a token shifted in by an unset variable).
+func TestRefusalReasons(t *testing.T) {
+	envTok := func(k string) (string, bool) { return "env-tok", k == tokenEnv }
+	for _, tc := range []struct {
+		name string
+		args []string
+		env  func(string) (string, bool)
+		want string
+	}{
+		{"in memory on loopback", []string{"-addr", "127.0.0.1:8080", "-http-sync"}, noEnv, "without -store"},
+		{"in memory with -http-sync-open", []string{"-http-sync", "-http-sync-open"}, noEnv, "without -store"},
+		{"public, no token", []string{"-http-sync", "-store", "x.db"}, noEnv, "non-loopback -addr"},
+		{"open with the environment's token", []string{"-http-sync", "-store", "x.db", "-http-sync-open"}, envTok, "-http-sync-open is for writes without a token"},
+		{"addr holding a token", []string{"-addr", "-http-sync-token=s3cr3t", "-http-sync", "-store", "x.db"}, noEnv, "non-loopback -addr"},
+	} {
+		var out bytes.Buffer
+		_, code, ok := parseConfig(tc.args, &out, tc.env)
+		if ok || code != 2 || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s: code %d ok %v, want a refusal naming %q:\n%s", tc.name, code, ok, tc.want, out.String())
+		}
+		if strings.Contains(out.String(), "s3cr3t") {
+			t.Errorf("%s: printed the -addr value", tc.name)
+		}
+	}
+	// localhost binds the loopback interface here and starts.
+	addr, logs := start(t, noEnv, append(store(t), "-http-sync")...)
+	_ = addr
+	if !strings.Contains(logs.String(), "open on a loopback address") {
+		t.Errorf("no loopback warning:\n%s", logs)
+	}
+	_, openLogs := start(t, noEnv, append(store(t), "-http-sync", "-http-sync-open")...)
+	if !strings.Contains(openLogs.String(), "-http-sync-open") || strings.Contains(openLogs.String(), "set -http-sync-token") {
+		t.Errorf("open warning:\n%s", openLogs)
+	}
+	_, roLogs := start(t, noEnv, append(store(t), "-http-sync", "-http-sync-read-only")...)
+	if !strings.Contains(roLogs.String(), "reads are open") || strings.Contains(roLogs.String(), "read and write") {
+		t.Errorf("read-only warning:\n%s", roLogs)
+	}
+}
+
+// elsewhere is a loopback listener that reports another address, as one
+// bound through a hosts file mapping localhost elsewhere would.
+type elsewhere struct{ net.Listener }
+
+func (elsewhere) Addr() net.Addr { return &net.TCPAddr{IP: net.ParseIP("172.17.0.3"), Port: 8080} }
+
+// TestBoundAddressDecides: a name that passes as loopback but binds another
+// address is refused before serving.
+func TestBoundAddressDecides(t *testing.T) {
+	restoreDefaults(t)
+	prev := listen
+	listen = func(network, addr string) (net.Listener, error) {
+		ln, err := net.Listen(network, "127.0.0.1:0")
+		return elsewhere{ln}, err
+	}
+	t.Cleanup(func() { listen = prev })
+	var out syncBuffer
+	// Bounded: a server that does not refuse serves until the context ends.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	code := run(ctx, append(store(t), "-addr", "localhost:8080", "-http-sync"), &out, noEnv, nil)
+	if code != 2 || !strings.Contains(out.String(), "refusing to serve") {
+		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 }

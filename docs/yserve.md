@@ -386,12 +386,21 @@ curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/te
   takes no token, so anyone who can reach the server can still read and write
   over WebSocket; yserve says so at start. Put yserve behind something that
   authenticates both, or embed the `server` package with your own hooks.
-- **Secure by default.** Writable HTTP sync without a token starts only on a
-  loopback address (`-addr 127.0.0.1:8080`). On any other address, yserve
-  refuses to start unless it has a token, `-http-sync-read-only`, or
+- **HTTP writes need a token by default.** Writable HTTP sync without a
+  token serves only on a loopback address (`-addr 127.0.0.1:8080`), judged by
+  the address the listener actually bound, so a hosts file that maps
+  `localhost` elsewhere is refused too. On any other address yserve refuses
+  to start unless it has a token, `-http-sync-read-only`, or
   `-http-sync-open` (authentication happens in front of it: a proxy, a
-  private network). Without a token it warns that HTTP sync is open. A token
-  given empty (flag or environment) refuses to start.
+  private network). This covers HTTP sync only: the WebSocket endpoint on the
+  same URLs still takes anonymous writes, and the default `-addr` is still
+  every interface. Without a token yserve warns that HTTP sync is open. A
+  token given empty (flag or environment) refuses to start.
+- **In a container** the loopback exemption does not help: a port published
+  with `-p` reaches the container's interface, not its loopback. Give yserve
+  a token there, or `-http-sync-open` behind an authenticating proxy. On a
+  host, a loopback bind behind a proxy on the same host is as open as that
+  proxy.
 - **Without `-store`** a document written over HTTP stays in memory, and
   holds a `-max-docs` slot, until the server stops (a write is never
   dropped), so anonymous writers could fill the server: writable HTTP sync

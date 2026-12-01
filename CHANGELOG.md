@@ -23,11 +23,15 @@ listed in the core's entries.
 
 Commands only (`cmd/yserve/v1.56.1`); the core library is unchanged since 1.55.0.
 
-**Upgrade impact** (`yserve -http-sync`): writable HTTP sync without a token now starts only on a loopback address. On any other address (`-addr :8080`, the default, included) yserve refuses to start unless it has a token (`-http-sync-token` or `YSERVE_HTTP_SYNC_TOKEN`), `-http-sync-read-only`, or the new `-http-sync-open`. 1.56.0 started open with a warning.
+**Upgrade impact** (`yserve -http-sync`): writable HTTP sync without a token now serves only on a loopback address, judged by the address the listener bound. On any other address (`-addr :8080`, the default, included) yserve refuses to start unless it has a token (`-http-sync-token` or `YSERVE_HTTP_SYNC_TOKEN`), `-http-sync-read-only`, or the new `-http-sync-open`. 1.56.0 started open with a warning. This covers HTTP sync only: the WebSocket endpoint on the same URLs still takes anonymous writes, as before.
 
 ### Added
 
-- `yserve -http-sync-open`: writes over HTTP without a token on a non-loopback address, for when authentication happens in front of yserve. It conflicts with a token and with `-http-sync-read-only`.
+- `yserve -http-sync-open`: writes over HTTP without a token on a non-loopback address, for when authentication happens in front of yserve. It conflicts with a token (flag or environment) and with `-http-sync-read-only`.
+
+### Changed
+
+- yserve's start-up warnings say what is open: writes on a loopback address, writes under `-http-sync-open`, or reads only; refusals no longer print the `-addr` value.
 
 ## [1.56.0] - 2026-12-01
 
