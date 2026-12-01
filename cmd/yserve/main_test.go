@@ -314,7 +314,18 @@ func TestParseConfig(t *testing.T) {
 		{"read-only without http-sync", []string{"-http-sync-read-only"}, noEnv, 2, false},
 		{"http-sync in memory, writable, no token", []string{"-http-sync", "-max-docs", "1"}, noEnv, 2, false},
 		{"http-sync in memory with a token", []string{"-http-sync", "-http-sync-token", "t"}, noEnv, 0, true},
-		{"http-sync with a store", []string{"-http-sync", "-store", "x.db"}, noEnv, 0, true},
+		{"http-sync with a store on every interface, no token", []string{"-http-sync", "-store", "x.db"}, noEnv, 2, false},
+		{"http-sync with a store on 0.0.0.0, no token", []string{"-addr", "0.0.0.0:8080", "-http-sync", "-store", "x.db"}, noEnv, 2, false},
+		{"http-sync with a store on 127.0.0.1", []string{"-addr", "127.0.0.1:8080", "-http-sync", "-store", "x.db"}, noEnv, 0, true},
+		{"http-sync with a store on localhost", []string{"-addr", "localhost:8080", "-http-sync", "-store", "x.db"}, noEnv, 0, true},
+		{"http-sync with a store on ::1", []string{"-addr", "[::1]:8080", "-http-sync", "-store", "x.db"}, noEnv, 0, true},
+		{"http-sync with a store and a token", []string{"-http-sync", "-store", "x.db", "-http-sync-token", "t"}, noEnv, 0, true},
+		{"http-sync read-only on every interface", []string{"-http-sync", "-store", "x.db", "-http-sync-read-only"}, noEnv, 0, true},
+		{"http-sync open on every interface", []string{"-http-sync", "-store", "x.db", "-http-sync-open"}, noEnv, 0, true},
+		{"open with a token", []string{"-http-sync", "-store", "x.db", "-http-sync-open", "-http-sync-token", "t"}, noEnv, 2, false},
+		{"open and read-only", []string{"-http-sync", "-store", "x.db", "-http-sync-open", "-http-sync-read-only"}, noEnv, 2, false},
+		{"open without http-sync", []string{"-http-sync-open"}, noEnv, 2, false},
+		{"open in memory", []string{"-http-sync", "-http-sync-open"}, noEnv, 2, false},
 		{"http-sync in memory read-only", []string{"-http-sync", "-http-sync-read-only"}, noEnv, 0, true},
 		{"bad log level", []string{"-log-level", "loud"}, noEnv, 2, false},
 		{"bad log format", []string{"-log-format", "xml"}, noEnv, 2, false},
@@ -686,6 +697,18 @@ func TestSlowResponseKeepsTheConnection(t *testing.T) {
 		resp.Body.Close()
 		if i < 2 && time.Since(began) < 200*time.Millisecond {
 			t.Fatalf("the download took %v, not past the timeout", time.Since(began))
+		}
+	}
+}
+
+func TestLoopbackAddr(t *testing.T) {
+	for addr, want := range map[string]bool{
+		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "192.168.1.2:8080": false, "example.com:80": false,
+		"127.0.0.1:8080": true, "127.1.2.3:0": true, "localhost:8080": true, "LOCALHOST:1": true, "[::1]:8080": true,
+		"nonsense": false,
+	} {
+		if got := loopbackAddr(addr); got != want {
+			t.Errorf("%s: %v, want %v", addr, got, want)
 		}
 	}
 }

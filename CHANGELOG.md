@@ -19,6 +19,16 @@ nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
 
+## [1.56.1] - 2026-12-01
+
+Commands only (`cmd/yserve/v1.56.1`); the core library is unchanged since 1.55.0.
+
+**Upgrade impact** (`yserve -http-sync`): writable HTTP sync without a token now starts only on a loopback address. On any other address (`-addr :8080`, the default, included) yserve refuses to start unless it has a token (`-http-sync-token` or `YSERVE_HTTP_SYNC_TOKEN`), `-http-sync-read-only`, or the new `-http-sync-open`. 1.56.0 started open with a warning.
+
+### Added
+
+- `yserve -http-sync-open`: writes over HTTP without a token on a non-loopback address, for when authentication happens in front of yserve. It conflicts with a token and with `-http-sync-read-only`.
+
 ## [1.56.0] - 2026-12-01
 
 Commands only (`cmd/yserve/v1.56.0`, `cmd/ygo-server/v1.56.0`); the core library is unchanged since 1.55.0.
@@ -2817,6 +2827,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.56.1]: https://github.com/Deln0r/ygo/releases/tag/v1.56.1
 [1.56.0]: https://github.com/Deln0r/ygo/releases/tag/v1.56.0
 [1.55.0]: https://github.com/Deln0r/ygo/releases/tag/v1.55.0
 [1.54.0]: https://github.com/Deln0r/ygo/releases/tag/v1.54.0

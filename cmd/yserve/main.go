@@ -18,6 +18,7 @@
 //	       [-doc-idle-timeout D] [-max-idle-docs N]
 //	       [-origins PATTERNS]
 //	       [-http-sync] [-http-sync-token TOKEN] [-http-sync-read-only]
+//	       [-http-sync-open]
 //	       [-log-format text|json] [-log-level debug|info|warn|error]
 //
 // Without -store the server runs purely in-memory; documents are lost
@@ -40,7 +41,9 @@
 // request is sync over HTTP (docs/yserve.md): GET pulls, POST pushes. The
 // WebSocket endpoint takes no token; -http-sync-token (or the
 // YSERVE_HTTP_SYNC_TOKEN environment variable) guards HTTP only, with
-// Authorization: Bearer <token>. -origins sets the browser origins allowed
+// Authorization: Bearer <token>. Writes without a token are allowed only on
+// a loopback address, or with -http-sync-open when authentication happens
+// in front of yserve. -origins sets the browser origins allowed
 // for WebSocket and HTTP, and answers CORS for HTTP sync.
 package main
 
@@ -91,6 +94,7 @@ type config struct {
 	token                       string
 	tokenSet                    bool
 	readOnly                    bool
+	open                        bool
 	logFormat, logLevel         string
 }
 
@@ -233,6 +237,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	fs.BoolVar(&cfg.httpSync, "http-sync", false, "also serve sync over HTTP at the document URLs (GET pulls, POST pushes)")
 	fs.StringVar(&cfg.token, "http-sync-token", "", "require Authorization: Bearer <token> for HTTP sync (or set "+tokenEnv+"); WebSocket takes no token")
 	fs.BoolVar(&cfg.readOnly, "http-sync-read-only", false, "refuse HTTP sync writes (POST)")
+	fs.BoolVar(&cfg.open, "http-sync-open", false, "allow HTTP sync writes without a token on a non-loopback address (authentication is done in front of yserve)")
 	fs.StringVar(&cfg.logFormat, "log-format", "text", "log format: text or json")
 	fs.StringVar(&cfg.logLevel, "log-level", "info", "log level: debug, info, warn or error")
 	if err := fs.Parse(args); err != nil {
@@ -268,8 +273,16 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		// -http-sync-token $T with T unset takes the next flag as the token.
 		return usage("the HTTP sync token begins with - (an unset variable before another flag?)")
 	}
-	if (given["http-sync-token"] || cfg.readOnly) && !cfg.httpSync {
-		return usage("-http-sync-token and -http-sync-read-only need -http-sync")
+	if (given["http-sync-token"] || cfg.readOnly || cfg.open) && !cfg.httpSync {
+		return usage("-http-sync-token, -http-sync-read-only and -http-sync-open need -http-sync")
+	}
+	if cfg.open && (cfg.tokenSet || cfg.readOnly) {
+		return usage("-http-sync-open is for writes without a token: drop it, or the token and -http-sync-read-only")
+	}
+	// Secure by default: anonymous HTTP writes only on a loopback address,
+	// or when -http-sync-open says authentication happens in front.
+	if cfg.httpSync && !cfg.tokenSet && !cfg.readOnly && !cfg.open && !loopbackAddr(cfg.addr) {
+		return usage("-http-sync on " + cfg.addr + " would take writes from anyone: set a token (-http-sync-token or " + tokenEnv + "), -http-sync-read-only, or -http-sync-open if authentication happens in front of yserve")
 	}
 	if cfg.httpSync && cfg.storePath == "" && !cfg.readOnly && !cfg.tokenSet {
 		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops, so anyone could fill it: pass -store, a token (-http-sync-token) or -http-sync-read-only")
@@ -558,3 +571,18 @@ func (w *stallStatus) WriteHeader(code int) {
 }
 
 func (w *stallStatus) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// loopbackAddr reports whether a listen address binds only the loopback
+// interface: localhost or a loopback IP. An empty host binds every
+// interface.
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}

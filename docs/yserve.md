@@ -81,6 +81,7 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-http-sync` | off | also serve sync over HTTP at the document URLs: a WebSocket request goes to the WebSocket handler, any other to HTTP sync (see [Sync over HTTP in yserve](#sync-over-http-in-yserve)) |
 | `-http-sync-token` | (empty) | require `Authorization: Bearer <token>` for HTTP sync; with `-http-sync`, the `YSERVE_HTTP_SYNC_TOKEN` environment variable is read when the flag is not given. A token that is empty, begins with `-` (an unset variable before another flag) or holds anything but visible ASCII refuses to start. The WebSocket endpoint takes no token |
 | `-http-sync-read-only` | off | refuse HTTP sync writes (POST, 403); WebSocket writes are unaffected |
+| `-http-sync-open` | off | allow HTTP sync writes without a token on a non-loopback address, for when authentication happens in front of yserve. Without a token, `-http-sync-read-only` or this flag, writable HTTP sync starts only on a loopback address (`127.0.0.1`, `[::1]`, `localhost`) |
 | `-log-format` | `text` | `text` or `json` (`log/slog`) |
 | `-log-level` | `info` | `debug`, `info`, `warn` or `error`; [docs/logging.md](logging.md) lists the server's lines and levels |
 
@@ -385,8 +386,12 @@ curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/te
   takes no token, so anyone who can reach the server can still read and write
   over WebSocket; yserve says so at start. Put yserve behind something that
   authenticates both, or embed the `server` package with your own hooks.
-  Without a token, HTTP sync is open as the WebSocket endpoint is, and yserve
-  says that too. A token given empty (flag or environment) refuses to start.
+- **Secure by default.** Writable HTTP sync without a token starts only on a
+  loopback address (`-addr 127.0.0.1:8080`). On any other address, yserve
+  refuses to start unless it has a token, `-http-sync-read-only`, or
+  `-http-sync-open` (authentication happens in front of it: a proxy, a
+  private network). Without a token it warns that HTTP sync is open. A token
+  given empty (flag or environment) refuses to start.
 - **Without `-store`** a document written over HTTP stays in memory, and
   holds a `-max-docs` slot, until the server stops (a write is never
   dropped), so anonymous writers could fill the server: writable HTTP sync
