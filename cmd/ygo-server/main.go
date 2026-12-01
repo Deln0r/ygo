@@ -2,13 +2,15 @@
 // sync server for ygo documents.
 //
 // Deprecated: use cmd/yserve instead — same server, plus
-// auto-versioning flags; new server features land there. ygo-server
-// remains a working alias for existing deployments and will be
-// removed in a future major release.
+// auto-versioning, HTTP sync and the other flags; new server features
+// land there. ygo-server remains a working alias for existing deployments
+// (it takes the log flags too) and will be removed in a future major
+// release.
 //
 // Usage:
 //
 //	ygo-server [-addr :8080] [-store path/to/ygo.db]
+//	           [-log-format text|json] [-log-level debug|info|warn|error]
 //
 // Without -store the server runs purely in-memory; documents are
 // lost when their last connection disconnects. With -store the
@@ -24,9 +26,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -39,57 +44,125 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", ":8080", "listen address")
-	storePath := flag.String("store", "", "SQLite database path for persistence (empty = in-memory)")
-	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stderr, nil))
+}
+
+// run serves until ctx ends and returns the exit code (0, 1 on a failure
+// to start or stop, 2 on a usage error). ready, when set, gets the bound
+// address once the server accepts connections.
+func run(ctx context.Context, args []string, stderr io.Writer, ready func(addr string)) int {
+	fs := flag.NewFlagSet("ygo-server", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	addr := fs.String("addr", ":8080", "listen address")
+	storePath := fs.String("store", "", "SQLite database path for persistence (empty = in-memory)")
+	logFormat := fs.String("log-format", "text", "log format: text or json")
+	logLevel := fs.String("log-level", "info", "log level: debug, info, warn or error")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "ygo-server: unexpected arguments %q\n", fs.Args())
+		return 2
+	}
+	logger, err := newLogger(*logFormat, *logLevel, stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, "ygo-server:", err)
+		return 2
+	}
+	slog.SetDefault(logger)
+	// What still goes through the log package is a warning, so
+	// -log-level warn keeps it.
+	slog.SetLogLoggerLevel(slog.LevelWarn)
 
 	var store persist.Store
 	if *storePath != "" {
 		s, err := sqlite.Open(*storePath)
 		if err != nil {
-			log.Fatalf("ygo-server: open store %q: %v", *storePath, err)
+			logger.Error("open store", "path", *storePath, "err", err.Error())
+			return 1
 		}
 		defer s.Close()
 		store = s
-		log.Printf("ygo-server: persistence enabled (sqlite at %s)", *storePath)
+		logger.Info("persistence enabled (sqlite)", "path", *storePath)
 	} else {
-		log.Printf("ygo-server: in-memory only (pass -store to persist)")
+		logger.Info("in-memory only (pass -store to persist)")
 	}
 
 	srv := server.New(server.Options{
 		Store:          store,
+		Logger:         logger,
 		OriginPatterns: []string{"*"}, // dev-friendly; tighten in prod
 	})
-
-	httpSrv := &http.Server{
-		Addr:    *addr,
-		Handler: srv.Handler(),
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		logger.Error("listen", "addr", *addr, "err", err.Error())
+		_ = srv.Close(context.Background())
+		return 1
+	}
+	httpSrv := newHTTPServer(srv.Handler(), logger)
+	served := make(chan error, 1)
+	go func() { served <- httpSrv.Serve(ln) }()
+	logger.Info("listening on", "addr", ln.Addr().String())
+	if ready != nil {
+		ready(ln.Addr().String())
 	}
 
-	// Graceful shutdown on SIGINT/SIGTERM.
-	idleConnsClosed := make(chan struct{})
-	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-		<-sig
-		log.Printf("ygo-server: shutting down")
-
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := httpSrv.Shutdown(ctx); err != nil {
-			log.Printf("ygo-server: HTTP shutdown: %v", err)
-		}
-		if err := srv.Close(ctx); err != nil {
-			log.Printf("ygo-server: store flush: %v", err)
-		}
-		close(idleConnsClosed)
-	}()
-
-	log.Printf("ygo-server: listening on %s", *addr)
-	if err := httpSrv.ListenAndServe(); err != http.ErrServerClosed {
-		log.Fatalf("ygo-server: %v", err)
+	code := 0
+	select {
+	case <-ctx.Done():
+	case err := <-served:
+		logger.Error("serve", "err", err.Error())
+		code = 1
 	}
-	<-idleConnsClosed
-	log.Printf("ygo-server: stopped")
-	fmt.Fprintln(os.Stderr, "")
+	logger.Info("shutting down")
+	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(stopCtx); err != nil {
+		logger.Warn("HTTP shutdown", "err", err.Error())
+	}
+	if err := srv.Close(stopCtx); err != nil {
+		logger.Error("store flush", "err", err.Error())
+		code = 1
+	}
+	logger.Info("stopped")
+	return code
+}
+
+// newHTTPServer serves handler; what net/http logs (a recovered handler
+// panic with its stack, say) goes to logger at Error.
+func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:  handler,
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+}
+
+// newLogger builds the logger the server and the command write to.
+func newLogger(format, level string, w io.Writer) (*slog.Logger, error) {
+	var lv slog.Level
+	switch level {
+	case "debug":
+		lv = slog.LevelDebug
+	case "info":
+		lv = slog.LevelInfo
+	case "warn":
+		lv = slog.LevelWarn
+	case "error":
+		lv = slog.LevelError
+	default:
+		return nil, fmt.Errorf("-log-level %q: use debug, info, warn or error", level)
+	}
+	opts := &slog.HandlerOptions{Level: lv}
+	switch format {
+	case "text":
+		return slog.New(slog.NewTextHandler(w, opts)), nil
+	case "json":
+		return slog.New(slog.NewJSONHandler(w, opts)), nil
+	}
+	return nil, fmt.Errorf("-log-format %q: use text or json", format)
 }

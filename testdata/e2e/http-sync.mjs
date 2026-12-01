@@ -3,19 +3,24 @@
 // exits non-zero if any check fails.
 //
 //   node http-sync.mjs path/to/hpserver
+//   node http-sync.mjs path/to/yserve yserve [path-prefix [token]]
+//
+// The second form runs yserve -http-sync, where the document URLs serve
+// WebSocket and HTTP alike, under the prefix and behind the token.
 //
 // It checks that what the server sends is what yjs itself would send
 // (Y.encodeStateAsUpdate(V2) of a document holding the same updates, byte
 // for byte), that HTTP writes reach a live WebSocket client and the other
 // way round, and that an unchanged document answers a poll with 304.
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
 import WebSocket from 'ws'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 
-const hpserver = process.argv[2]
-if (!hpserver) {
-  console.error('usage: node http-sync.mjs path/to/hpserver')
+const [binary, mode, prefixArg = '/', token = ''] = process.argv.slice(2)
+if (!binary || (mode && mode !== 'yserve')) {
+  console.error('usage: node http-sync.mjs path/to/hpserver | path/to/yserve yserve [path-prefix [token]]')
   process.exit(2)
 }
 
@@ -38,28 +43,53 @@ function check (name, ok, detail = '') {
 const b64 = (u8) => Buffer.from(u8).toString('base64')
 const hex = (u8) => Buffer.from(u8).toString('hex')
 
-const proc = spawn(hpserver, ['-no-auth'], { stdio: ['ignore', 'pipe', 'inherit'] })
-const wsURL = await new Promise((resolve, reject) => {
-  proc.stdout.once('data', (d) => resolve(String(d).trim()))
-  proc.once('exit', (code) => reject(new Error(`hpserver exited ${code}`)))
-})
-const httpURL = wsURL.replace('ws://', 'http://') + '/sync/'
+let proc, wsURL, httpURL
+if (mode === 'yserve') {
+  const port = await new Promise((resolve) => {
+    const s = createServer()
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) })
+  })
+  const args = ['-addr', `127.0.0.1:${port}`, '-http-sync', '-max-docs', '64', '-path-prefix', prefixArg]
+  if (token) args.push('-http-sync-token', token)
+  proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] })
+  let log = ''
+  proc.stderr.on('data', (d) => { log += d })
+  if (!await waitFor(() => log.includes('listening on'), 10000)) {
+    console.error(`yserve did not start:\n${log}`)
+    process.exit(1)
+  }
+  const prefix = '/' + prefixArg.replace(/^\/+|\/+$/g, '')
+  wsURL = `ws://127.0.0.1:${port}${prefix === '/' ? '' : prefix}`
+  httpURL = `http://127.0.0.1:${port}${prefix === '/' ? '/' : prefix + '/'}`
+} else {
+  proc = spawn(binary, ['-no-auth'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  wsURL = await new Promise((resolve, reject) => {
+    proc.stdout.once('data', (d) => resolve(String(d).trim()))
+    proc.once('exit', (code) => reject(new Error(`hpserver exited ${code}`)))
+  })
+  httpURL = wsURL.replace('ws://', 'http://') + '/sync/'
+}
+const auth = token ? { Authorization: `Bearer ${token}` } : {}
 
 async function get (room, sv, { v2 = false, etag } = {}) {
   const q = new URLSearchParams()
   if (sv) q.set('sv', b64(sv))
   if (v2) q.set('v', '2')
-  const res = await fetch(`${httpURL}${room}?${q}`, { headers: etag ? { 'If-None-Match': etag } : {} })
+  const res = await fetch(`${httpURL}${room}?${q}`, { headers: { ...auth, ...(etag ? { 'If-None-Match': etag } : {}) } })
   return { status: res.status, etag: res.headers.get('etag'), sv: res.headers.get('ygo-state-vector'), body: new Uint8Array(await res.arrayBuffer()) }
 }
 
 async function post (room, update, sv) {
   const q = sv ? `?sv=${encodeURIComponent(b64(sv))}` : ''
-  const res = await fetch(`${httpURL}${room}${q}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: update })
+  const res = await fetch(`${httpURL}${room}${q}`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/octet-stream' }, body: update })
   return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) }
 }
 
 try {
+  if (token) {
+    const res = await fetch(`${httpURL}room`)
+    check('without the token, 401', res.status === 401 && res.headers.has('www-authenticate'), `status ${res.status}`)
+  }
   // The mirror holds every update the server got, as yjs would.
   const mirror = new Y.Doc()
   const a = new Y.Doc()

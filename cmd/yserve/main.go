@@ -3,16 +3,22 @@
 // static.
 //
 // It speaks the y-websocket protocol, so y-websocket clients connect
-// unchanged. @hocuspocus/provider cannot connect: Hocuspocus prefixes
-// every frame with the document name, which yserve does not parse.
-// SQLite persistence and periodic document versioning are built in.
+// unchanged, and the Hocuspocus protocol, for @hocuspocus/provider. With
+// -http-sync the same URLs also serve sync over plain HTTP. SQLite
+// persistence and periodic document versioning are built in.
 //
 // Usage:
 //
-//	yserve [-addr :8080] [-store path/to/ygo.db]
+//	yserve [-addr :8080] [-store path/to/ygo.db] [-path-prefix /]
 //	       [-version-interval 10m] [-keep-versions 10]
 //	       [-read-limit BYTES] [-awareness-timeout 30s]
-//	       [-max-awareness-clients 4096] [-path-prefix /]
+//	       [-max-awareness-clients 4096] [-max-conns-per-doc 4096]
+//	       [-max-docs N] [-max-conns N] [-write-timeout 10s]
+//	       [-max-send-queue 4096] [-max-send-queue-bytes BYTES]
+//	       [-doc-idle-timeout D] [-max-idle-docs N]
+//	       [-origins PATTERNS]
+//	       [-http-sync] [-http-sync-token TOKEN] [-http-sync-read-only]
+//	       [-log-format text|json] [-log-level debug|info|warn|error]
 //
 // Without -store the server runs purely in-memory; documents are lost
 // when their last connection disconnects. With -store every applied
@@ -22,27 +28,34 @@
 // With -version-interval > 0 (requires -store), every document that
 // changed since the previous interval is captured as a named version;
 // -keep-versions bounds the history per document (0 keeps everything).
-// Versions survive log compaction and can be listed, loaded, and
-// restored programmatically via the persist package.
-//
-// -read-limit sets the maximum WebSocket message the server will read
-// (default 4 MiB); raise it for documents whose sync message exceeds the
-// default, or pass -1 for unlimited. -awareness-timeout and
-// -max-awareness-clients tune the presence layer's silent-client
-// eviction window and per-room client cap.
 //
 // Mount point: documents are addressed by the URL path, every segment
 // kept. A client connecting to ws://host:8080/team-a/doc operates on
 // docName "team-a/doc", as with y-websocket's reference server. Behind a
 // proxy that forwards a path prefix, pass it as -path-prefix: with
-// -path-prefix /ws/, ws://host/ws/team-a/doc is "team-a/doc" again.
+// -path-prefix /ws/, ws://host/ws/team-a/doc is "team-a/doc" again, and
+// Hocuspocus providers connect to ws://host/ws.
+//
+// With -http-sync, a request to a document's URL that is not a WebSocket
+// request is sync over HTTP (docs/yserve.md): GET pulls, POST pushes. The
+// WebSocket endpoint takes no token; -http-sync-token (or the
+// YSERVE_HTTP_SYNC_TOKEN environment variable) guards HTTP only, with
+// Authorization: Bearer <token>. -origins sets the browser origins allowed
+// for WebSocket and HTTP, and answers CORS for HTTP sync.
 package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
 	"flag"
-	"log"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -55,101 +68,384 @@ import (
 	"github.com/Deln0r/ygo/server"
 )
 
+// tokenEnv names the environment variable read for the token when
+// -http-sync-token is not given.
+const tokenEnv = "YSERVE_HTTP_SYNC_TOKEN"
+
+type config struct {
+	addr, storePath, pathPrefix string
+	versionInterval             time.Duration
+	keepVersions                int
+	readLimit                   int64
+	awarenessTimeout            time.Duration
+	maxAwarenessClients         int
+	maxConnsPerDoc, maxDocs     int
+	maxConns                    int
+	writeTimeout                time.Duration
+	maxSendQueue                int
+	maxSendQueueBytes           int64
+	docIdleTimeout              time.Duration
+	maxIdleDocs                 int
+	origins                     []string // nil: any origin for WebSocket, no CORS
+	httpSync                    bool
+	token                       string
+	tokenSet                    bool
+	readOnly                    bool
+	logFormat, logLevel         string
+}
+
 func main() {
-	addr := flag.String("addr", ":8080", "listen address")
-	storePath := flag.String("store", "", "SQLite database path for persistence (empty = in-memory)")
-	versionInterval := flag.Duration("version-interval", 0, "capture a version of each changed document at this interval (0 = off; requires -store)")
-	keepVersions := flag.Int("keep-versions", 10, "keep at most N versions per document when auto-versioning (0 = keep all)")
-	readLimit := flag.Int64("read-limit", 0, "max WebSocket message size in bytes per client frame (0 = 4 MiB default; -1 = unlimited)")
-	pathPrefix := flag.String("path-prefix", "/", "URL path the documents live under; the rest of the path is the document name")
-	awarenessTimeout := flag.Duration("awareness-timeout", 0, "evict a presence entry after it is silent this long (0 = 30s default)")
-	maxAwarenessClients := flag.Int("max-awareness-clients", 0, "cap distinct presence clients per room (0 = 4096 default; -1 = unlimited)")
-	maxConnsPerDoc := flag.Int("max-conns-per-doc", 0, "cap simultaneous WebSocket connections per document (0 = 4096 default; -1 = unlimited)")
-	maxDocs := flag.Int("max-docs", 0, "cap distinct documents held in memory at once (0 = unlimited; guards against many fabricated docNames)")
-	maxConns := flag.Int("max-conns", 0, "cap total simultaneous WebSocket connections across all documents (0 = unlimited)")
-	writeTimeout := flag.Duration("write-timeout", 0, "close a client a write to it has waited this long, or whose queued message has (0 = 10s default)")
-	maxSendQueue := flag.Int("max-send-queue", 0, "close a client with this many room messages queued to it (0 = 4096 default; -1 = unlimited)")
-	maxSendQueueBytes := flag.Int64("max-send-queue-bytes", 0, "close a client with this many bytes of room messages queued to it (0 = 16 MiB or 4x read-limit; -1 = unlimited)")
-	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stderr, os.LookupEnv, nil))
+}
+
+// run is yserve: it serves until ctx ends and returns the exit code (0, 1 on
+// a failure to start or stop, 2 on a usage error). ready, when set, gets the
+// bound address once the server accepts connections.
+func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(string) (string, bool), ready func(addr string)) int {
+	cfg, code, ok := parseConfig(args, stderr, lookupEnv)
+	if !ok {
+		return code
+	}
+	logger, err := newLogger(cfg.logFormat, cfg.logLevel, stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, "yserve:", err)
+		return 2
+	}
+	slog.SetDefault(logger)
+	// What still goes through the log package (net/http, coder/websocket)
+	// is a warning, so -log-level warn keeps it.
+	slog.SetLogLoggerLevel(slog.LevelWarn)
 
 	var store persist.Store
-	if *storePath != "" {
-		s, err := sqlite.Open(*storePath)
+	if cfg.storePath != "" {
+		s, err := sqlite.Open(cfg.storePath)
 		if err != nil {
-			log.Fatalf("yserve: open store %q: %v", *storePath, err)
+			logger.Error("open store", "path", cfg.storePath, "err", err.Error())
+			return 1
 		}
 		defer s.Close()
 		store = s
-		log.Printf("yserve: persistence enabled (sqlite at %s)", *storePath)
+		logger.Info("persistence enabled (sqlite)", "path", cfg.storePath)
 	} else {
-		log.Printf("yserve: in-memory only (pass -store to persist)")
-		if *versionInterval > 0 {
-			log.Fatalf("yserve: -version-interval requires -store")
+		logger.Info("in-memory only (pass -store to persist)")
+	}
+	if cfg.versionInterval > 0 {
+		logger.Info("auto-versioning", "every", cfg.versionInterval.String(), "keep", cfg.keepVersions)
+	}
+	if cfg.httpSync {
+		logger.Warn("HTTP sync is on: the WebSocket endpoint on the same URLs takes no token, so -http-sync-token guards HTTP only")
+		if !cfg.tokenSet {
+			logger.Warn("HTTP sync is open: anyone who reaches the server can read and write documents over HTTP (set -http-sync-token or " + tokenEnv + ")")
 		}
 	}
-	if *versionInterval > 0 {
-		log.Printf("yserve: auto-versioning every %s (keep %d)", *versionInterval, *keepVersions)
+
+	srv := server.New(serverOptions(cfg, store, logger))
+	handler := newHandler(cfg, srv)
+
+	ln, err := net.Listen("tcp", cfg.addr)
+	if err != nil {
+		logger.Error("listen", "addr", cfg.addr, "err", err.Error())
+		_ = srv.Close(context.Background())
+		return 1
+	}
+	httpSrv := newHTTPServer(handler, logger)
+	served := make(chan error, 1)
+	go func() { served <- httpSrv.Serve(ln) }()
+	logger.Info("listening on", "addr", ln.Addr().String())
+	if ready != nil {
+		ready(ln.Addr().String())
 	}
 
-	srv := server.New(server.Options{
+	code = 0
+	select {
+	case <-ctx.Done():
+	case err := <-served:
+		logger.Error("serve", "err", err.Error())
+		code = 1
+	}
+	logger.Info("shutting down")
+	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(stopCtx); err != nil {
+		logger.Warn("HTTP shutdown", "err", err.Error())
+	}
+	if err := srv.Close(stopCtx); err != nil {
+		logger.Error("store flush", "err", err.Error())
+		code = 1
+	}
+	logger.Info("stopped")
+	return code
+}
+
+// newHTTPServer serves handler; what net/http logs (a recovered handler
+// panic with its stack, say) goes to logger at Error.
+func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:  handler,
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+}
+
+// parseConfig reads the flags and the token's environment variable. When ok
+// is false the command exits with code: 0 for -h, 2 for a usage error, the
+// reason already written to stderr.
+func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string, bool)) (cfg config, code int, ok bool) {
+	fs := flag.NewFlagSet("yserve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&cfg.addr, "addr", ":8080", "listen address")
+	fs.StringVar(&cfg.storePath, "store", "", "SQLite database path for persistence (empty = in-memory)")
+	fs.DurationVar(&cfg.versionInterval, "version-interval", 0, "capture a version of each changed document at this interval (0 = off; requires -store)")
+	fs.IntVar(&cfg.keepVersions, "keep-versions", 10, "keep at most N versions per document when auto-versioning (0 = keep all)")
+	fs.Int64Var(&cfg.readLimit, "read-limit", 0, "max WebSocket message or HTTP update size in bytes (0 = 4 MiB default; -1 = unlimited)")
+	fs.StringVar(&cfg.pathPrefix, "path-prefix", "/", "URL path the documents live under; the rest of the path is the document name")
+	fs.DurationVar(&cfg.awarenessTimeout, "awareness-timeout", 0, "evict a presence entry after it is silent this long (0 = 30s default)")
+	fs.IntVar(&cfg.maxAwarenessClients, "max-awareness-clients", 0, "cap distinct presence clients per room (0 = 4096 default; -1 = unlimited)")
+	fs.IntVar(&cfg.maxConnsPerDoc, "max-conns-per-doc", 0, "cap simultaneous WebSocket connections per document (0 = 4096 default; -1 = unlimited)")
+	fs.IntVar(&cfg.maxDocs, "max-docs", 0, "cap distinct documents held in memory at once (0 = unlimited; guards against many fabricated docNames)")
+	fs.IntVar(&cfg.maxConns, "max-conns", 0, "cap total simultaneous connections and HTTP requests across all documents (0 = unlimited)")
+	fs.DurationVar(&cfg.writeTimeout, "write-timeout", 0, "close a client a write to it has waited this long, or whose queued message has (0 = 10s default)")
+	fs.IntVar(&cfg.maxSendQueue, "max-send-queue", 0, "close a client with this many room messages queued to it (0 = 4096 default; -1 = unlimited)")
+	fs.Int64Var(&cfg.maxSendQueueBytes, "max-send-queue-bytes", 0, "close a client with this many bytes of room messages queued to it (0 = 16 MiB or 4x read-limit; -1 = unlimited)")
+	fs.DurationVar(&cfg.docIdleTimeout, "doc-idle-timeout", 0, "keep a document with no connection resident this long (0 = unload at once; 1m with -http-sync when not given)")
+	fs.IntVar(&cfg.maxIdleDocs, "max-idle-docs", 0, "cap documents kept resident with no connection (0 = unlimited)")
+	origins := fs.String("origins", "", "comma-separated browser origins allowed (host patterns such as app.example.com or *.example.com); empty = any origin for WebSocket and no CORS for HTTP sync")
+	fs.BoolVar(&cfg.httpSync, "http-sync", false, "also serve sync over HTTP at the document URLs (GET pulls, POST pushes)")
+	fs.StringVar(&cfg.token, "http-sync-token", "", "require Authorization: Bearer <token> for HTTP sync (or set "+tokenEnv+"); WebSocket takes no token")
+	fs.BoolVar(&cfg.readOnly, "http-sync-read-only", false, "refuse HTTP sync writes (POST)")
+	fs.StringVar(&cfg.logFormat, "log-format", "text", "log format: text or json")
+	fs.StringVar(&cfg.logLevel, "log-level", "info", "log level: debug, info, warn or error")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return cfg, 0, false
+		}
+		return cfg, 2, false
+	}
+	usage := func(msg string) (config, int, bool) {
+		fmt.Fprintln(stderr, "yserve:", msg)
+		return cfg, 2, false
+	}
+	if fs.NArg() > 0 {
+		return usage(fmt.Sprintf("unexpected arguments %q", fs.Args()))
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	cfg.tokenSet = given["http-sync-token"]
+	if !cfg.tokenSet {
+		if v, ok := lookupEnv(tokenEnv); ok {
+			cfg.token, cfg.tokenSet = v, true
+		}
+	}
+	if cfg.tokenSet && cfg.token == "" {
+		return usage("the HTTP sync token is empty (-http-sync-token or " + tokenEnv + "): give a token, or none")
+	}
+	if (given["http-sync-token"] || cfg.readOnly) && !cfg.httpSync {
+		return usage("-http-sync-token and -http-sync-read-only need -http-sync")
+	}
+	if cfg.httpSync && cfg.storePath == "" && !cfg.readOnly && cfg.maxDocs <= 0 {
+		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops: pass -store, -max-docs or -http-sync-read-only")
+	}
+	if cfg.versionInterval > 0 && cfg.storePath == "" {
+		return usage("-version-interval requires -store")
+	}
+	if cfg.httpSync && !given["doc-idle-timeout"] {
+		cfg.docIdleTimeout = time.Minute // polled documents keep their ETags
+	}
+	if *origins != "" {
+		for _, o := range strings.Split(*origins, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				if _, err := path.Match(o, ""); err != nil {
+					return usage(fmt.Sprintf("-origins: %q is not a valid pattern", o))
+				}
+				cfg.origins = append(cfg.origins, o)
+			}
+		}
+	}
+	trimmed := "/" + strings.Trim(cfg.pathPrefix, "/")
+	if strings.ContainsAny(cfg.pathPrefix, "{} \t") || path.Clean(trimmed) != trimmed {
+		return usage(fmt.Sprintf("-path-prefix %q: give a plain path such as /ws/, without spaces, braces, // or dot segments", cfg.pathPrefix))
+	}
+	if _, err := newLogger(cfg.logFormat, cfg.logLevel, io.Discard); err != nil {
+		return usage(err.Error())
+	}
+	return cfg, 0, true
+}
+
+// newLogger builds the logger the server and the command write to.
+func newLogger(format, level string, w io.Writer) (*slog.Logger, error) {
+	var lv slog.Level
+	switch level {
+	case "debug":
+		lv = slog.LevelDebug
+	case "info":
+		lv = slog.LevelInfo
+	case "warn":
+		lv = slog.LevelWarn
+	case "error":
+		lv = slog.LevelError
+	default:
+		return nil, fmt.Errorf("-log-level %q: use debug, info, warn or error", level)
+	}
+	opts := &slog.HandlerOptions{Level: lv}
+	switch format {
+	case "text":
+		return slog.New(slog.NewTextHandler(w, opts)), nil
+	case "json":
+		return slog.New(slog.NewJSONHandler(w, opts)), nil
+	}
+	return nil, fmt.Errorf("-log-format %q: use text or json", format)
+}
+
+func serverOptions(cfg config, store persist.Store, logger *slog.Logger) server.Options {
+	origins := cfg.origins
+	if origins == nil {
+		origins = []string{"*"}
+	}
+	opts := server.Options{
 		Store:               store,
-		OriginPatterns:      []string{"*"}, // dev-friendly; tighten in prod
-		VersionInterval:     *versionInterval,
-		KeepVersions:        *keepVersions,
-		ReadLimit:           *readLimit,
-		AwarenessTimeout:    *awarenessTimeout,
-		MaxAwarenessClients: *maxAwarenessClients,
-		MaxConnsPerDoc:      *maxConnsPerDoc,
-		MaxDocs:             *maxDocs,
-		MaxConns:            *maxConns,
-		WriteTimeout:        *writeTimeout,
-		MaxSendQueue:        *maxSendQueue,
-		MaxSendQueueBytes:   *maxSendQueueBytes,
-	})
-
-	// At the root the handler serves every path itself (the whole path is
-	// the document name); under a prefix a ServeMux strips it, and the
-	// ServeMux redirects paths with "//" or dot segments.
-	trimmed := "/" + strings.Trim(*pathPrefix, "/")
-	if strings.ContainsAny(*pathPrefix, "{} \t") || path.Clean(trimmed) != trimmed {
-		log.Fatalf("yserve: -path-prefix %q: give a plain path such as /ws/, without spaces, braces, // or dot segments", *pathPrefix)
+		Logger:              logger,
+		OriginPatterns:      origins,
+		VersionInterval:     cfg.versionInterval,
+		KeepVersions:        cfg.keepVersions,
+		ReadLimit:           cfg.readLimit,
+		AwarenessTimeout:    cfg.awarenessTimeout,
+		MaxAwarenessClients: cfg.maxAwarenessClients,
+		MaxConnsPerDoc:      cfg.maxConnsPerDoc,
+		MaxDocs:             cfg.maxDocs,
+		MaxConns:            cfg.maxConns,
+		WriteTimeout:        cfg.writeTimeout,
+		MaxSendQueue:        cfg.maxSendQueue,
+		MaxSendQueueBytes:   cfg.maxSendQueueBytes,
+		DocIdleTimeout:      cfg.docIdleTimeout,
+		MaxIdleDocs:         cfg.maxIdleDocs,
 	}
-	handler := srv.Handler()
-	if trimmed != "/" {
-		mux := http.NewServeMux()
-		mux.Handle(trimmed, srv.HocuspocusHandler())
-		mux.Handle(trimmed+"/", srv.Handler())
-		handler = mux
-	}
-
-	httpSrv := &http.Server{
-		Addr:    *addr,
-		Handler: handler,
-	}
-
-	// Graceful shutdown on SIGINT/SIGTERM.
-	idleConnsClosed := make(chan struct{})
-	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-		<-sig
-		log.Printf("yserve: shutting down")
-
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := httpSrv.Shutdown(ctx); err != nil {
-			log.Printf("yserve: HTTP shutdown: %v", err)
+	if cfg.httpSync {
+		readOnly := cfg.readOnly
+		opts.OnHTTPRequest = func(_ *http.Request, _ string, write bool) error {
+			if readOnly && write {
+				return &server.HTTPError{Status: http.StatusForbidden, Message: "read-only"}
+			}
+			return nil
 		}
-		if err := srv.Close(ctx); err != nil {
-			log.Printf("yserve: store flush: %v", err)
-		}
-		close(idleConnsClosed)
-	}()
-
-	log.Printf("yserve: listening on %s", *addr)
-	if err := httpSrv.ListenAndServe(); err != http.ErrServerClosed {
-		log.Fatalf("yserve: %v", err)
 	}
-	<-idleConnsClosed
-	log.Printf("yserve: stopped")
+	return opts
+}
+
+// newHandler mounts the server: at the root the handler serves every path
+// (the whole path is the document name); under a prefix a ServeMux strips
+// it, serves Hocuspocus at the bare prefix, and redirects paths with "//"
+// or dot segments. With -http-sync, a document URL's non-WebSocket
+// requests go to HTTP sync.
+func newHandler(cfg config, srv *server.Server) http.Handler {
+	docs := srv.Handler()
+	if cfg.httpSync {
+		docs = &dispatch{ws: srv.Handler(), http: srv.HTTPSyncHandler(), cfg: cfg, digest: tokenDigest(cfg)}
+	}
+	trimmed := "/" + strings.Trim(cfg.pathPrefix, "/")
+	if trimmed == "/" {
+		return docs
+	}
+	mux := http.NewServeMux()
+	mux.Handle(trimmed, srv.HocuspocusHandler())
+	mux.Handle(trimmed+"/", docs)
+	return mux
+}
+
+func tokenDigest(cfg config) [sha256.Size]byte {
+	if !cfg.tokenSet {
+		return [sha256.Size]byte{}
+	}
+	return sha256.Sum256([]byte(cfg.token))
+}
+
+// dispatch sends WebSocket requests to the WebSocket handler and the rest
+// to HTTP sync, which it guards with the token and answers CORS for.
+type dispatch struct {
+	ws, http http.Handler
+	cfg      config
+	digest   [sha256.Size]byte
+}
+
+func (d *dispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if isWebSocket(r) {
+		d.ws.ServeHTTP(w, r)
+		return
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && d.cfg.origins != nil && originAllowed(r, origin, d.cfg.origins) {
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Add("Vary", "Origin")
+		h.Set("Access-Control-Expose-Headers", "ETag, Ygo-State-Vector")
+		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			h.Set("Access-Control-Allow-Methods", "GET, POST")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-None-Match")
+			h.Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	if d.cfg.tokenSet && !d.authorized(r) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="yserve"`)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	d.http.ServeHTTP(w, r)
+}
+
+// authorized compares the bearer token's digest with the configured one in
+// constant time (a digest, so the time does not depend on the length).
+func (d *dispatch) authorized(r *http.Request) bool {
+	auth := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if len(auth) < len(prefix) || !strings.EqualFold(auth[:len(prefix)], prefix) {
+		return false
+	}
+	got := sha256.Sum256([]byte(auth[len(prefix):]))
+	return subtle.ConstantTimeCompare(got[:], d.digest[:]) == 1
+}
+
+// isWebSocket reports whether r is a WebSocket request: one with the
+// handshake's own headers, which a proxy that drops the hop-by-hop
+// Connection and Upgrade still forwards, so it reaches the WebSocket
+// handler (and its 426) rather than HTTP sync.
+func isWebSocket(r *http.Request) bool {
+	if r.Header.Get("Sec-WebSocket-Key") != "" || r.Header.Get("Sec-WebSocket-Version") != "" {
+		return true
+	}
+	return headerHasToken(r.Header, "Connection", "upgrade") && headerHasToken(r.Header, "Upgrade", "websocket")
+}
+
+func headerHasToken(h http.Header, key, token string) bool {
+	for _, v := range h.Values(key) {
+		for _, t := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(t), token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// originAllowed matches origin as the server's own Origin check does: the
+// request's host, or a pattern for the host (or scheme://host when the
+// pattern has a scheme).
+func originAllowed(r *http.Request, origin string, patterns []string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(r.Host, u.Host) {
+		return true
+	}
+	for _, p := range patterns {
+		target := u.Host
+		if strings.Contains(p, "://") {
+			target = u.Scheme + "://" + u.Host
+		}
+		if ok, err := path.Match(strings.ToLower(p), strings.ToLower(target)); err == nil && ok {
+			return true
+		}
+	}
+	return false
 }

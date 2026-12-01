@@ -519,6 +519,12 @@
 - **What:** the test failed in 0.01 s with "sweep did not remove presence": the second presence message the Hocuspocus key on the other instance received was not the sweep's removal (which cannot arrive before the one-second sweep interval) and left the relayed state in place. The commit changed no server code. 300 runs under `-race` at one and two CPUs (Go 1.26.3, macOS), 300 at two and four CPUs (Go 1.27.4, linux/arm64 in Docker) and 200 plain runs did not reproduce it; a rerun of the job passed; it had not failed in the 60 CI runs before.
 - **When to address:** find which presence message a Hocuspocus key can receive right after a relayed one (a reproduction under Go 1.27 on linux first); until then a CI failure of this test is rerun.
 
+### yserve: the HTTP sync token guards HTTP only
+
+- **Where:** `cmd/yserve` (`-http-sync`, `-http-sync-token`).
+- **What:** the WebSocket and Hocuspocus endpoints on the same URLs take no token (yserve has never authenticated them), so the token protects HTTP sync alone; yserve warns at start. `-origins` defaults to any origin for WebSocket, as before.
+- **When to address:** a yserve flag for WebSocket authentication (a token checked in `OnConnect`/`OnAuthenticate`), then one token for both.
+
 ### Persistence: every SyncUpdate is stored as a separate row
 
 - **Where:** `server/server.go` `(*conn).maybePersist` calls `Store.StoreUpdate` per envelope.

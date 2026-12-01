@@ -19,6 +19,25 @@ nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
 
+## [Unreleased]
+
+**Upgrade impact** (`yserve`, `ygo-server`): their log lines go through `log/slog` on stderr, text by default (`time=... level=INFO msg="listening on" addr=[::]:8080` instead of `yserve: listening on :8080`); scripts that read them need updating. What still goes through the standard `log` package is logged at Warn.
+
+### Added
+
+- **`yserve -http-sync`**: the document URLs also serve sync over HTTP (`HTTPSyncHandler`). A WebSocket request (one with `Sec-WebSocket-Key` or `-Version`, or `Upgrade: websocket`) goes to the WebSocket handler, any other request to HTTP sync, so `ws://host/team/doc` and `http://host/team/doc` are one document, under `-path-prefix` too.
+  - `-http-sync-token` (or `YSERVE_HTTP_SYNC_TOKEN`) requires `Authorization: Bearer <token>` (compared as SHA-256 digests in constant time; 401 with `WWW-Authenticate`). The WebSocket endpoint takes no token; yserve warns at start that the token guards HTTP only, and that HTTP sync is open without one. An empty token refuses to start.
+  - `-http-sync-read-only` refuses writes.
+  - Without `-store`, yserve refuses `-http-sync` unless `-max-docs` or `-http-sync-read-only` is given: a document written over HTTP stays in memory until the server stops.
+- **`yserve -origins`**: the browser origins allowed for WebSocket and HTTP (default: any, as before); HTTP sync then answers CORS for them, exposing `ETag` and `Ygo-State-Vector`.
+- **`yserve -doc-idle-timeout` and `-max-idle-docs`** (`DocIdleTimeout`, `MaxIdleDocs`); with `-http-sync` the idle timeout defaults to one minute, so polled documents keep their `ETag`s.
+- **`-log-format text|json` and `-log-level`** on `yserve` and `ygo-server`; the server's lines ([docs/logging.md](docs/logging.md)) and a recovered handler panic (through `http.Server.ErrorLog`) go through them.
+
+### Changed
+
+- `yserve` and `ygo-server` require the core at 1.55.0, and bind their listener before they log `listening on`.
+- `yserve`'s package doc lists every flag and no longer says Hocuspocus providers cannot connect (they can since 1.37.0).
+
 ## [1.55.0] - 2026-12-01
 
 **Upgrade impact**: the server's log lines go through `log/slog`. With no `Options.Logger` and an untouched `slog.Default()` they still reach the standard `log` output, in a new form (`WARN backplane publish failed doc=notes kind=0 err=...` instead of `server: backplane publish for "notes": ...`). New lines at Warn and Error appear by default: documents that fail to load, flushes that fail on idle, unload and close, clients closed for being too slow, refusals at `MaxConns`, `MaxDocs` and `MaxConnsPerDoc`, and on the client without `OnError`, refused updates, failed token refreshes and a local store that fails to load (silent until now). The client's persistence line `client: local persistence: <err>` is now `client error` with `doc` and `err`. A malformed `OriginPatterns` entry gets a Warn at `New`.

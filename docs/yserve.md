@@ -66,7 +66,7 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-version-interval` | `0` (off) | capture a version of each changed document at this interval; requires `-store` |
 | `-keep-versions` | `10` | keep at most N versions per document (0 = keep all) |
 | `-path-prefix` | `/` | URL path the documents live under; the rest of the path is the document name |
-| `-read-limit` | `0` (4 MiB) | max WebSocket frame the server reads per client; raise for large documents, `-1` = unlimited |
+| `-read-limit` | `0` (4 MiB) | max WebSocket frame the server reads per client, and max HTTP sync update; raise for large documents, `-1` = unlimited |
 | `-awareness-timeout` | `0` (30s) | evict a presence entry after it is silent this long |
 | `-max-awareness-clients` | `0` (4096) | cap distinct presence clients per room; `-1` = unlimited |
 | `-max-conns-per-doc` | `0` (4096) | cap simultaneous WebSocket connections per document; `-1` = unlimited. A previously uncapped deployment serving a room with more than 4096 concurrent connections must set `-1` to preserve that behavior after upgrade. |
@@ -75,6 +75,14 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-write-timeout` | `0` (10s) | close a client once a write to it has waited this long (a client that does not read sees the connection drop, not a close code), or once a message has waited this long in its send queue (1013, "send queue stalled"): the client has fallen behind its room and resyncs when it reconnects |
 | `-max-send-queue` | `0` (4096) | close a client when another of its room's messages arrives while this many wait in its queue (the one being written is not counted): with 1013, "send queue full", if it still reads, otherwise by `-write-timeout`; `-1` = unlimited. Each client has its own queue, so a slow one never delays the others |
 | `-max-send-queue-bytes` | `0` (16 MiB, or 4x `-read-limit` when larger) | the same bound in bytes; a backlog threshold, not a message size limit; `-1` = unlimited |
+| `-doc-idle-timeout` | `0` (unload at once); `1m` with `-http-sync` when not given | keep a document no client holds resident this long, so a reconnect or a poll reuses it (and HTTP `ETag`s stay valid); an explicit `0` keeps unloading at once |
+| `-max-idle-docs` | `0` (unlimited) | cap the documents kept resident with no connection; the oldest is unloaded first. Resident documents count toward `-max-docs` |
+| `-origins` | (empty) | comma-separated browser origins allowed, as host patterns (`app.example.com`, `*.example.com`) or `scheme://host` patterns. Empty: any origin for WebSocket (as before) and no CORS for HTTP sync. Set: those origins (and the server's own host) only, for WebSocket and HTTP, and HTTP sync answers CORS for them |
+| `-http-sync` | off | also serve sync over HTTP at the document URLs: a WebSocket request goes to the WebSocket handler, any other to HTTP sync (see [Sync over HTTP in yserve](#sync-over-http-in-yserve)) |
+| `-http-sync-token` | (empty) | require `Authorization: Bearer <token>` for HTTP sync; the `YSERVE_HTTP_SYNC_TOKEN` environment variable is read when the flag is not given. The WebSocket endpoint takes no token |
+| `-http-sync-read-only` | off | refuse HTTP sync writes (POST, 403) |
+| `-log-format` | `text` | `text` or `json` (`log/slog`) |
+| `-log-level` | `info` | `debug`, `info`, `warn` or `error`; [docs/logging.md](logging.md) lists the server's lines and levels |
 
 ## Document history (versioning)
 
@@ -357,6 +365,40 @@ changed, err := s.Sync(ctx, d) // pull, then push only what the server lacks
 - A Store error after the update was applied and sent is a 500 that says so.
   Updates are idempotent, so a retry is safe, but `OnChange` sees it again.
 
+### Sync over HTTP in yserve
+
+`yserve -http-sync` serves HTTP sync at the documents' own URLs: a WebSocket
+request goes to the WebSocket handler (y-websocket or Hocuspocus), any other
+request to `HTTPSyncHandler`, so `ws://host/team/doc` and
+`http://host/team/doc` are one document. Under `-path-prefix /ws/` that is
+`http://host/ws/team/doc`; the bare prefix (`/ws`) stays the Hocuspocus
+endpoint. A request carrying `Sec-WebSocket-Key` or `Sec-WebSocket-Version`
+counts as WebSocket even when a proxy dropped its `Upgrade` header, so it
+gets the WebSocket handler's answer, not a document.
+
+```sh
+YSERVE_HTTP_SYNC_TOKEN=... yserve -store ygo.db -http-sync
+curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/team/doc
+```
+
+- **The token guards HTTP only.** The WebSocket endpoint on the same URLs
+  takes no token, so anyone who can reach the server can still read and write
+  over WebSocket; yserve says so at start. Put yserve behind something that
+  authenticates both, or embed the `server` package with your own hooks.
+  Without a token, HTTP sync is open as the WebSocket endpoint is, and yserve
+  says that too. A token given empty (flag or environment) refuses to start.
+- **Without `-store`** a document written over HTTP stays in memory until
+  the server stops (a write is never dropped), so yserve refuses to start
+  with `-http-sync` and no `-store` unless `-max-docs` bounds it or
+  `-http-sync-read-only` is set.
+- **Browsers** need `-origins`: then HTTP sync answers the CORS preflight
+  (methods GET and POST; headers `Authorization`, `Content-Type`,
+  `If-None-Match`) and exposes `ETag` and `Ygo-State-Vector`. Without it,
+  HTTP sync is for scripts and servers, not browser pages on another origin.
+- **Paths.** Under a prefix the router redirects paths with `//` or dot
+  segments; at the root `team//doc` is its own document. `prefix/` alone is
+  not a document over HTTP (400).
+
 ## Operational notes
 
 - **Single-writer storage.** SQLite serializes writes at the file
@@ -367,4 +409,9 @@ changed, err := s.Sync(ctx, d) // pull, then push only what the server lacks
 - **Graceful shutdown.** SIGINT/SIGTERM flushes every open document's
   update log into a single compacted snapshot before exit.
 - **`ygo-server`** is the deprecated former name of this binary; it
-  still builds and runs, but new flags land in yserve only.
+  still builds and runs and takes the log flags, but other new flags land
+  in yserve only.
+- **Logs.** Lines go to stderr through `log/slog` (`-log-format`,
+  `-log-level`); what still goes through the standard `log` package
+  (net/http, coder/websocket) is logged at Warn, and a recovered handler
+  panic at Error with its stack.
