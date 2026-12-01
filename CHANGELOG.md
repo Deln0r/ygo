@@ -19,7 +19,7 @@ nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
 
-## [Unreleased]
+## [1.55.0] - 2026-12-01
 
 **Upgrade impact**: the server's log lines go through `log/slog`. With no `Options.Logger` and an untouched `slog.Default()` they still reach the standard `log` output, in a new form (`WARN backplane publish failed doc=notes kind=0 err=...` instead of `server: backplane publish for "notes": ...`). New lines at Warn and Error appear by default: documents that fail to load, flushes that fail on idle, unload and close, clients closed for being too slow, refusals at `MaxConns`, `MaxDocs` and `MaxConnsPerDoc`, and on the client without `OnError`, refused updates, failed token refreshes and a local store that fails to load (silent until now). The client's persistence line `client: local persistence: <err>` is now `client error` with `doc` and `err`. A malformed `OriginPatterns` entry gets a Warn at `New`.
 
@@ -2791,6 +2791,15 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.55.0]: https://github.com/Deln0r/ygo/releases/tag/v1.55.0
+[1.54.0]: https://github.com/Deln0r/ygo/releases/tag/v1.54.0
+[1.53.0]: https://github.com/Deln0r/ygo/releases/tag/v1.53.0
+[1.52.0]: https://github.com/Deln0r/ygo/releases/tag/v1.52.0
+[1.51.0]: https://github.com/Deln0r/ygo/releases/tag/v1.51.0
+[1.50.0]: https://github.com/Deln0r/ygo/releases/tag/v1.50.0
+[1.49.0]: https://github.com/Deln0r/ygo/releases/tag/v1.49.0
+[1.48.1]: https://github.com/Deln0r/ygo/releases/tag/v1.48.1
+[1.48.0]: https://github.com/Deln0r/ygo/releases/tag/v1.48.0
 [1.47.1]: https://github.com/Deln0r/ygo/releases/tag/v1.47.1
 [1.47.0]: https://github.com/Deln0r/ygo/releases/tag/v1.47.0
 [1.46.0]: https://github.com/Deln0r/ygo/releases/tag/v1.46.0
@@ -2847,6 +2856,7 @@ not tested (the compose stack runs a single homeserver).
 [1.0.0]: https://github.com/Deln0r/ygo/releases/tag/v1.0.0
 [0.10.0]: https://github.com/Deln0r/ygo/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Deln0r/ygo/releases/tag/v0.9.0
+[redis/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/redis/v0.1.0
 [nats/0.2.1]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.1
 [nats/0.2.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.0
 [nats/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.1.0
