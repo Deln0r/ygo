@@ -1,0 +1,61 @@
+# Server and client logging
+
+The server writes its log lines to `server.Options.Logger`, a `*slog.Logger`. The client writes to `client.Options.Logger` the errors it would hand to `OnError` when `OnError` is nil. A nil Logger uses `slog.Default()`, read when each line is written, so a `slog.SetDefault` after `server.New` applies (except to the one line `New` itself may write, about versioning). With an untouched default, slog writes through the standard `log` package with a level prefix (`2026/12/01 10:00:00 WARN backplane publish failed doc=notes kind=0 err=...`).
+
+The messages and attribute keys below are stable: alert on them.
+
+## Attributes
+
+| Key | Value |
+|---|---|
+| `doc` | The document name. A name longer than 256 bytes is cut on a character boundary and ends with `... (<n> bytes)`. |
+| `conn` | The connection id the server gives `OnConnect` and `OnDisconnect` (`ws-<n>`); a Hocuspocus socket is `hp-<n>`. |
+| `transport` | `ws` (y-websocket), `hocuspocus`, or `http` (`HTTPSyncHandler`). |
+| `cause` | Why a connection was closed or refused. |
+| `err` | The error text. |
+| `kind` | The backplane payload kind: 0 document, 1 presence. |
+| `suppressed` | On a limited line: how many lines of that event were skipped since the previous one. |
+
+## Never logged
+
+Tokens, request headers, query strings, Origin values, update and presence bytes, and the text of authentication and `OnConnect` refusals (it may echo a token). The text of Store, `OnLoadDocument` and Backplane errors is logged as returned.
+
+## Limited lines
+
+A line a client or an outage can repeat once per update or per request is written at most once a second per event (per event, not per document: document names are chosen by clients). The next line after a quiet second carries `suppressed`. Lines skipped after the last failure are not reported. Events are limited separately.
+
+## Server lines
+
+| Message | Level | Attributes | When |
+|---|---|---|---|
+| `update not stored` | Error, limited | doc, err | `Store.StoreUpdate` failed. The update is applied and sent to peers. |
+| `auto-flush failed` | Error | doc, err | The `FlushEvery` compaction failed; it backs off. |
+| `flush failed` | Warn | doc, err, `when` (`idle`, `unload`, `close`) | A flush when a document goes idle, is unloaded, or the server closes. The update log is intact. |
+| `document load failed` | Error, limited | doc, transport, err | The Store load or `OnLoadDocument` failed. Not logged for a refusal at a limit, a document or server closing, or a request that ended. |
+| `auto-version failed` | Error, one line per sweep | doc (the first), `failed` (count), err (the first) | `persist.SaveVersion` failed. An incomplete log (a dependency not stored yet) is retried without a line. |
+| `version prune failed` | Warn, one line per sweep | doc, `failed`, err | |
+| `VersionInterval set but the Store keeps no versions (persist.VersionedStore); auto-versioning disabled` | Warn | | At `New`. |
+| `backplane publish failed` | Warn, limited | doc, kind, err | `Backplane.Publish` failed. |
+| `backplane update not applied` | Warn, limited | doc, err | A document update from another instance did not apply. |
+| `backplane presence not applied` | Warn, limited | doc, err | |
+| `backplane message of unknown kind` | Warn, limited | doc, kind | Instances of different versions. |
+| `connection closed: too slow` | Warn, limited per cause | doc, conn, transport, cause (`send queue full`, `send queue stalled`) | The client fell behind its send queue (`MaxSendQueue`, `MaxSendQueueBytes`, `WriteTimeout`). On a Hocuspocus socket, no doc. |
+| `refused at a limit` | Warn, limited per cause | transport, cause (`server-conns`, `server-docs`, `doc-conns`), doc when known | `MaxConns`, `MaxDocs`, `MaxConnsPerDoc`. |
+| `connection opened` | Debug | doc, conn, transport | `OnConnect` accepted (or there is none). Per document on a Hocuspocus socket. |
+| `connection closed` | Debug | doc, conn, transport, cause, `duration` | The end of a connection `connection opened` logged. |
+| `connection closed` | Debug | conn, transport, cause | The server closed a Hocuspocus socket (an invalid frame, a timeout, a pending limit, a failed admission). |
+| `connection closed: write failed` | Debug | doc, conn, transport, err | A write to the client failed or timed out; any abrupt disconnect causes it. |
+| `connection closed: frame not handled` | Debug | doc, conn, transport, err | A y-websocket frame that did not decode or apply. |
+| `connection closed: Hocuspocus client on the y-websocket endpoint` | Debug | doc, conn, transport | |
+| `document reset: frame not handled` | Debug | doc, conn, transport, err | A Hocuspocus document's frame failed; that document is reset, the socket stays. |
+| `update not applied` | Debug | doc, conn, transport, err | A Hocuspocus update that failed to apply; it is acknowledged, as Hocuspocus does. |
+| `refused: not authorized` | Debug | doc, transport, conn when one exists | `OnConnect`, `OnAuthenticate`, `OnAuthenticateRequest`, `OnHTTPRequest` or `ReadOnly` (for an HTTP write) refused. |
+| `refused at the handshake` | Debug | transport, cause (`origin`, `not a WebSocket handshake`, `request body`) | |
+
+No line is written while the server holds its document registry: a Handler may call back into the server (`Stats`, say).
+
+A panic in an adopter's hook reaches net/http, which logs it to `http.Server.ErrorLog`; set `ErrorLog: slog.NewLogLogger(handler, slog.LevelError)` to route it to the same handler.
+
+## Client lines
+
+Without `OnError`, `client.Options.Logger` gets `client error` with doc and err: at Warn for a local persistence error, a refused update (`ErrUpdateRefused`) and a failed token refresh; at Debug for dial and connection errors, which repeat on every retry while offline.

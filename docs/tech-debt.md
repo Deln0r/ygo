@@ -493,13 +493,24 @@
 - **Where:** `server/backplane/redis`.
 - **What:**
   - A gap (a stream trimmed or expired past a reader, or Pub/Sub messages lost while a connection was down) is counted and logged, not healed: a document that stays resident keeps missing those updates (and every later update of the same clients waits for them) until it is reloaded from the Store. NATS core and JetStream behave the same.
-  - Updates refused because the publish queue was full (`ErrQueueFull`, Redis unreachable for that many updates) are not sent; the server logs each refusal and readers count them as gaps.
+  - Updates refused because the publish queue was full (`ErrQueueFull`, Redis unreachable for that many updates) are not sent; the server logs them (at most one line a second, with the count) and readers count them as gaps.
+  - Its default logger is `slog.Default()` as it is when the backplane is built; the core reads it at each line.
   - Gaps are counted when a later entry of the same instance arrives: lost updates at the end of a stream, with nothing after them, are not counted.
   - On a Redis Cluster all Streams keys share one hash tag, so the backplane uses one shard. Sentinel and Cluster are not tested beyond refusing replica reads.
   - A Streams reader with more than 256 documents reads those past the first 256 without waiting, so their updates can take up to the read block (250 ms) to arrive.
   - Instances on Pub/Sub only and on Streams only do not see each other; moving goes through `NewBoth`.
   - Readers blocked in a read on a silent network outlive `Close` until the client's own timeouts end the read.
 - **When to address:** healing gaps, with a server hook that reloads a document's stored state into the resident copy when an adapter reports a gap; per-slot reads if one shard becomes the limit.
+
+### Server logging: what it does not do (1.55.0)
+
+- **Where:** `server/log.go`, `docs/logging.md`.
+- **What:**
+  - Limited lines (one a second per event) report the lines skipped since the previous one on the next line; those skipped after the last failure are never reported. Under concurrency only the total is exact. The limit is per event, not per document, so a second document's failure within the second shows only in `suppressed`.
+  - Store, `OnLoadDocument` and Backplane error text is logged as returned; an adapter that puts secrets in its errors puts them in the log.
+  - Documents loaded and unloaded are not logged.
+  - `yserve` and `ygo-server` take no log flags until their next release.
+- **When to address:** a per-document limit if operators need every failing document named; document lifecycle lines if asked.
 
 ### Persistence: every SyncUpdate is stored as a separate row
 

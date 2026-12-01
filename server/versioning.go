@@ -2,7 +2,8 @@ package server
 
 import (
 	"context"
-	"log"
+	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/Deln0r/ygo/persist"
@@ -23,7 +24,7 @@ func (s *Server) startVersioning() {
 	}
 	vs, ok := s.opts.Store.(persist.VersionedStore)
 	if !ok {
-		log.Printf("server: VersionInterval set but Store does not implement persist.VersionStore; auto-versioning disabled")
+		s.logAt(slog.LevelWarn, "VersionInterval set but the Store keeps no versions (persist.VersionedStore); auto-versioning disabled")
 		return
 	}
 	s.versionStop = make(chan struct{})
@@ -78,16 +79,37 @@ func (s *Server) sweepVersions(ctx context.Context, vs persist.VersionedStore) {
 	s.versionDirty = nil
 	s.versionMu.Unlock()
 
+	// One line per sweep for each kind of failure: the first document and
+	// error, and how many failed.
+	var saveFailed, pruneFailed int
+	var saveDoc, pruneDoc string
+	var saveErr, pruneErr error
 	for name := range dirty {
 		if _, err := persist.SaveVersion(ctx, vs, name, "auto"); err != nil {
-			log.Printf("server: auto-version %q: %v", name, err)
 			s.markVersionDirty(name) // retry on the next sweep
+			// An update whose dependency is not stored yet: it heals
+			// within moments, as for the automatic flush.
+			if !errors.Is(err, persist.ErrIncompleteLog) {
+				if saveFailed == 0 {
+					saveDoc, saveErr = name, err
+				}
+				saveFailed++
+			}
 			continue
 		}
 		if s.opts.KeepVersions > 0 {
 			if _, err := persist.PruneVersions(ctx, vs, name, s.opts.KeepVersions); err != nil {
-				log.Printf("server: prune versions %q: %v", name, err)
+				if pruneFailed == 0 {
+					pruneDoc, pruneErr = name, err
+				}
+				pruneFailed++
 			}
 		}
+	}
+	if saveFailed > 0 {
+		s.logAt(slog.LevelError, "auto-version failed", docAttr(saveDoc), slog.Int("failed", saveFailed), errAttr(saveErr))
+	}
+	if pruneFailed > 0 {
+		s.logAt(slog.LevelWarn, "version prune failed", docAttr(pruneDoc), slog.Int("failed", pruneFailed), errAttr(pruneErr))
 	}
 }

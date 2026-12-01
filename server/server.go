@@ -27,7 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -472,6 +472,16 @@ type Options struct {
 	// queue (see MaxSendQueue and WriteTimeout). A backplane whose delivery
 	// itself stalls still applies backpressure to the publishing client.
 	Backplane backplane.Backplane
+
+	// Logger receives the server's log lines: failures to store, flush,
+	// version, load or relay a document (Warn or Error), connections closed
+	// for being too slow, refusals at a limit (Warn, at most one line a
+	// second per kind), and at Debug the connection lifecycle, frames that end
+	// a connection and refused authentication. nil uses slog.Default(), read
+	// at each line. Tokens, headers, query strings, update bytes and the text
+	// of authentication refusals are never logged; Store and OnLoadDocument
+	// error text is. docs/logging.md lists every line.
+	Logger *slog.Logger
 }
 
 // defaultWriteTimeout bounds a per-peer write, and how long a message may
@@ -494,6 +504,13 @@ const (
 // and mount via Handler(). Safe for concurrent use.
 type Server struct {
 	opts Options
+
+	// logSlots limit the lines a client or an outage can repeat (see
+	// logLimited); deferredLogs holds lines raised under docsMu, guarded by
+	// it; testNow replaces the limiter's clock in tests.
+	logSlots     [numLogEvents]logSlot
+	deferredLogs []deferredLog
+	testNow      func() int64
 
 	docsMu sync.Mutex
 	docs   map[string]*docState
@@ -808,8 +825,11 @@ func (s *Server) Close(ctx context.Context) error {
 
 	for _, name := range names {
 		if s.opts.Store != nil {
-			if err := s.opts.Store.Flush(ctx, name); err != nil && firstErr == nil {
-				firstErr = fmt.Errorf("flush %q: %w", name, err)
+			if err := s.opts.Store.Flush(ctx, name); err != nil {
+				s.logAt(slog.LevelWarn, "flush failed", docAttr(name), slog.String("when", "close"), errAttr(err))
+				if firstErr == nil {
+					firstErr = fmt.Errorf("flush %q: %w", name, err)
+				}
 			}
 		}
 	}
@@ -934,6 +954,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if refuseUpgradeWithBody(w, r) {
+		s.logHandshake(transportWS, "request body")
 		return
 	}
 	// Take the global connection slot before the handshake completes, so a
@@ -951,7 +972,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// Keep the hijacked transport, so every close the server starts can be
 	// bounded (see defaultCloseHandshakeLimit).
 	aw, rec := recordHijack(w)
-	wsConn, err := s.acceptBounded(w, aw, r, &websocket.AcceptOptions{
+	wsConn, err := s.acceptBounded(w, aw, r, transportWS, &websocket.AcceptOptions{
 		OriginPatterns: s.opts.OriginPatterns,
 	})
 	if err != nil {
@@ -974,6 +995,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	if !reserved {
 		// Server is at its global connection cap. Transient capacity, same
 		// close code as the document cap; the reason distinguishes.
+		s.logRefused(evRefusedServerConns, transportWS, docName)
 		closeWithin(wsConn, raw, s.closeLimit, websocket.StatusTryAgainLater, "server connection limit reached")
 		return
 	}
@@ -1003,9 +1025,11 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 			// Server is at its document cap. Signal transient capacity so
 			// a client can back off and retry, distinct from the per-doc
 			// connection cap's policy-violation close.
+			s.logRefused(evRefusedServerDocs, transportWS, docName)
 			closeWithin(wsConn, raw, s.closeLimit, websocket.StatusTryAgainLater, "server document limit reached")
 			return
 		}
+		s.logLoadFailed(r.Context(), transportWS, docName, err)
 		closeWithin(wsConn, raw, s.closeLimit, websocket.StatusInternalError,
 			closeReason(fmt.Sprintf("load doc: %v", err)))
 		return
@@ -1016,6 +1040,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		// always >= 1 (or negative = unlimited), so a rejection means
 		// the room already holds a live connection and its docState is
 		// never orphaned on this path.
+		s.logRefused(evRefusedDocConns, transportWS, docName)
 		closeWithin(wsConn, raw, s.closeLimit, websocket.StatusPolicyViolation, "document connection limit reached")
 		return
 	}
@@ -1030,7 +1055,11 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// connection's writer has exited and its socket is closed.
 	accepted := s.opts.OnConnect == nil
 	defer func() {
+		cause := c.endCause() // before the release sets its own
 		s.releaseConn(r.Context(), state, c)
+		if accepted {
+			c.logClosed(cause)
+		}
 		if accepted && s.opts.OnDisconnect != nil {
 			s.opts.OnDisconnect(c.idForLog, docName)
 		}
@@ -1043,11 +1072,13 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		// panic) tears the connection back down via the defer above
 		// without firing OnDisconnect.
 		if err := s.opts.OnConnect(c.idForLog, docName, r); err != nil {
+			s.logUnauthorized(transportWS, docName, c.idForLog)
 			c.closeFromServer(websocket.StatusPolicyViolation, "connection rejected")
 			return
 		}
 		accepted = true
 	}
+	c.logOpened()
 
 	// Resolve read-only status before the read loop starts, so the
 	// handler (read on its own goroutine) sees a settled flag.
@@ -1266,7 +1297,10 @@ func (s *Server) getOrCreateDocLocked(ctx context.Context, docName string) (*doc
 	// Activate the buffered subscription onto the live doc: drain any foreign
 	// updates that arrived during the load, then apply directly thereafter.
 	if buf != nil {
-		buf.activate(func(update []byte) { s.applyBackplaneMessage(state, update) })
+		// The drain runs under docsMu: its lines are written after it.
+		buf.activate(
+			func(update []byte) { s.applyBackplaneMessage(state, update, s.logLimited) },
+			func(update []byte) { s.applyBackplaneMessage(state, update, s.logLater) })
 	}
 
 	s.docs[docName] = state
@@ -1307,14 +1341,15 @@ func (b *bufferedApply) onUpdate(update []byte) {
 // (drained here) or sees live set (applied directly); order between the two
 // does not matter because Yjs integration re-drains its own pending queue,
 // so at-least-once delivery is all convergence needs.
-func (b *bufferedApply) activate(live func([]byte)) {
+// drain applies the buffered updates (the caller holds docsMu).
+func (b *bufferedApply) activate(live, drain func([]byte)) {
 	b.mu.Lock()
 	pending := b.buffered
 	b.buffered = nil
 	b.live = live
 	b.mu.Unlock()
 	for _, u := range pending {
-		live(u)
+		drain(u)
 	}
 }
 
@@ -1350,12 +1385,18 @@ func (s *Server) admitConn(ctx context.Context, docName string, ws *websocket.Co
 // refusal the deadline is cleared again so a kept-alive connection is not cut
 // later. A ResponseWriter that cannot set deadlines (a middleware's wrapper
 // without Unwrap) leaves the writes unbounded, as before.
-func (s *Server) acceptBounded(w, aw http.ResponseWriter, r *http.Request, opts *websocket.AcceptOptions) (*websocket.Conn, error) {
+func (s *Server) acceptBounded(w, aw http.ResponseWriter, r *http.Request, transport string, opts *websocket.AcceptOptions) (*websocket.Conn, error) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(s.writeTimeout()))
 	ws, err := websocket.Accept(aw, r, opts)
 	if err != nil {
 		_ = rc.SetWriteDeadline(time.Time{})
+		// The error quotes the Origin header: only its kind is logged.
+		cause := "not a WebSocket handshake"
+		if strings.Contains(err.Error(), "Origin") {
+			cause = "origin"
+		}
+		s.logHandshake(transport, cause)
 	}
 	return ws, err
 }
@@ -1416,6 +1457,7 @@ func (s *Server) admitDocument(ctx context.Context, docName string, ws *websocke
 }
 
 func (s *Server) admitDocumentOnce(ctx context.Context, docName string, ws *websocket.Conn, raw net.Conn, session *hocuspocusSession, key string, reserved bool) (c *conn, state *docState, ok bool, err error) {
+	defer s.flushDeferredLogs() // after the unlock
 	s.docsMu.Lock()
 	defer s.docsMu.Unlock()
 	// Global connection cap: refuse before creating or loading a room so a
@@ -1581,7 +1623,9 @@ func (s *Server) settle(ctx context.Context, state *docState) {
 			// Durability on going idle matches eviction: the log is compacted
 			// now, so a crash while parked loses nothing, and the eventual
 			// eviction has nothing left to write.
-			_ = s.opts.Store.Flush(ctx, state.name)
+			if err := s.opts.Store.Flush(ctx, state.name); err != nil {
+				s.logAt(slog.LevelWarn, "flush failed", docAttr(state.name), slog.String("when", "idle"), errAttr(err))
+			}
 		}
 	}
 	if lruVictim != nil {
@@ -1642,6 +1686,12 @@ type conn struct {
 	sendMu   sync.Mutex
 	ready    bool // gates broadcasts before admission and after per-key CLOSE
 	accepted bool // OnConnect accepted; only the session read loop uses this
+
+	// opened is when OnConnect accepted the connection (logOpened); readErr
+	// is the read that ended a y-websocket connection. Both are used only by
+	// the goroutine that serves the connection.
+	opened  time.Time
+	readErr error
 }
 
 var connIDCounter atomic.Uint64
@@ -1665,6 +1715,9 @@ func (s *Server) newConn(state *docState, ws *websocket.Conn) *conn {
 	h.OnAuthenticate = s.opts.OnAuthenticate
 	h.OnStateless = s.opts.OnStateless
 	h.StatelessBroadcast = func(envelope []byte) { state.broadcastStateless(envelope) }
+	h.OnDiscard = func(err error) {
+		s.logAt(slog.LevelDebug, "update not applied", append(c.connAttrs(), errAttr(err))...)
+	}
 	c.handler = h
 	return c
 }
@@ -1720,7 +1773,7 @@ func (c *conn) writeLoop() {
 	for {
 		it, cause := c.queue.take()
 		if cause != causeNone {
-			c.closeForCause(cause)
+			c.closeForCause(cause, nil)
 			return
 		}
 		err := writeMessage(c.ws, it.env, timeout)
@@ -1736,7 +1789,7 @@ func (c *conn) writeLoop() {
 			it.result <- err // one slot, never full
 		}
 		if err != nil {
-			c.closeForCause(c.queue.terminalCause())
+			c.closeForCause(c.queue.terminalCause(), err)
 			return
 		}
 	}
@@ -1791,10 +1844,12 @@ func writeMessage(ws *websocket.Conn, msg []byte, timeout time.Duration) error {
 // nothing connected for those five seconds whatever WriteTimeout said. A
 // client that takes the frame keeps the usual time to reply, and the whole
 // close the server's limit.
-func (c *conn) closeForCause(cause closeCause) {
+// writeErr is the write error when the writer chose causeWriteFailed.
+func (c *conn) closeForCause(cause closeCause, writeErr error) {
 	if c.raw != nil {
 		_ = c.raw.SetWriteDeadline(time.Now().Add(c.writeTimeout()))
 	}
+	c.logSlowClose(cause, writeErr)
 	switch cause {
 	case causeQueueFull:
 		c.closeWS(websocket.StatusTryAgainLater, "send queue full")
@@ -1828,7 +1883,16 @@ func (c *conn) closeWS(code websocket.StatusCode, reason string) {
 // and this call only stops. It drops what is still queued; every reply the
 // caller sent has been written already, because replies wait.
 func (c *conn) closeFromServer(code websocket.StatusCode, reason string) {
+	c.closeFromServerLogged(code, reason, nil)
+}
+
+// closeFromServerLogged is closeFromServer that first runs logf when this
+// call closes: before the close handshake, which can take closeLimit.
+func (c *conn) closeFromServerLogged(code websocket.StatusCode, reason string, logf func()) {
 	if c.queue.terminate(causeServerClose) {
+		if logf != nil {
+			logf()
+		}
 		c.closeWS(code, reason)
 	}
 }
@@ -1943,18 +2007,18 @@ var backplaneOrigin = backplaneOriginT{}
 // applyBackplaneMessage dispatches a payload received from another instance
 // over the Backplane by its kind prefix. It runs on a backplane-owned
 // goroutine.
-func (s *Server) applyBackplaneMessage(state *docState, msg []byte) {
+func (s *Server) applyBackplaneMessage(state *docState, msg []byte, logf logFunc) {
 	if len(msg) == 0 {
 		return
 	}
 	kind, payload := msg[0], msg[1:]
 	switch kind {
 	case backplaneKindDoc:
-		s.applyBackplaneDoc(state, payload)
+		s.applyBackplaneDoc(state, payload, logf)
 	case backplaneKindAwareness:
-		s.applyBackplaneAwareness(state, payload)
+		s.applyBackplaneAwareness(state, payload, logf)
 	default:
-		log.Printf("server: backplane message for %q: unknown kind %d", state.name, kind)
+		logf(evBackplaneKind, slog.LevelWarn, "backplane message of unknown kind", docAttr(state.name), slog.Int("kind", int(kind)))
 	}
 }
 
@@ -1966,9 +2030,9 @@ func (s *Server) applyBackplaneMessage(state *docState, msg []byte) {
 // into the cluster). state.doc's own locking makes the apply safe against
 // concurrent client edits, and the re-broadcast reuses the ordinary per-conn
 // write path.
-func (s *Server) applyBackplaneDoc(state *docState, update []byte) {
+func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc) {
 	if err := encoding.ApplyUpdate(state.doc, update); err != nil {
-		log.Printf("server: backplane apply for %q: %v", state.name, err)
+		logf(evBackplaneApply, slog.LevelWarn, "backplane update not applied", docAttr(state.name), errAttr(err))
 		return
 	}
 	state.revision.Add(1)
@@ -1993,10 +2057,10 @@ func (s *Server) applyBackplaneDoc(state *docState, update []byte) {
 // reserved for local clients. As long as that reservation is non-zero (the
 // default), a sustained presence flood arriving over the Backplane therefore
 // cannot deny a new local client its presence slot.
-func (s *Server) applyBackplaneAwareness(state *docState, awUpdate []byte) {
+func (s *Server) applyBackplaneAwareness(state *docState, awUpdate []byte, logf logFunc) {
 	summary, err := state.awareness.ApplyForeign(awUpdate, backplaneOrigin)
 	if err != nil {
-		log.Printf("server: backplane awareness for %q: %v", state.name, err)
+		logf(evBackplanePresence, slog.LevelWarn, "backplane presence not applied", docAttr(state.name), errAttr(err))
 		return
 	}
 	accepted := make([]uint64, 0, len(summary.Added)+len(summary.Updated)+len(summary.Removed))
@@ -2064,7 +2128,7 @@ func (s *Server) afterUpdate(st *docState, payload []byte) error {
 			// in-memory state that was never durably stored. Log and skip
 			// the dirty mark, but still notify OnChange below — the
 			// document did change in memory and on peers.
-			log.Printf("server: persist update for %q: %v", st.name, err)
+			s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttr(err))
 			storeErr = err
 		} else {
 			s.markVersionDirty(st.name)
@@ -2094,7 +2158,7 @@ func (s *Server) afterUpdate(st *docState, payload []byte) error {
 						// without logging or backing off.
 					default:
 						st.flushFailStreak.Add(1)
-						log.Printf("server: auto-flush %q: %v", st.name, err)
+						s.logAt(slog.LevelError, "auto-flush failed", docAttr(st.name), errAttr(err))
 					}
 				}
 			}
@@ -2129,7 +2193,7 @@ func (s *Server) publishBackplane(ctx context.Context, st *docState, kind byte, 
 	msg = append(msg, kind)
 	msg = append(msg, payload...)
 	if err := s.opts.Backplane.Publish(ctx, st.name, msg); err != nil {
-		log.Printf("server: backplane publish for %q: %v", st.name, err)
+		s.logLimited(evPublish, slog.LevelWarn, "backplane publish failed", docAttr(st.name), slog.Int("kind", int(kind)), errAttr(err))
 	}
 }
 
@@ -2164,19 +2228,20 @@ func (c *conn) readLoop(ctx context.Context) {
 	for {
 		_, raw, err := c.ws.Read(ctx)
 		if err != nil {
+			c.readErr = err
 			return
 		}
 		frame, tail, err := syncpkg.DecodeEnvelope(raw)
 		if first && (err != nil || (frame.Type != syncpkg.MessageSync && frame.Type != syncpkg.MessageAwareness)) && looksLikeHocuspocus(raw) {
-			c.closeFromServer(websocket.StatusProtocolError, "Hocuspocus client: connect to the Hocuspocus endpoint")
+			c.closeHocuspocusClient()
 			return
 		}
 		wasFirst := first
 		first = false
 		if err != nil {
 			// Malformed frame — close with a protocol-error reason.
-			c.closeFromServer(websocket.StatusProtocolError,
-				closeReason(fmt.Sprintf("decode envelope: %v", err)))
+			c.closeFromServerLogged(websocket.StatusProtocolError,
+				closeReason(fmt.Sprintf("decode envelope: %v", err)), func() { c.logFrameClose(err) })
 			return
 		}
 		if err := c.handler.HandleFrame(frame); err != nil {
@@ -2185,7 +2250,7 @@ func (c *conn) readLoop(ctx context.Context) {
 			// fails to apply, with bytes left after it. A y-websocket
 			// message is one envelope and leaves none.
 			if wasFirst && len(tail) > 0 && looksLikeHocuspocus(raw) {
-				c.closeFromServer(websocket.StatusProtocolError, "Hocuspocus client: connect to the Hocuspocus endpoint")
+				c.closeHocuspocusClient()
 				return
 			}
 			// Application-layer errors (apply failure, encode
@@ -2193,8 +2258,8 @@ func (c *conn) readLoop(ctx context.Context) {
 			// preserved for the next reconnect. A reply that failed
 			// because the queue stopped leaves the close to the
 			// queue's cause (closeFromServer does not override it).
-			c.closeFromServer(websocket.StatusInternalError,
-				closeReason(fmt.Sprintf("handle frame: %v", err)))
+			c.closeFromServerLogged(websocket.StatusInternalError,
+				closeReason(fmt.Sprintf("handle frame: %v", err)), func() { c.logFrameClose(err) })
 			return
 		}
 		// Hocuspocus auth: the handler sets AuthFailed when it has
@@ -2203,6 +2268,7 @@ func (c *conn) readLoop(ctx context.Context) {
 		// 4401 code so Hocuspocus clients see "unauthorized" rather
 		// than a generic disconnect.
 		if c.handler.AuthFailed {
+			c.server.logUnauthorized(transportWS, c.state.name, c.idForLog)
 			c.closeFromServer(syncpkg.CloseStatusUnauthorized, "unauthorized")
 			return
 		}

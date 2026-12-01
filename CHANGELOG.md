@@ -21,6 +21,16 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+**Upgrade impact**: the server's log lines go through `log/slog`. With no `Options.Logger` and an untouched `slog.Default()` they still reach the standard `log` output, in a new form (`WARN backplane publish failed doc=notes kind=0 err=...` instead of `server: backplane publish for "notes": ...`). New lines at Warn and Error appear by default: documents that fail to load, flushes that fail on idle, unload and close, clients closed for being too slow, refusals at `MaxConns`, `MaxDocs` and `MaxConnsPerDoc`, and on the client without `OnError`, refused updates and failed token refreshes.
+
+### Added
+
+- **`server.Options.Logger *slog.Logger`.** Every server line goes to it (nil: `slog.Default()`, read at each line). Lines a client can cause repeatedly are Debug, or written at most once a second per event with the count of those skipped. Tokens, headers, query strings, Origin values, update bytes and the text of authentication refusals are never logged; document names are cut at 256 bytes. No line is written while the server holds its document registry, so a Handler may call back into the server. [docs/logging.md](docs/logging.md) lists every line.
+  - Errors: a document that fails to load (Store or `OnLoadDocument`, every transport), an update not stored, a failed flush (automatic, on idle, on unload, on close: `Close` used to report only the first), versions that fail to save (one line per sweep).
+  - Warnings: backplane publishes and foreign updates that fail, clients closed for being too slow, refusals at a limit (until now only `Stats().SlowClientsClosed` showed any of these).
+  - Debug: connections opened and closed (with how and how long), frames that end a connection, Hocuspocus documents reset and updates acknowledged without being applied, authentication and handshake refusals (Origin, not a WebSocket request, a request body).
+- **`client.Options.Logger`** gets what `OnError` would when it is nil: persistence errors, refused updates and failed token refreshes at Warn, dial and connection errors at Debug. Until now only persistence errors were logged.
+
 ### Changed
 
 - The `server/backplane` contract names the payload framing the server uses (one kind byte, 0 a document update and 1 presence, then the bytes) and promises publish order per kind, which is what the server relies on: an adapter may keep the two kinds apart, as the Redis Streams adapter does.

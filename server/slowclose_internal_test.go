@@ -87,7 +87,7 @@ func TestCloseForCause_FrameBoundedByWriteTimeout(t *testing.T) {
 		for _, cause := range []closeCause{causeQueueStalled, causeQueueFull} {
 			c, client, _ := slowCloseSetup(t, 200*time.Millisecond)
 			start := time.Now()
-			c.closeForCause(cause)
+			c.closeForCause(cause, nil)
 			if d := time.Since(start); d > time.Second {
 				t.Errorf("cause %d: the close took %v, want about WriteTimeout (200ms)", cause, d)
 			}
@@ -110,7 +110,7 @@ func TestCloseForCause_FrameBoundedByWriteTimeout(t *testing.T) {
 			_, _, err := client.Read(context.Background())
 			got <- err
 		}()
-		c.closeForCause(causeQueueStalled)
+		c.closeForCause(causeQueueStalled, nil)
 		err := <-got
 		if websocket.CloseStatus(err) != websocket.StatusTryAgainLater {
 			t.Fatalf("the client read %v, want close 1013", err)
@@ -133,7 +133,7 @@ func TestCloseForCause_FrameBoundedByWriteTimeout(t *testing.T) {
 			_, _ = io.Copy(io.Discard, raw)
 		}()
 		start := time.Now()
-		c.closeForCause(causeQueueStalled)
+		c.closeForCause(causeQueueStalled, nil)
 		if d := time.Since(start); d < 1400*time.Millisecond {
 			t.Fatalf("the close ended after %v, before the client's reply at 1.5 s", d)
 		}

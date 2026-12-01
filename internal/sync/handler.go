@@ -86,6 +86,10 @@ type Conn struct {
 	OnAuthenticate AuthHandler
 	OnStateless    StatelessHandler
 
+	// OnDiscard, when set, learns of an update a Hocuspocus connection
+	// acknowledges without applying it (it failed to apply), for a log.
+	OnDiscard func(err error)
+
 	// ReadOnly, when true, makes this connection reject inbound
 	// document mutations (SyncStep2 / SyncUpdate): they are neither
 	// applied to the Doc nor broadcast to peers. The connection still
@@ -345,6 +349,9 @@ func (c *Conn) handleHocuspocusContent(frame *Frame) error {
 		return c.Send(EncodeSyncStatus(ok))
 	}
 	if err := encoding.ApplyUpdate(c.Doc, frame.Payload); err != nil {
+		if c.OnDiscard != nil {
+			c.OnDiscard(err)
+		}
 		return c.Send(EncodeSyncStatus(true))
 	}
 	err := c.Send(EncodeSyncStatus(true))

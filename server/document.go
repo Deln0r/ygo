@@ -115,6 +115,7 @@ func (s *Server) pin(ctx context.Context, docName string) (*docState, error) {
 // pinOnce is one attempt of pin under docsMu, released by defer: the load
 // (Store, OnLoadDocument) runs under it and may panic.
 func (s *Server) pinOnce(ctx context.Context, docName string) (*docState, error) {
+	defer s.flushDeferredLogs() // after the unlock
 	s.docsMu.Lock()
 	defer s.docsMu.Unlock()
 	if s.closed {
@@ -151,6 +152,7 @@ func (s *Server) pinRead(ctx context.Context, docName string) (*docState, error)
 }
 
 func (s *Server) pinReadOnce(ctx context.Context, docName string) (*docState, error) {
+	defer s.flushDeferredLogs() // after the unlock
 	s.docsMu.Lock()
 	defer s.docsMu.Unlock()
 	if s.closed {

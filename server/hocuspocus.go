@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -70,6 +72,7 @@ type hocuspocusSession struct {
 
 func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 	if refuseUpgradeWithBody(w, r) {
+		s.logHandshake(transportHocuspocus, "request body")
 		return
 	}
 	// Reserve a socket slot before the handshake completes, so a client
@@ -82,14 +85,15 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 		defer s.totalConns.Add(-1)
 	}
 	aw, rec := recordHijack(w)
-	ws, err := s.acceptBounded(w, aw, r, &websocket.AcceptOptions{OriginPatterns: s.opts.OriginPatterns})
+	ws, err := s.acceptBounded(w, aw, r, transportHocuspocus, &websocket.AcceptOptions{OriginPatterns: s.opts.OriginPatterns})
 	if err != nil {
 		return
 	}
 	if s.afterAccept != nil {
 		s.afterAccept()
 	}
-	t := &conn{server: s, ws: ws, queue: newSendQueue(s.maxSendQueue(), s.maxSendQueueBytes(), s.writeTimeout())}
+	t := &conn{server: s, ws: ws, queue: newSendQueue(s.maxSendQueue(), s.maxSendQueueBytes(), s.writeTimeout()),
+		idForLog: fmt.Sprintf("hp-%d", connIDCounter.Add(1))}
 	if rec != nil {
 		t.raw = rec.conn
 	}
@@ -100,6 +104,7 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(limit)
 
 	if !reserved {
+		s.logRefused(evRefusedServerConns, transportHocuspocus, "")
 		t.closeWS(websocket.StatusTryAgainLater, "server connection limit reached")
 		return
 	}
@@ -129,7 +134,7 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 		timers.Add(1)
 		return time.AfterFunc(d, func() {
 			defer timers.Done()
-			t.closeFromServer(4408, reason)
+			session.closeSocket(4408, reason)
 		})
 	}
 	idleTimer := startTimer(idle, "connection timeout")
@@ -161,7 +166,7 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 		}
 		idleTimer.Reset(idle)
 		if kind != websocket.MessageBinary {
-			t.closeFromServer(4401, "expected a binary Hocuspocus frame")
+			session.closeSocket(4401, "expected a binary Hocuspocus frame")
 			return
 		}
 		if !session.handle(raw) {
@@ -187,26 +192,26 @@ func (s *hocuspocusSession) dropPending(key string) [][]byte {
 func (s *hocuspocusSession) handle(raw []byte) bool {
 	key, envelope, err := syncpkg.DecodeRoute(raw)
 	if err != nil {
-		s.transport.closeFromServer(4401, "invalid document routing key")
+		s.closeSocket(4401, "invalid document routing key")
 		return false
 	}
 	if syncpkg.RouteDocName(key) == "" {
-		s.transport.closeFromServer(websocket.StatusPolicyViolation, "no document name in the URL")
+		s.closeSocket(websocket.StatusPolicyViolation, "no document name in the URL")
 		return false
 	}
 	frame, _, err := syncpkg.DecodeEnvelope(envelope)
 	if err != nil {
 		if errors.Is(err, syncpkg.ErrUnknownSyncSubType) && s.keys[key] != nil {
-			s.releaseKey(key)
+			s.releaseKey(key, "unknown sync message")
 			return s.reply(key, syncpkg.EncodeClose("Reset Connection")) == nil
 		}
-		s.transport.closeFromServer(4401, "invalid Hocuspocus envelope")
+		s.closeSocket(4401, "invalid Hocuspocus envelope")
 		return false
 	}
 	if frame.Type == syncpkg.MessageClose {
 		s.dropPending(key)
 		if s.keys[key] != nil {
-			s.releaseKey(key)
+			s.releaseKey(key, "closed by the client")
 			return s.reply(key, syncpkg.EncodeClose("provider_initiated")) == nil
 		}
 		return true
@@ -221,11 +226,11 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		needsToken := opts.OnAuthenticateRequest != nil || opts.OnAuthenticate != nil
 		if needsToken && !isToken {
 			if _, exists := s.pending[key]; !exists && len(s.pending) >= maxPendingKeys {
-				s.transport.closeFromServer(4205, "too many pending documents")
+				s.closeSocket(4205, "too many pending documents")
 				return false
 			}
 			if s.pendingMessages >= maxPendingMessages || len(raw) > maxPendingBytes-s.pendingBytes {
-				s.transport.closeFromServer(4205, "unauthenticated message queue limit reached")
+				s.closeSocket(4205, "unauthenticated message queue limit reached")
 				return false
 			}
 			s.pending[key] = append(s.pending[key], raw)
@@ -242,6 +247,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			}
 			if err != nil {
 				s.dropPending(key)
+				s.server.logUnauthorized(transportHocuspocus, syncpkg.RouteDocName(key), "")
 				reason := err.Error()
 				if reason == "" {
 					reason = "permission-denied"
@@ -253,9 +259,18 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			return false
 		}
 		var ok bool
-		c, _, ok, err = s.server.admitDocument(s.request.Context(), syncpkg.RouteDocName(key), s.transport.ws, nil, s, key, false)
+		name := syncpkg.RouteDocName(key)
+		c, _, ok, err = s.server.admitDocument(s.request.Context(), name, s.transport.ws, nil, s, key, false)
 		if err != nil || !ok {
-			s.transport.closeFromServer(websocket.StatusTryAgainLater, "document admission failed")
+			switch {
+			case errors.Is(err, errServerDocsFull):
+				s.server.logRefused(evRefusedServerDocs, transportHocuspocus, name)
+			case err == nil:
+				s.server.logRefused(evRefusedDocConns, transportHocuspocus, name)
+			default:
+				s.server.logLoadFailed(s.request.Context(), transportHocuspocus, name, err)
+			}
+			s.closeSocket(websocket.StatusTryAgainLater, "document admission failed")
 			return false
 		}
 		// Register before adopter hooks, so a panic still releases the room.
@@ -263,12 +278,14 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		c.accepted = opts.OnConnect == nil
 		if opts.OnConnect != nil {
 			if err := opts.OnConnect(c.idForLog, c.state.name, s.request); err != nil {
-				s.releaseKey(key)
+				s.server.logUnauthorized(transportHocuspocus, c.state.name, c.idForLog)
+				s.releaseKey(key, "")
 				s.dropPending(key)
 				return s.reply(key, syncpkg.EncodeAuthPermissionDenied(err.Error())) == nil
 			}
 			c.accepted = true
 		}
+		c.logOpened()
 		if opts.ReadOnly != nil && opts.ReadOnly(c.state.name, s.request) {
 			readOnly = true
 		}
@@ -342,13 +359,16 @@ func (s *hocuspocusSession) dispatch(key string, c *conn, f *syncpkg.Frame) bool
 		if s.transport.queue.terminalCause() != causeNone {
 			return false
 		}
-		s.releaseKey(key)
+		s.server.logAt(slog.LevelDebug, "document reset: frame not handled", append(c.connAttrs(), errAttr(err))...)
+		s.releaseKey(key, "frame not handled")
 		return s.reply(key, syncpkg.EncodeClose("Reset Connection")) == nil
 	}
 	return true
 }
 
-func (s *hocuspocusSession) releaseKey(key string) {
+// releaseKey releases a document of the session; cause says why, for the
+// closed line of an accepted one.
+func (s *hocuspocusSession) releaseKey(key, cause string) {
 	c := s.keys[key]
 	delete(s.keys, key)
 	c.sendMu.Lock()
@@ -356,6 +376,9 @@ func (s *hocuspocusSession) releaseKey(key string) {
 	c.sendMu.Unlock()
 	// Cleanup must still persist after the request or read context ends.
 	s.server.releaseConn(context.Background(), c.state, c)
+	if c.accepted {
+		c.logClosed(cause)
+	}
 	if c.accepted && s.server.opts.OnDisconnect != nil {
 		s.server.opts.OnDisconnect(c.idForLog, c.state.name)
 	}
@@ -365,8 +388,16 @@ func (s *hocuspocusSession) releaseAll() {
 	// Defer each release so an adopter's panicking OnDisconnect cannot
 	// strand the other keys. Socket cleanup is independently deferred.
 	for key := range s.keys {
-		defer s.releaseKey(key)
+		defer s.releaseKey(key, "socket closed")
 	}
+}
+
+// closeSocket closes the session's socket and logs it, when this call
+// closed it.
+func (s *hocuspocusSession) closeSocket(code websocket.StatusCode, reason string) {
+	s.transport.closeFromServerLogged(code, reason, func() {
+		s.server.logAt(slog.LevelDebug, "connection closed", append(s.transport.connAttrs(), slog.String("cause", reason))...)
+	})
 }
 
 // closedByServerReason is the close reason CloseDocument gives.

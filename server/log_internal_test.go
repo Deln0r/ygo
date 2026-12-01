@@ -1,0 +1,97 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type recordsHandler struct {
+	mu   sync.Mutex
+	msgs []string
+}
+
+func (h *recordsHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *recordsHandler) Handle(_ context.Context, r slog.Record) error {
+	var b strings.Builder
+	b.WriteString(r.Message)
+	r.Attrs(func(a slog.Attr) bool {
+		b.WriteString(" " + a.Key + "=" + a.Value.String())
+		return true
+	})
+	h.mu.Lock()
+	h.msgs = append(h.msgs, b.String())
+	h.mu.Unlock()
+	return nil
+}
+func (h *recordsHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *recordsHandler) WithGroup(string) slog.Handler      { return h }
+
+// TestLog_ZeroServer: a zero Server logs through slog.Default and limits
+// its lines; a conn without a server does not log.
+func TestLog_ZeroServer(t *testing.T) {
+	h := &recordsHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	defer slog.SetDefault(prev)
+	var s Server
+	s.logLimited(evPublish, slog.LevelWarn, "one")
+	s.logLimited(evPublish, slog.LevelWarn, "two")
+	if len(h.msgs) != 1 || h.msgs[0] != "one" {
+		t.Fatalf("%q", h.msgs)
+	}
+	(&conn{queue: newSendQueue(1, 1, time.Second)}).logSlowClose(causeQueueFull, nil)
+}
+
+// TestLog_SocketWithoutDocument: the Hocuspocus socket's writer closes it
+// without a document: the line names the socket, not a document.
+func TestLog_SocketWithoutDocument(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h)}}
+	c := &conn{server: s, idForLog: "hp-7", queue: newSendQueue(1, 1, time.Second)}
+	c.logSlowClose(causeQueueStalled, nil)
+	if len(h.msgs) != 1 || h.msgs[0] != "connection closed: too slow conn=hp-7 transport=hocuspocus cause=send queue stalled" {
+		t.Fatalf("%q", h.msgs)
+	}
+}
+
+func TestLog_Name(t *testing.T) {
+	if got := logName(strings.Repeat("a", 256)); got != strings.Repeat("a", 256) {
+		t.Fatal(got)
+	}
+	got := logName(strings.Repeat("a", 255) + "é" + "b")
+	if got != strings.Repeat("a", 255)+"... (258 bytes)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// TestLog_LimiterConcurrent: under concurrent failures one line goes out per
+// second and every skipped line is counted on the next.
+func TestLog_LimiterConcurrent(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h)}}
+	var mu sync.Mutex
+	now := int64(1)
+	s.testNow = func() int64 { mu.Lock(); defer mu.Unlock(); return now }
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 125; i++ {
+				s.logLimited(evNotStored, slog.LevelError, "x")
+			}
+		}()
+	}
+	wg.Wait()
+	mu.Lock()
+	now += int64(time.Second)
+	mu.Unlock()
+	s.logLimited(evNotStored, slog.LevelError, "x")
+	if len(h.msgs) != 2 || h.msgs[1] != "x suppressed=999" {
+		t.Fatalf("%q", h.msgs)
+	}
+}

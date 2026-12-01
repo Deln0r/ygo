@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/Deln0r/ygo/internal/encoding"
@@ -39,9 +39,7 @@ const minUpdateLen = 2
 func (c *Client) loadLocal(ctx context.Context) {
 	updates, err := c.opts.LocalStore.GetUpdates(ctx, c.opts.DocName)
 	if err != nil {
-		if c.opts.OnError != nil {
-			c.opts.OnError(err)
-		}
+		c.report(err, slog.LevelWarn)
 		return
 	}
 	if len(updates) > 0 {
@@ -148,11 +146,7 @@ func (c *Client) reportError(err error) {
 	if errors.Is(err, context.Canceled) {
 		return
 	}
-	if c.opts.OnError != nil {
-		c.opts.OnError(err)
-	} else {
-		log.Printf("client: local persistence: %v", err)
-	}
+	c.report(err, slog.LevelWarn)
 }
 
 // scheduleRetry re-signals the persist loop after a delay so a

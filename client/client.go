@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"slices"
 	"strings"
@@ -111,6 +112,13 @@ type Options struct {
 	// goroutines (e.g. a local-store write failure overlapping a dial
 	// failure), so a callback that mutates shared state must guard it.
 	OnError func(err error)
+
+	// Logger receives the errors OnError would, when OnError is nil:
+	// persistence errors, refused updates and failed token refreshes at
+	// Warn, connection errors (dial failures, dropped connections) at Debug,
+	// since they repeat on every retry while offline. nil uses
+	// slog.Default(), read at each line.
+	Logger *slog.Logger
 
 	// MinBackoff / MaxBackoff bound the reconnect backoff. Defaults:
 	// 250ms / 10s.
@@ -475,8 +483,8 @@ func (c *Client) run(ctx context.Context) {
 		if ctx.Err() != nil || c.isClosed() {
 			return
 		}
-		if err != nil && c.opts.OnError != nil {
-			c.opts.OnError(err)
+		if err != nil {
+			c.report(err, slog.LevelDebug)
 		}
 		// Jittered sleep, then grow the backoff. A refused token waits at
 		// least deniedBackoff, so it does not run the server's
@@ -624,8 +632,8 @@ func (c *Client) handleFrame(raw []byte, hp *hpSession, hs *handshake) {
 	}
 	switch frame.Type {
 	case syncpkg.MessageSync, syncpkg.MessageSyncReply:
-		if err := c.handleSync(frame, hs); err != nil && c.opts.OnError != nil {
-			c.opts.OnError(err)
+		if err := c.handleSync(frame, hs); err != nil {
+			c.report(err, slog.LevelDebug)
 		}
 	case syncpkg.MessageAwareness:
 		// A removal of this client while its state is set (the server
@@ -913,4 +921,21 @@ func cloneSV(sv store.StateVector) store.StateVector {
 		out[k] = v
 	}
 	return out
+}
+
+// log returns the client's logger.
+func (c *Client) log() *slog.Logger {
+	if c.opts.Logger != nil {
+		return c.opts.Logger
+	}
+	return slog.Default()
+}
+
+// report hands err to OnError, or logs it at level when OnError is nil.
+func (c *Client) report(err error, level slog.Level) {
+	if c.opts.OnError != nil {
+		c.opts.OnError(err)
+		return
+	}
+	c.log().LogAttrs(context.Background(), level, "client error", slog.String("doc", c.opts.DocName), slog.String("err", err.Error()))
 }

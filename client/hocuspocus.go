@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -156,9 +157,7 @@ func (c *Client) handleHocus(s *hpSession, frame *syncpkg.Frame) bool {
 						return
 					}
 					if err != nil {
-						if c.opts.OnError != nil {
-							c.opts.OnError(fmt.Errorf("client: token refresh: %w", err))
-						}
+						c.report(fmt.Errorf("client: token refresh: %w", err), slog.LevelWarn)
 						return
 					}
 					_ = conn.Write(ctx, websocket.MessageBinary, append(syncpkg.EncodeRoute(c.opts.DocName), syncpkg.EncodeAuthToken(tok)...))
@@ -174,8 +173,8 @@ func (c *Client) handleHocus(s *hpSession, frame *syncpkg.Frame) bool {
 					break
 				}
 			}
-		} else if c.opts.OnError != nil {
-			c.opts.OnError(ErrUpdateRefused)
+		} else {
+			c.report(ErrUpdateRefused, slog.LevelWarn)
 		}
 		return true
 	case syncpkg.MessageClose:

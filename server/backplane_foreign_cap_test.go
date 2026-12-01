@@ -34,12 +34,12 @@ func TestServer_BackplaneAwareness_HonorsForeignSubCap(t *testing.T) {
 	}
 
 	// First relayed presence takes the single foreign slot.
-	s.applyBackplaneAwareness(state, presenceWire(300, `{"n":1}`))
+	s.applyBackplaneAwareness(state, presenceWire(300, `{"n":1}`), s.logLimited)
 	if _, ok := state.awareness.States()[300]; !ok {
 		t.Fatal("first relayed presence was not admitted")
 	}
 	// Second relayed presence is dropped: the foreign sub-cap is full.
-	s.applyBackplaneAwareness(state, presenceWire(301, `{"n":2}`))
+	s.applyBackplaneAwareness(state, presenceWire(301, `{"n":2}`), s.logLimited)
 	if _, ok := state.awareness.States()[301]; ok {
 		t.Fatal("second relayed presence admitted past the foreign sub-cap; " +
 			"applyBackplaneAwareness must route through ApplyForeign against a wired cap")
@@ -73,7 +73,7 @@ func TestServer_BackplaneAwareness_DefaultReservesLocalFloor(t *testing.T) {
 
 	// Relay 8 foreign clients; only 7 are admitted (1 slot reserved for local).
 	for id := uint64(300); id < 308; id++ {
-		s.applyBackplaneAwareness(state, presenceWire(id, `{"n":1}`))
+		s.applyBackplaneAwareness(state, presenceWire(id, `{"n":1}`), s.logLimited)
 	}
 	present := 0
 	for id := uint64(300); id < 308; id++ {

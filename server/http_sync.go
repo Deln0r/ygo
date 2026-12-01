@@ -111,6 +111,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := checkOrigin(r, s.opts.OriginPatterns); err != nil {
+		s.logHandshake(transportHTTP, "origin")
 		refuse(err.Error(), http.StatusForbidden)
 		return
 	}
@@ -119,6 +120,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.opts.OnHTTPRequest(r, name, write); err != nil {
+		s.logUnauthorized(transportHTTP, name, "")
 		status, msg := http.StatusForbidden, err.Error()
 		var he *HTTPError
 		if errors.As(err, &he) && he.Status >= 400 && he.Status < 600 {
@@ -131,6 +133,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if write && s.opts.ReadOnly != nil && s.opts.ReadOnly(name, r) {
+		s.logUnauthorized(transportHTTP, name, "")
 		refuse("read-only", http.StatusForbidden)
 		return
 	}
@@ -162,6 +165,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 	// The slot is held from before the body is read, so MaxConns bounds the
 	// bodies being read too.
 	if !s.reserveConn() {
+		s.logRefused(evRefusedServerConns, transportHTTP, name)
 		w.Header().Set("Retry-After", "1")
 		refuse("server connection limit reached", http.StatusServiceUnavailable)
 		return
@@ -212,7 +216,7 @@ func (s *Server) readHTTPUpdate(w http.ResponseWriter, r *http.Request) ([]byte,
 func (s *Server) httpGet(w http.ResponseWriter, r *http.Request, name string, sv store.StateVector, v2 bool) {
 	st, err := s.pinRead(r.Context(), name)
 	if err != nil {
-		writeOpenError(w, err)
+		s.writeOpenError(w, r, name, err)
 		return
 	}
 	tag := st.etag()
@@ -256,7 +260,7 @@ func (s *Server) httpPost(w http.ResponseWriter, r *http.Request, name string, u
 		return applyErr, nil
 	}()
 	if openErr != nil {
-		writeOpenError(w, openErr)
+		s.writeOpenError(w, r, name, openErr)
 		return
 	}
 	switch {
@@ -311,9 +315,10 @@ func writeSnapshot(w http.ResponseWriter, status int, tag string, body, sv []byt
 	_, _ = w.Write(body)
 }
 
-func writeOpenError(w http.ResponseWriter, err error) {
+func (s *Server) writeOpenError(w http.ResponseWriter, r *http.Request, name string, err error) {
 	switch {
 	case errors.Is(err, errServerDocsFull):
+		s.logRefused(evRefusedServerDocs, transportHTTP, name)
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "server document limit reached", http.StatusServiceUnavailable)
 	case errors.Is(err, ErrServerClosed):
@@ -321,6 +326,7 @@ func writeOpenError(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		http.Error(w, "request ended", http.StatusServiceUnavailable)
 	default:
+		s.logLoadFailed(r.Context(), transportHTTP, name, err)
 		http.Error(w, "failed to load the document", http.StatusInternalServerError)
 	}
 }

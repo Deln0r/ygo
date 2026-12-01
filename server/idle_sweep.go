@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"time"
 )
 
@@ -111,6 +112,8 @@ func (s *Server) finishEviction(ctx context.Context, st *docState) {
 		st.backplaneUnsub()
 	}
 	if s.opts.Store != nil {
-		_ = s.opts.Store.Flush(ctx, st.name)
+		if err := s.opts.Store.Flush(ctx, st.name); err != nil {
+			s.logAt(slog.LevelWarn, "flush failed", docAttr(st.name), slog.String("when", "unload"), errAttr(err))
+		}
 	}
 }
