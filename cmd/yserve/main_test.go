@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -81,6 +84,11 @@ func start(t *testing.T, env func(string) (string, bool), args ...string) (addr 
 		}
 	})
 	return addr, stderr
+}
+
+// store is a -store flag on a fresh database.
+func store(t *testing.T) []string {
+	return []string{"-store", filepath.Join(t.TempDir(), "ygo.db")}
 }
 
 func update(value string) []byte {
@@ -175,7 +183,7 @@ func TestOneDocumentOverBothTransports(t *testing.T) {
 }
 
 func TestTokenAndReadOnly(t *testing.T) {
-	addr, _ := start(t, noEnv, "-http-sync", "-max-docs", "16", "-http-sync-token", "right")
+	addr, _ := start(t, noEnv, "-http-sync", "-http-sync-token", "right")
 	for name, hdr := range map[string]map[string]string{
 		"none":  nil,
 		"wrong": {"Authorization": "Bearer wrong"},
@@ -189,8 +197,11 @@ func TestTokenAndReadOnly(t *testing.T) {
 	if resp, _ := do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Authorization": "bearer right"}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("right token: %d", resp.StatusCode)
 	}
+	if resp, _ := do(t, http.MethodPost, "http://"+addr+"/doc", update("x"), nil); resp.StatusCode != http.StatusUnauthorized || !resp.Close {
+		t.Fatalf("POST without the token: %d, close %v", resp.StatusCode, resp.Close)
+	}
 
-	ro, _ := start(t, noEnv, "-http-sync", "-http-sync-read-only")
+	ro, _ := start(t, noEnv, append(store(t), "-http-sync", "-http-sync-read-only")...)
 	if resp, _ := do(t, http.MethodPost, "http://"+ro+"/doc", update("x"), nil); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("read-only POST %d", resp.StatusCode)
 	}
@@ -203,13 +214,13 @@ func TestTokenAndReadOnly(t *testing.T) {
 // dropped Connection and Upgrade) reaches the WebSocket handler; the bare
 // prefix stays Hocuspocus; without -http-sync a plain GET is not HTTP sync.
 func TestDispatch(t *testing.T) {
-	addr, _ := start(t, noEnv, "-http-sync", "-max-docs", "16", "-path-prefix", "/ws/")
+	addr, _ := start(t, noEnv, append(store(t), "-http-sync", "-path-prefix", "/ws/")...)
 	resp, _ := do(t, http.MethodGet, "http://"+addr+"/ws/doc", nil, map[string]string{"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13"})
 	if resp.StatusCode == http.StatusOK {
 		t.Fatal("a WebSocket request without Upgrade was served as HTTP sync")
 	}
-	if resp, _ := do(t, http.MethodGet, "http://"+addr+"/ws", nil, nil); resp.StatusCode == http.StatusOK {
-		t.Fatal("the bare prefix served a document over HTTP")
+	if resp, _ := do(t, http.MethodGet, "http://"+addr+"/ws", nil, nil); resp.StatusCode != http.StatusUpgradeRequired {
+		t.Fatalf("the bare prefix: %d, want the Hocuspocus endpoint's 426", resp.StatusCode)
 	}
 	if resp, _ := do(t, http.MethodGet, "http://"+addr+"/ws/doc", nil, nil); resp.StatusCode != http.StatusOK {
 		t.Fatalf("HTTP sync under the prefix: %d", resp.StatusCode)
@@ -223,22 +234,22 @@ func TestDispatch(t *testing.T) {
 }
 
 func TestCORS(t *testing.T) {
-	addr, _ := start(t, noEnv, "-http-sync", "-max-docs", "16", "-origins", "app.example.com")
+	addr, _ := start(t, noEnv, "-http-sync", "-http-sync-token", "tok", "-origins", "app.example.com")
 	pre := map[string]string{"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,authorization"}
 	resp, _ := do(t, http.MethodOptions, "http://"+addr+"/doc", nil, pre)
 	if resp.StatusCode != http.StatusNoContent || resp.Header.Get("Access-Control-Allow-Origin") != "https://app.example.com" ||
 		!strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
 		t.Fatalf("preflight %d %v", resp.StatusCode, resp.Header)
 	}
-	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://app.example.com"})
-	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Access-Control-Expose-Headers"), "Ygo-State-Vector") {
+	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://app.example.com", "Authorization": "Bearer tok"})
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Access-Control-Expose-Headers"), "Ygo-State-Vector") || resp.Header.Get("Vary") == "" {
 		t.Fatalf("GET %d %v", resp.StatusCode, resp.Header)
 	}
-	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://evil.example"})
-	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("Access-Control-Allow-Origin") != "" {
+	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://evil.example", "Authorization": "Bearer tok"})
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("Access-Control-Allow-Origin") != "" || resp.Header.Get("Vary") == "" {
 		t.Fatalf("foreign origin %d %v", resp.StatusCode, resp.Header)
 	}
-	none, _ := start(t, noEnv, "-http-sync", "-max-docs", "16")
+	none, _ := start(t, noEnv, append(store(t), "-http-sync")...)
 	resp, _ = do(t, http.MethodOptions, "http://"+none+"/doc", nil, pre)
 	if resp.StatusCode == http.StatusNoContent || resp.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("CORS without -origins: %d %v", resp.StatusCode, resp.Header)
@@ -262,12 +273,19 @@ func TestParseConfig(t *testing.T) {
 		ok   bool
 	}{
 		{"help", []string{"-h"}, noEnv, 0, false},
-		{"empty token flag", []string{"-http-sync", "-max-docs", "1", "-http-sync-token", ""}, noEnv, 2, false},
-		{"empty token env", []string{"-http-sync", "-max-docs", "1"}, env(""), 2, false},
+		{"empty token flag", []string{"-http-sync", "-http-sync-token", ""}, noEnv, 2, false},
+		{"empty token env", []string{"-http-sync", "-http-sync-read-only"}, env(""), 2, false},
+		{"empty token env without -http-sync", []string{}, env(""), 0, true},
+		{"token with a newline", []string{"-http-sync", "-http-sync-token", "tok\n"}, noEnv, 2, false},
+		{"token with a space", []string{"-http-sync", "-http-sync-token", "a b"}, noEnv, 2, false},
+		{"origins empty", []string{"-origins", ""}, noEnv, 2, false},
+		{"origins comma", []string{"-origins", ","}, noEnv, 2, false},
+		{"origins blank", []string{"-origins", " "}, noEnv, 2, false},
 		{"token without http-sync", []string{"-http-sync-token", "t"}, noEnv, 2, false},
 		{"read-only without http-sync", []string{"-http-sync-read-only"}, noEnv, 2, false},
-		{"http-sync in memory, writable, no cap", []string{"-http-sync"}, noEnv, 2, false},
-		{"http-sync in memory with a cap", []string{"-http-sync", "-max-docs", "1"}, noEnv, 0, true},
+		{"http-sync in memory, writable, no token", []string{"-http-sync", "-max-docs", "1"}, noEnv, 2, false},
+		{"http-sync in memory with a token", []string{"-http-sync", "-http-sync-token", "t"}, noEnv, 0, true},
+		{"http-sync with a store", []string{"-http-sync", "-store", "x.db"}, noEnv, 0, true},
 		{"http-sync in memory read-only", []string{"-http-sync", "-http-sync-read-only"}, noEnv, 0, true},
 		{"bad log level", []string{"-log-level", "loud"}, noEnv, 2, false},
 		{"bad log format", []string{"-log-format", "xml"}, noEnv, 2, false},
@@ -282,11 +300,11 @@ func TestParseConfig(t *testing.T) {
 			t.Errorf("%s: code %d ok %v, want %d %v\n%s", tc.name, code, ok, tc.code, tc.ok, out.String())
 		}
 	}
-	cfg, _, _ := parseConfig([]string{"-http-sync", "-max-docs", "1"}, io.Discard, env("from-env"))
+	cfg, _, _ := parseConfig([]string{"-http-sync"}, io.Discard, env("from-env"))
 	if !cfg.tokenSet || cfg.token != "from-env" || cfg.docIdleTimeout != time.Minute {
 		t.Errorf("env token and idle default: %+v", cfg)
 	}
-	cfg, _, _ = parseConfig([]string{"-http-sync", "-max-docs", "1", "-http-sync-token", "from-flag", "-doc-idle-timeout", "0"}, io.Discard, env("from-env"))
+	cfg, _, _ = parseConfig([]string{"-http-sync", "-http-sync-token", "from-flag", "-doc-idle-timeout", "0"}, io.Discard, env("from-env"))
 	if cfg.token != "from-flag" || cfg.docIdleTimeout != 0 {
 		t.Errorf("the flag wins, an explicit 0 stays: %+v", cfg)
 	}
@@ -355,5 +373,149 @@ func TestLogBridgeAndErrorLog(t *testing.T) {
 	newHTTPServer(nil, l).ErrorLog.Print("http: panic serving 1.2.3.4: boom")
 	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), "boom") {
 		t.Fatalf("ErrorLog: %q", buf.String())
+	}
+}
+
+// TestUsageErrorDoesNotEchoTheToken: a boolean flag given a separate value
+// stops the parse; the rest, a token included, is not printed.
+func TestUsageErrorDoesNotEchoTheToken(t *testing.T) {
+	restoreDefaults(t)
+	var out syncBuffer
+	if code := run(context.Background(), []string{"-http-sync", "true", "-http-sync-token", "s3cr3t"}, &out, noEnv, nil); code != 2 {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.Contains(out.String(), "s3cr3t") {
+		t.Fatalf("the token was printed: %s", out.String())
+	}
+}
+
+// upgrade sends a WebSocket handshake from origin and returns the status.
+func upgrade(t *testing.T, url, origin string) int {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{
+		"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
+		"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Origin": origin,
+	} {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close() // a 101's body is the open WebSocket
+	return resp.StatusCode
+}
+
+// TestOriginsForWebSocket: without -origins any origin upgrades, as before;
+// with it a foreign one is refused.
+func TestOriginsForWebSocket(t *testing.T) {
+	open, _ := start(t, noEnv)
+	if code := upgrade(t, "http://"+open+"/doc", "https://evil.example"); code != http.StatusSwitchingProtocols {
+		t.Fatalf("default: %d, want 101", code)
+	}
+	closed, _ := start(t, noEnv, "-origins", "app.example.com")
+	if code := upgrade(t, "http://"+closed+"/doc", "https://evil.example"); code != http.StatusForbidden {
+		t.Fatalf("-origins: foreign %d, want 403", code)
+	}
+	if code := upgrade(t, "http://"+closed+"/doc", "https://app.example.com"); code != http.StatusSwitchingProtocols {
+		t.Fatalf("-origins: allowed %d, want 101", code)
+	}
+}
+
+// TestReadOnlyHTTPLeavesWebSocketWritable: -http-sync-read-only refuses
+// HTTP writes only.
+func TestReadOnlyHTTPLeavesWebSocketWritable(t *testing.T) {
+	addr, _ := start(t, noEnv, append(store(t), "-http-sync", "-http-sync-read-only")...)
+	c, err := client.New(client.Options{URL: "ws://" + addr, DocName: "doc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	arr := ygo.NewArray(c.Doc(), "items")
+	txn := c.Doc().WriteTxn()
+	arr.Push(txn, "from-ws")
+	txn.Commit()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, body := do(t, http.MethodGet, "http://"+addr+"/doc", nil, nil)
+		if slices.Contains(items(t, body), any("from-ws")) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("a WebSocket write did not reach the document under -http-sync-read-only")
+}
+
+func TestServerOptions(t *testing.T) {
+	cfg, _, ok := parseConfig([]string{"-doc-idle-timeout", "3s", "-max-idle-docs", "7"}, io.Discard, noEnv)
+	if !ok {
+		t.Fatal("parse")
+	}
+	o := serverOptions(cfg, nil, slog.Default())
+	if o.DocIdleTimeout != 3*time.Second || o.MaxIdleDocs != 7 || o.OnHTTPRequest != nil || len(o.OriginPatterns) != 1 || o.OriginPatterns[0] != "*" || o.ReadOnly != nil {
+		t.Fatalf("%+v", o)
+	}
+}
+
+// TestStalledRequestDoesNotHoldTheStop: a client that sends a POST's
+// headers and stops, authorised or not, neither holds the stop past its
+// budget nor costs the store's flush.
+func TestStalledRequestDoesNotHoldTheStop(t *testing.T) {
+	for _, auth := range []string{"", "Authorization: Bearer tok\r\n"} {
+		restoreDefaults(t)
+		stderr := &syncBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		ready := make(chan string, 1)
+		done := make(chan int, 1)
+		args := append(store(t), "-addr", "127.0.0.1:0", "-http-sync", "-http-sync-token", "tok")
+		go func() { done <- run(ctx, args, stderr, noEnv, func(a string) { ready <- a }) }()
+		addr := <-ready
+		// A document resident, so the stop has something to flush.
+		do(t, http.MethodPost, "http://"+addr+"/doc", update("x"), map[string]string{"Authorization": "Bearer tok"})
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(conn, "POST /doc HTTP/1.1\r\nHost: x\r\n%sContent-Type: application/octet-stream\r\nContent-Length: 2100\r\n\r\nabcde", auth)
+		time.Sleep(200 * time.Millisecond)
+		began := time.Now()
+		cancel()
+		code := <-done
+		conn.Close()
+		if code != 0 || time.Since(began) > 8*time.Second || strings.Contains(stderr.String(), "flush failed") {
+			t.Fatalf("auth %q: exit %d after %v:\n%s", auth, code, time.Since(began), stderr)
+		}
+	}
+}
+
+// TestSlowClientsCut: a client that stalls in its headers, or in an HTTP
+// sync body, is cut at its deadline.
+func TestSlowClientsCut(t *testing.T) {
+	prevH, prevB := readHeaderTimeout, httpBodyTimeout
+	readHeaderTimeout, httpBodyTimeout = 200*time.Millisecond, 200*time.Millisecond
+	defer func() { readHeaderTimeout, httpBodyTimeout = prevH, prevB }()
+	addr, _ := start(t, noEnv, append(store(t), "-http-sync")...)
+	for name, req := range map[string]string{
+		"headers": "POST /doc HTTP/1.1\r\nHost: x\r\n",
+		"body":    "POST /doc HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: 2100\r\n\r\nabcde",
+	} {
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprint(conn, req)
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		_, err = io.ReadAll(conn)
+		conn.Close()
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("%s: the stalled request was not cut", name)
+		}
 	}
 }

@@ -21,16 +21,20 @@ listed in the core's entries.
 
 ## [Unreleased]
 
-**Upgrade impact** (`yserve`, `ygo-server`): their log lines go through `log/slog` on stderr, text by default (`time=... level=INFO msg="listening on" addr=[::]:8080` instead of `yserve: listening on :8080`); scripts that read them need updating. What still goes through the standard `log` package is logged at Warn.
+**Upgrade impact** (`yserve`, `ygo-server`):
+- Their log lines go through `log/slog` on stderr, text by default (`time=... level=INFO msg="listening on" addr=[::]:8080` instead of `yserve: listening on :8080`); scripts that read them need updating. What still goes through the standard `log` package is logged at Warn.
+- Exit codes: arguments left after the flags (`-flag false` for a boolean, say) are a usage error, exit 2 (they were ignored); so are `-version-interval` without `-store` and a bad `-path-prefix` (they exited 1). A stop whose final flush fails exits 1 (it exited 0).
+- The server waits at most 10 seconds for a request's headers.
 
 ### Added
 
-- **`yserve -http-sync`**: the document URLs also serve sync over HTTP (`HTTPSyncHandler`). A WebSocket request (one with `Sec-WebSocket-Key` or `-Version`, or `Upgrade: websocket`) goes to the WebSocket handler, any other request to HTTP sync, so `ws://host/team/doc` and `http://host/team/doc` are one document, under `-path-prefix` too.
-  - `-http-sync-token` (or `YSERVE_HTTP_SYNC_TOKEN`) requires `Authorization: Bearer <token>` (compared as SHA-256 digests in constant time; 401 with `WWW-Authenticate`). The WebSocket endpoint takes no token; yserve warns at start that the token guards HTTP only, and that HTTP sync is open without one. An empty token refuses to start.
-  - `-http-sync-read-only` refuses writes.
-  - Without `-store`, yserve refuses `-http-sync` unless `-max-docs` or `-http-sync-read-only` is given: a document written over HTTP stays in memory until the server stops.
-- **`yserve -origins`**: the browser origins allowed for WebSocket and HTTP (default: any, as before); HTTP sync then answers CORS for them, exposing `ETag` and `Ygo-State-Vector`.
-- **`yserve -doc-idle-timeout` and `-max-idle-docs`** (`DocIdleTimeout`, `MaxIdleDocs`); with `-http-sync` the idle timeout defaults to one minute, so polled documents keep their `ETag`s.
+- **`yserve -http-sync`**: the document URLs also serve sync over HTTP (`HTTPSyncHandler`). A WebSocket request (one with `Sec-WebSocket-Key` or `-Version`, or `Connection: upgrade` with `Upgrade: websocket`) goes to the WebSocket handler, any other request to HTTP sync, so `ws://host/team/doc` and `http://host/team/doc` are one document, under `-path-prefix` too.
+  - `-http-sync-token` (or `YSERVE_HTTP_SYNC_TOKEN`, read only with `-http-sync`) requires `Authorization: Bearer <token>` (compared as SHA-256 digests in constant time; 401 with `WWW-Authenticate`, closing the connection). The WebSocket endpoint takes no token; yserve warns at start that the token guards HTTP only, and that HTTP sync is open without one. A token that is empty or holds a space or control character refuses to start, and a usage error never prints the arguments after the flags.
+  - `-http-sync-read-only` refuses HTTP writes; WebSocket writes are unaffected.
+  - Without `-store`, writable HTTP sync needs a token: a document written over HTTP stays in memory, holding a `-max-docs` slot, until the server stops, so anonymous writers could fill it.
+  - A request has 30 seconds to send its body, and a stop gives open requests 5 seconds before cutting them, so the final flush keeps its own 10.
+- **`yserve -origins`**: the browser origins allowed for WebSocket and HTTP (default: any, as before; given but naming none refuses to start); HTTP sync then answers CORS for them, exposing `ETag` and `Ygo-State-Vector`.
+- **`yserve -doc-idle-timeout` and `-max-idle-docs`** (`DocIdleTimeout`, `MaxIdleDocs`); with `-http-sync` the idle timeout defaults to one minute. The window runs from the document's last connection, write or load, not from reads: a document polled but not edited is reloaded (a new `ETag`) once it passes.
 - **`-log-format text|json` and `-log-level`** on `yserve` and `ygo-server`; the server's lines ([docs/logging.md](docs/logging.md)) and a recovered handler panic (through `http.Server.ErrorLog`) go through them.
 
 ### Changed

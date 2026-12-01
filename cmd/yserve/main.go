@@ -139,10 +139,13 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		if !cfg.tokenSet {
 			logger.Warn("HTTP sync is open: anyone who reaches the server can read and write documents over HTTP (set -http-sync-token or " + tokenEnv + ")")
 		}
+		if cfg.storePath == "" && !cfg.readOnly {
+			logger.Warn("in memory: every document written over HTTP stays resident (and holds a -max-docs slot) until the server stops")
+		}
 	}
 
 	srv := server.New(serverOptions(cfg, store, logger))
-	handler := newHandler(cfg, srv)
+	handler := newHandler(cfg, srv, logger)
 
 	ln, err := net.Listen("tcp", cfg.addr)
 	if err != nil {
@@ -166,11 +169,16 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		code = 1
 	}
 	logger.Info("shutting down")
+	// Requests get their own budget; one still open after it is cut, so
+	// the flush below always has its own.
+	httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := httpSrv.Shutdown(httpCtx); err != nil {
+		logger.Warn("HTTP shutdown: closing what is still open", "err", err.Error())
+		_ = httpSrv.Close()
+	}
+	cancelHTTP()
 	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := httpSrv.Shutdown(stopCtx); err != nil {
-		logger.Warn("HTTP shutdown", "err", err.Error())
-	}
 	if err := srv.Close(stopCtx); err != nil {
 		logger.Error("store flush", "err", err.Error())
 		code = 1
@@ -183,10 +191,20 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 // panic with its stack, say) goes to logger at Error.
 func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
-		Handler:  handler,
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Handler:           handler,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		ReadHeaderTimeout: readHeaderTimeout,
 	}
 }
+
+// readHeaderTimeout bounds how long any request may take to send its
+// headers, and httpBodyTimeout how long an HTTP sync request may take to
+// send its body, so a stalled client cannot hold a request (and the
+// shutdown) open. Variables so a test can shorten them.
+var (
+	readHeaderTimeout = 10 * time.Second
+	httpBodyTimeout   = 30 * time.Second
+)
 
 // parseConfig reads the flags and the token's environment variable. When ok
 // is false the command exits with code: 0 for -h, 2 for a usage error, the
@@ -227,12 +245,14 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		return cfg, 2, false
 	}
 	if fs.NArg() > 0 {
-		return usage(fmt.Sprintf("unexpected arguments %q", fs.Args()))
+		// Not echoed: they can follow a token (a boolean flag stops the
+		// parse: -http-sync true -http-sync-token ...).
+		return usage(fmt.Sprintf("%d unexpected argument(s) after the flags (a boolean flag takes -flag=false, not -flag false)", fs.NArg()))
 	}
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	cfg.tokenSet = given["http-sync-token"]
-	if !cfg.tokenSet {
+	if !cfg.tokenSet && cfg.httpSync {
 		if v, ok := lookupEnv(tokenEnv); ok {
 			cfg.token, cfg.tokenSet = v, true
 		}
@@ -240,11 +260,14 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	if cfg.tokenSet && cfg.token == "" {
 		return usage("the HTTP sync token is empty (-http-sync-token or " + tokenEnv + "): give a token, or none")
 	}
+	if cfg.tokenSet && strings.IndexFunc(cfg.token, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
+		return usage("the HTTP sync token holds a space or a control character (a trailing newline?): it could never match an Authorization header")
+	}
 	if (given["http-sync-token"] || cfg.readOnly) && !cfg.httpSync {
 		return usage("-http-sync-token and -http-sync-read-only need -http-sync")
 	}
-	if cfg.httpSync && cfg.storePath == "" && !cfg.readOnly && cfg.maxDocs <= 0 {
-		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops: pass -store, -max-docs or -http-sync-read-only")
+	if cfg.httpSync && cfg.storePath == "" && !cfg.readOnly && !cfg.tokenSet {
+		return usage("-http-sync without -store keeps every document written over HTTP in memory until the server stops, so anyone could fill it: pass -store, a token (-http-sync-token) or -http-sync-read-only")
 	}
 	if cfg.versionInterval > 0 && cfg.storePath == "" {
 		return usage("-version-interval requires -store")
@@ -252,7 +275,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	if cfg.httpSync && !given["doc-idle-timeout"] {
 		cfg.docIdleTimeout = time.Minute // polled documents keep their ETags
 	}
-	if *origins != "" {
+	if given["origins"] {
 		for _, o := range strings.Split(*origins, ",") {
 			if o = strings.TrimSpace(o); o != "" {
 				if _, err := path.Match(o, ""); err != nil {
@@ -260,6 +283,10 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 				}
 				cfg.origins = append(cfg.origins, o)
 			}
+		}
+		if len(cfg.origins) == 0 {
+			// An unset variable in -origins "$X" must not mean any origin.
+			return usage("-origins is given but names no origin")
 		}
 	}
 	trimmed := "/" + strings.Trim(cfg.pathPrefix, "/")
@@ -337,10 +364,10 @@ func serverOptions(cfg config, store persist.Store, logger *slog.Logger) server.
 // it, serves Hocuspocus at the bare prefix, and redirects paths with "//"
 // or dot segments. With -http-sync, a document URL's non-WebSocket
 // requests go to HTTP sync.
-func newHandler(cfg config, srv *server.Server) http.Handler {
+func newHandler(cfg config, srv *server.Server, logger *slog.Logger) http.Handler {
 	docs := srv.Handler()
 	if cfg.httpSync {
-		docs = &dispatch{ws: srv.Handler(), http: srv.HTTPSyncHandler(), cfg: cfg, digest: tokenDigest(cfg)}
+		docs = &dispatch{ws: srv.Handler(), http: srv.HTTPSyncHandler(), cfg: cfg, digest: tokenDigest(cfg), logger: logger}
 	}
 	trimmed := "/" + strings.Trim(cfg.pathPrefix, "/")
 	if trimmed == "/" {
@@ -365,6 +392,7 @@ type dispatch struct {
 	ws, http http.Handler
 	cfg      config
 	digest   [sha256.Size]byte
+	logger   *slog.Logger
 }
 
 func (d *dispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -372,10 +400,13 @@ func (d *dispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.ws.ServeHTTP(w, r)
 		return
 	}
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(httpBodyTimeout))
+	if d.cfg.origins != nil {
+		w.Header().Add("Vary", "Origin") // the CORS headers depend on it
+	}
 	if origin := r.Header.Get("Origin"); origin != "" && d.cfg.origins != nil && originAllowed(r, origin, d.cfg.origins) {
 		h := w.Header()
 		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
 		h.Set("Access-Control-Expose-Headers", "ETag, Ygo-State-Vector")
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			h.Set("Access-Control-Allow-Methods", "GET, POST")
@@ -386,7 +417,13 @@ func (d *dispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d.cfg.tokenSet && !d.authorized(r) {
+		if d.logger != nil {
+			d.logger.Debug("refused: not authorized", "transport", "http", "cause", "token")
+		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="yserve"`)
+		// Refused before its body is read: close, so net/http does not read
+		// the body to keep the connection.
+		w.Header().Set("Connection", "close")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
