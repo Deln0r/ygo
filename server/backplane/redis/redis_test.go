@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -20,12 +21,16 @@ import (
 )
 
 // breakable dials the Redis server and can cut every connection it made and
-// refuse new ones until healed: an outage seen by one client only.
+// refuse new ones until healed (an outage seen by one client only), make its
+// connections swallow writes and stall reads (a half-open connection), or
+// make them deliver a few bytes at a time (a slow link).
 type breakable struct {
-	addr   string
-	mu     sync.Mutex
-	conns  []net.Conn
-	broken bool
+	addr      string
+	mu        sync.Mutex
+	conns     []net.Conn
+	broken    bool
+	blackhole bool
+	slow      bool
 }
 
 func (b *breakable) dial(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -35,10 +40,81 @@ func (b *breakable) dial(ctx context.Context, network, _ string) (net.Conn, erro
 		return nil, errors.New("test: network down")
 	}
 	c, err := (&net.Dialer{}).DialContext(ctx, network, b.addr)
-	if err == nil {
-		b.conns = append(b.conns, c)
+	if err != nil {
+		return nil, err
 	}
-	return c, err
+	w := &wconn{Conn: c, b: b}
+	b.conns = append(b.conns, w)
+	return w, nil
+}
+
+func (b *breakable) set(blackhole, slow bool) {
+	b.mu.Lock()
+	b.blackhole, b.slow = blackhole, slow
+	b.mu.Unlock()
+}
+
+type wconn struct {
+	net.Conn
+	b        *breakable
+	closed   atomic.Bool
+	deadline atomic.Int64
+}
+
+func (c *wconn) modes() (bool, bool) {
+	c.b.mu.Lock()
+	defer c.b.mu.Unlock()
+	return c.b.blackhole, c.b.slow
+}
+
+func (c *wconn) Read(p []byte) (int, error) {
+	for {
+		bh, slow := c.modes()
+		if !bh {
+			if slow {
+				time.Sleep(20 * time.Millisecond)
+				p = p[:min(len(p), 64)]
+			}
+			return c.Conn.Read(p)
+		}
+		if c.closed.Load() {
+			return 0, net.ErrClosed
+		}
+		if d := c.deadline.Load(); d != 0 && time.Now().UnixNano() > d {
+			return 0, os.ErrDeadlineExceeded
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (c *wconn) Write(p []byte) (int, error) {
+	if bh, _ := c.modes(); bh {
+		return len(p), nil
+	}
+	return c.Conn.Write(p)
+}
+
+func (c *wconn) Close() error {
+	c.closed.Store(true)
+	return c.Conn.Close()
+}
+
+func (c *wconn) SetDeadline(t time.Time) error {
+	c.SetReadDeadline(t)
+	return c.Conn.SetDeadline(t)
+}
+
+func (c *wconn) SetReadDeadline(t time.Time) error {
+	if t.IsZero() {
+		c.deadline.Store(0)
+	} else {
+		c.deadline.Store(t.UnixNano())
+	}
+	return c.Conn.SetReadDeadline(t)
+}
+
+func withHealth(every, dead time.Duration) Option {
+	return func(o *options) { o.healthEvery, o.deadAfter = every, dead }
 }
 
 func (b *breakable) cut() {
@@ -330,8 +406,8 @@ func TestLane_AwarenessAndHardDrops(t *testing.T) {
 			t.Fatalf("an older presence update was delivered: %x", u)
 		}
 	}
-	if stats.superseded.Load() != 4 || stats.hardDrops.Load() == 0 {
-		t.Fatalf("superseded %d, hard drops %d", stats.superseded.Load(), stats.hardDrops.Load())
+	if stats.merged.Load() != 4 || stats.hardDrops.Load() == 0 {
+		t.Fatalf("merged %d, hard drops %d", stats.merged.Load(), stats.hardDrops.Load())
 	}
 }
 
@@ -375,7 +451,7 @@ func TestBurstLosesNothing(t *testing.T) {
 			m := miniredis.RunT(t)
 			ra, _ := newClient(t, m)
 			rb, _ := newClient(t, m)
-			a, _ := tr.mk(ra, WithMaxLen(10000))
+			a, _ := tr.mk(ra, WithMaxLen(10000), WithPublishQueue(4096))
 			b, _ := tr.mk(rb, WithMaxLen(10000))
 			defer a.Close()
 			defer b.Close()
@@ -453,6 +529,9 @@ func TestPubSub_Reconnect(t *testing.T) {
 	}
 	if len(got.snapshot()) == 0 {
 		t.Fatal("nothing arrived after the reconnect")
+	}
+	if n := b.Stats().Reconnects; n != 1 {
+		t.Fatalf("one outage counted %d times", n)
 	}
 }
 
@@ -568,11 +647,15 @@ func TestStreams_WrongTypeQuarantined(t *testing.T) {
 	b, _ := NewStreams(rb, WithReaders(1))
 	defer a.Close()
 	defer b.Close()
+	ub, err := b.Subscribe("bad", func([]byte) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ub()
+	// The key turns into a string after the subscription.
 	if err := m.Set(b.keys("bad")[docIdx], "not a stream"); err != nil {
 		t.Fatal(err)
 	}
-	ub, _ := b.Subscribe("bad", func([]byte) {})
-	defer ub()
 	var got collector
 	ug, _ := b.Subscribe("good", got.add)
 	defer ug()
@@ -738,5 +821,322 @@ func TestBoth_HandlerOneAtATime(t *testing.T) {
 	waitUntil(t, "the calls", func() bool { return calls.Load() >= 100 })
 	if overlap.Load() > 0 {
 		t.Fatalf("%d overlapping calls", overlap.Load())
+	}
+}
+
+// awareness builds a y-protocols awareness update with one entry per
+// (client, clock, state).
+func awareness(entries ...[3]any) []byte {
+	b := []byte{kindAwareness}
+	b = appendUvarint(b, uint64(len(entries)))
+	for _, e := range entries {
+		b = appendUvarint(b, e[0].(uint64))
+		b = appendUvarint(b, e[1].(uint64))
+		st := e[2].(string)
+		b = appendUvarint(b, uint64(len(st)))
+		b = append(b, st...)
+	}
+	return b
+}
+
+func appendUvarint(b []byte, v uint64) []byte {
+	for v >= 0x80 {
+		b = append(b, byte(v)|0x80)
+		v >>= 7
+	}
+	return append(b, byte(v))
+}
+
+// TestLane_PresenceMergedPerClient: queued presence from two clients is
+// merged, each client's latest state kept.
+func TestLane_PresenceMergedPerClient(t *testing.T) {
+	var stats counters
+	release := make(chan struct{})
+	var got collector
+	l := newLane(func(u []byte) { <-release; got.add(u) }, options{laneCap: 4, logger: defaultOptions("x").logger}, &stats)
+	defer l.close()
+	l.push(docPayload(1)) // held by the handler
+	time.Sleep(20 * time.Millisecond)
+	l.push(awareness([3]any{uint64(1), uint64(1), `{"a":1}`}))
+	l.push(awareness([3]any{uint64(2), uint64(5), `{"b":5}`}))
+	l.push(awareness([3]any{uint64(1), uint64(2), `{"a":2}`}))
+	close(release)
+	want := awareness([3]any{uint64(1), uint64(2), `{"a":2}`}, [3]any{uint64(2), uint64(5), `{"b":5}`})
+	waitUntil(t, "the merged presence", func() bool {
+		for _, u := range got.snapshot() {
+			if bytes.Equal(u, want) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// TestPubSub_SlowFrameNotLost: a message that takes seconds to arrive on a
+// slow link is delivered whole, with no reconnect.
+func TestPubSub_SlowFrameNotLost(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, br := newClient(t, m)
+	a, _ := New(ra)
+	b, _ := New(rb)
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	br.set(false, true)
+	// A read already in progress takes what comes in one call; a small
+	// message ends it, so the big one is read slowly.
+	_ = a.Publish(context.Background(), "doc", docPayload(1))
+	waitUntil(t, "the small message", func() bool { return len(got.snapshot()) == 1 })
+	big := docPayload(bytes.Repeat([]byte{7}, 12000)...)
+	start := time.Now()
+	_ = a.Publish(context.Background(), "doc", big)
+	waitUntil(t, "the slow message", func() bool { return len(got.snapshot()) == 2 })
+	if time.Since(start) < 2*time.Second {
+		t.Fatalf("the message took only %v: the link was not slow", time.Since(start))
+	}
+	if !bytes.Equal(got.snapshot()[1], big) || b.Stats().Reconnects != 0 {
+		t.Fatalf("reconnects %d", b.Stats().Reconnects)
+	}
+}
+
+// TestPubSub_SilentConnectionReplaced: a connection that stops answering
+// without an error (half-open) is replaced, and updates arrive again.
+func TestPubSub_SilentConnectionReplaced(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, br := newClient(t, m)
+	a, _ := New(ra)
+	b, _ := New(rb, withHealth(50*time.Millisecond, 300*time.Millisecond))
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	br.set(true, false)
+	waitUntil(t, "the silent connection noticed", func() bool { return b.Stats().Reconnects > 0 })
+	br.set(false, false)
+	deadline := time.Now().Add(10 * time.Second)
+	for len(got.snapshot()) == 0 && time.Now().Before(deadline) {
+		_ = a.Publish(context.Background(), "doc", docPayload(1))
+		time.Sleep(50 * time.Millisecond)
+	}
+	if len(got.snapshot()) == 0 {
+		t.Fatal("nothing arrived after the connection was replaced")
+	}
+}
+
+// TestPubSub_SubscribeTimeoutRollsBack: a SUBSCRIBE Redis never confirms
+// fails within the timeout and leaves nothing behind.
+func TestPubSub_SubscribeTimeoutRollsBack(t *testing.T) {
+	m := miniredis.RunT(t)
+	rb, br := newClient(t, m)
+	b, _ := New(rb, WithSubscribeTimeout(300*time.Millisecond))
+	defer b.Close()
+	u, err := b.Subscribe("first", func([]byte) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u()
+	br.set(true, false)
+	start := time.Now()
+	if _, err := b.Subscribe("second", func([]byte) {}); err == nil {
+		t.Fatal("an unconfirmed subscription succeeded")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	b.mu.Lock()
+	_, left := b.chans[b.channel("second")]
+	b.mu.Unlock()
+	if left {
+		t.Fatal("the failed subscription left its channel state")
+	}
+}
+
+// TestStreams_PublishRetried: appends that fail while the publisher's
+// connection is down are retried and all arrive.
+func TestStreams_PublishRetried(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, bra := newClient(t, m)
+	rb, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb)
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	bra.cut()
+	for i := 0; i < 10; i++ {
+		if err := a.Publish(context.Background(), "doc", docPayload(byte(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Longer than the client's own dial retries, so the sends fail.
+	time.Sleep(1500 * time.Millisecond)
+	bra.heal()
+	waitUntil(t, "every update", func() bool { return len(got.snapshot()) == 10 })
+	for i, p := range got.snapshot() {
+		if !bytes.Equal(p, docPayload(byte(i))) {
+			t.Fatalf("update %d is %x", i, p)
+		}
+	}
+	if a.Stats().PublishErrors == 0 || a.Stats().PublishDrops != 0 {
+		t.Fatalf("stats %+v", a.Stats())
+	}
+}
+
+// TestPublish_FullQueueRefusedAtOnce: with Redis not answering, Publish past
+// the queue returns ErrQueueFull at once (the server's write path must not
+// wait), and Close returns within the drain window.
+func TestPublish_FullQueueRefusedAtOnce(t *testing.T) {
+	for _, tr := range transports[:2] {
+		t.Run(tr.name, func(t *testing.T) {
+			m := miniredis.RunT(t)
+			ra, bra := newClient(t, m)
+			a, _ := tr.mk(ra, WithPublishQueue(2))
+			bra.set(true, false)
+			var full error
+			start := time.Now()
+			for i := 0; i < 10 && full == nil; i++ {
+				if err := a.Publish(context.Background(), "doc", docPayload(1)); err != nil {
+					full = err
+				}
+			}
+			if !errors.Is(full, ErrQueueFull) || time.Since(start) > 500*time.Millisecond {
+				t.Fatalf("%v after %v", full, time.Since(start))
+			}
+			start = time.Now()
+			_ = a.Close()
+			if d := time.Since(start); d > 3*time.Second {
+				t.Fatalf("Close took %v", d)
+			}
+		})
+	}
+}
+
+// TestStreams_TwoSubscriptionsOneDocument: two subscriptions of one
+// document (an eviction overlapping a reload) each get every update once,
+// in order.
+func TestStreams_TwoSubscriptionsOneDocument(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb, WithReaders(1))
+	defer a.Close()
+	defer b.Close()
+	var one, two collector
+	u1, _ := b.Subscribe("doc", one.add)
+	defer u1()
+	for i := 0; i < 20; i++ {
+		_ = a.Publish(context.Background(), "doc", docPayload(byte(i)))
+	}
+	waitUntil(t, "the first subscription", func() bool { return len(one.snapshot()) == 20 })
+	u2, _ := b.Subscribe("doc", two.add)
+	defer u2()
+	for i := 20; i < 40; i++ {
+		_ = a.Publish(context.Background(), "doc", docPayload(byte(i)))
+	}
+	waitUntil(t, "both", func() bool { return len(one.snapshot()) >= 40 && len(two.snapshot()) >= 40 })
+	time.Sleep(200 * time.Millisecond)
+	for name, c := range map[string]*collector{"one": &one, "two": &two} {
+		got := c.snapshot()
+		if len(got) != 40 {
+			t.Fatalf("%s got %d updates", name, len(got))
+		}
+		for i, p := range got {
+			if !bytes.Equal(p, docPayload(byte(i))) {
+				t.Fatalf("%s update %d is %x", name, i, p)
+			}
+		}
+	}
+}
+
+// TestStreams_OwnUpdatesReplayedToAReloadedCopy: a document reloaded on the
+// instance that wrote to it gets that instance's retained updates; its later
+// own updates are not delivered back.
+func TestStreams_OwnUpdatesReplayedToAReloadedCopy(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	defer a.Close()
+	ctx := context.Background()
+	_ = a.Publish(ctx, "doc", docPayload(1))
+	waitUntil(t, "the append", func() bool { return a.Stats().Published == 1 })
+	var got collector
+	u, _ := a.Subscribe("doc", got.add)
+	defer u()
+	waitUntil(t, "the replay", func() bool { return len(got.snapshot()) == 1 })
+	_ = a.Publish(ctx, "doc", docPayload(2))
+	waitUntil(t, "the second append", func() bool { return a.Stats().Published == 2 })
+	time.Sleep(300 * time.Millisecond)
+	if n := len(got.snapshot()); n != 1 {
+		t.Fatalf("got %d updates", n)
+	}
+}
+
+// TestStreams_PresenceAgeByRedisClock: presence age is measured with
+// Redis's clock, so an instance whose clock is ahead still gets presence.
+func TestStreams_PresenceAgeByRedisClock(t *testing.T) {
+	m := miniredis.RunT(t)
+	m.SetTime(time.Now().Add(-time.Minute)) // Redis a minute behind
+	ra, _ := newClient(t, m)
+	rb, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb)
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	_ = a.Publish(context.Background(), "doc", awareness([3]any{uint64(1), uint64(1), "{}"}))
+	waitUntil(t, "the presence", func() bool { return len(got.snapshot()) == 1 })
+}
+
+// TestRingRefusedForPubSub: a Ring client subscribes on one shard and
+// publishes on another; Pub/Sub refuses it, Streams takes it.
+func TestRingRefusedForPubSub(t *testing.T) {
+	ring := redis.NewRing(&redis.RingOptions{Addrs: map[string]string{"a": "127.0.0.1:1"}})
+	defer ring.Close()
+	if _, err := New(ring); err == nil {
+		t.Error("Pub/Sub took a Ring client")
+	}
+	s, err := NewStreams(ring)
+	if err != nil {
+		t.Fatalf("Streams refused a Ring client: %v", err)
+	}
+	_ = s.Close()
+}
+
+// TestPubSub_CloseDuringSubscribe: a Subscribe waiting for its confirmation
+// when Close comes returns ErrClosed, not a dead subscription.
+func TestPubSub_CloseDuringSubscribe(t *testing.T) {
+	m := miniredis.RunT(t)
+	rb, br := newClient(t, m)
+	b, _ := New(rb)
+	u, err := b.Subscribe("first", func([]byte) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u()
+	br.set(true, false)
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.Subscribe("second", func([]byte) {})
+		done <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	_ = b.Close()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrClosed) {
+			t.Fatalf("Subscribe returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Subscribe did not return after Close")
 	}
 }

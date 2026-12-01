@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -31,12 +31,16 @@ type PubSub struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	initMu sync.Mutex // serializes creating the PubSub connection
+	initMu sync.Mutex // serializes creating the PubSub connection, SUBSCRIBE and UNSUBSCRIBE
 	mu     sync.Mutex
 	ps     *redis.PubSub
 	chans  map[string]*channelState
 	closed bool
 	recv   chan struct{} // closed when the receive loop ends; nil before it starts
+	// rebuild asks the receive loop for a new connection (the old one went
+	// silent); lastSeen is when the connection last delivered anything.
+	rebuild  atomic.Bool
+	lastSeen atomic.Int64
 }
 
 type channelState struct {
@@ -59,7 +63,7 @@ func New(rdb redis.UniversalClient, opts ...Option) (*PubSub, error) {
 	for _, f := range opts {
 		f(&o)
 	}
-	if err := validateClient(rdb); err != nil {
+	if err := validateClient(rdb, true); err != nil {
 		return nil, err
 	}
 	if o.prefix == "" {
@@ -67,7 +71,8 @@ func New(rdb redis.UniversalClient, opts ...Option) (*PubSub, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &PubSub{rdb: rdb, o: o, origin: newOrigin(), chans: map[string]*channelState{}, ctx: ctx, cancel: cancel}
-	b.pub = startPublisher(o, &b.stats, func(ctx context.Context, it pubItem) error {
+	// At-most-once: a failed PUBLISH is not retried.
+	b.pub = startPublisher(o, &b.stats, false, func(ctx context.Context, it *pubItem) error {
 		return rdb.Publish(ctx, it.target, it.payload).Err()
 	})
 	return b, nil
@@ -135,6 +140,14 @@ func (b *PubSub) Subscribe(doc string, onUpdate func(update []byte)) (func(), er
 			return nil, ErrClosed
 		}
 	}
+	// Close also releases the waiters.
+	b.mu.Lock()
+	closed := b.closed
+	b.mu.Unlock()
+	if closed {
+		unsub()
+		return nil, ErrClosed
+	}
 	return unsub, nil
 }
 
@@ -168,7 +181,9 @@ func (b *PubSub) sendSubscribe(ch string) error {
 	b.ps = ps
 	b.recv = make(chan struct{})
 	b.mu.Unlock()
-	go b.receive(ps)
+	b.lastSeen.Store(time.Now().UnixNano())
+	go b.receive()
+	go b.watch()
 	return nil
 }
 
@@ -212,34 +227,35 @@ func (b *PubSub) unsubscribe(sub *psSub) {
 }
 
 // receive reads the PubSub connection: confirmations to their waiters,
-// messages to their subscriptions' lanes, never waiting on a handler. A lost
-// connection is re-established by go-redis, which subscribes again; what
-// was published meanwhile is lost (counted in Reconnects).
-func (b *PubSub) receive(ps *redis.PubSub) {
+// messages to their subscriptions' lanes, never waiting on a handler. It
+// reads without a deadline (a deadline that falls inside a message leaves
+// half of it on the connection). A lost connection is re-established by
+// go-redis, which subscribes again; one that went silent is replaced
+// (watch). What was published meanwhile is lost; each outage is counted
+// once in Reconnects.
+func (b *PubSub) receive() {
 	defer close(b.recv)
-	idle := time.Duration(0)
+	down := false
 	backoff := 50 * time.Millisecond
 	for b.ctx.Err() == nil {
-		const wait = 2 * time.Second
-		msg, err := ps.ReceiveTimeout(b.ctx, wait)
+		b.mu.Lock()
+		ps := b.ps
+		b.mu.Unlock()
+		msg, err := ps.Receive(b.ctx)
 		if err != nil {
 			if b.ctx.Err() != nil {
 				return
 			}
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				// A silent connection is checked now and then; a dead one
-				// fails the PING and go-redis reconnects.
-				if idle += wait; idle >= 30*time.Second {
-					idle = 0
-					pctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
-					_ = ps.Ping(pctx)
-					cancel()
-				}
-				continue
+			if !down {
+				down = true
+				b.stats.reconnects.Add(1)
+				b.o.logger.Warn("redis backplane: Pub/Sub connection lost; updates published until it is back are lost", "err", err)
 			}
-			b.stats.reconnects.Add(1)
-			b.o.logger.Warn("redis backplane: Pub/Sub connection lost; updates published meanwhile are lost", "err", err)
+			if b.rebuild.Swap(false) {
+				if err := b.replace(); err != nil {
+					b.o.logger.Warn("redis backplane: Pub/Sub connection not rebuilt yet", "err", err)
+				}
+			}
 			select {
 			case <-time.After(backoff):
 			case <-b.ctx.Done():
@@ -248,7 +264,12 @@ func (b *PubSub) receive(ps *redis.PubSub) {
 			backoff = min(2*backoff, 2*time.Second)
 			continue
 		}
-		idle, backoff = 0, 50*time.Millisecond
+		b.lastSeen.Store(time.Now().UnixNano())
+		if down {
+			down = false
+			b.o.logger.Info("redis backplane: Pub/Sub connection back")
+		}
+		backoff = 50 * time.Millisecond
 		switch m := msg.(type) {
 		case *redis.Subscription:
 			if m.Kind == "subscribe" {
@@ -258,6 +279,72 @@ func (b *PubSub) receive(ps *redis.PubSub) {
 			b.route(m.Channel, []byte(m.Payload))
 		}
 	}
+}
+
+// watch pings an idle connection and, when nothing has come on it for
+// deadAfter (a half-open TCP connection never errors), closes it and asks
+// the receive loop for a new one.
+func (b *PubSub) watch() {
+	t := time.NewTicker(b.o.healthEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-b.ctx.Done():
+			return
+		case <-t.C:
+		}
+		idle := time.Since(time.Unix(0, b.lastSeen.Load()))
+		b.mu.Lock()
+		ps := b.ps
+		b.mu.Unlock()
+		if idle >= b.o.deadAfter {
+			b.rebuild.Store(true)
+			b.lastSeen.Store(time.Now().UnixNano())
+			_ = ps.Close()
+			continue
+		}
+		if idle >= b.o.healthEvery {
+			ctx, cancel := context.WithTimeout(b.ctx, b.o.healthEvery)
+			_ = ps.Ping(ctx)
+			cancel()
+		}
+	}
+}
+
+// replace opens a new PubSub connection subscribed to every channel held.
+func (b *PubSub) replace() error {
+	b.initMu.Lock()
+	defer b.initMu.Unlock()
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return ErrClosed
+	}
+	chans := make([]string, 0, len(b.chans))
+	for ch := range b.chans {
+		chans = append(chans, ch)
+	}
+	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(b.ctx, b.o.subscribeTimeout)
+	defer cancel()
+	ps := b.rdb.Subscribe(ctx)
+	if len(chans) > 0 {
+		if err := ps.Subscribe(ctx, chans...); err != nil {
+			_ = ps.Close()
+			b.rebuild.Store(true)
+			return err
+		}
+	}
+	b.mu.Lock()
+	old := b.ps
+	b.ps = ps
+	closed := b.closed
+	b.mu.Unlock()
+	_ = old.Close()
+	if closed {
+		_ = ps.Close()
+	}
+	return nil
 }
 
 func (b *PubSub) ack(ch string) {

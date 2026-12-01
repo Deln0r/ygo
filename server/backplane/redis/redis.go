@@ -42,6 +42,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"log/slog"
 	"strings"
@@ -53,6 +54,10 @@ import (
 
 // ErrClosed is returned by a Backplane after Close.
 var ErrClosed = errors.New("redis backplane: closed")
+
+// ErrQueueFull is returned by Publish when its queue is full: Redis has been
+// unreachable or slow for that many updates.
+var ErrQueueFull = errors.New("redis backplane: publish queue full")
 
 // The ygo server's backplane framing: the first byte of a payload.
 const (
@@ -76,6 +81,10 @@ type options struct {
 	publishQueue     int
 	drainTimeout     time.Duration
 	subscribeTimeout time.Duration
+	// Pub/Sub health: an idle connection is pinged every healthEvery and
+	// rebuilt when nothing came on it for deadAfter (tests shorten them).
+	healthEvery time.Duration
+	deadAfter   time.Duration
 	// Streams.
 	maxLen          int64
 	awarenessMaxLen int64
@@ -92,7 +101,9 @@ func defaultOptions(prefix string) options {
 		laneCap:          256,
 		publishQueue:     1024,
 		drainTimeout:     time.Second,
-		subscribeTimeout: 10 * time.Second,
+		subscribeTimeout: 5 * time.Second,
+		healthEvery:      10 * time.Second,
+		deadAfter:        35 * time.Second,
 		maxLen:           4096,
 		awarenessMaxLen:  64,
 		keyTTL:           10 * time.Minute,
@@ -119,8 +130,15 @@ func WithLogger(l *slog.Logger) Option { return func(o *options) { o.logger = l 
 func WithLaneCap(n int) Option { return func(o *options) { o.laneCap = n } }
 
 // WithPublishQueue sets how many publishes may wait to be sent (default
-// 1,024); Publish waits for room past it.
+// 1,024). Past it Publish returns ErrQueueFull at once (counted in
+// PublishDrops): the server publishes from its write path, which must not
+// wait on Redis.
 func WithPublishQueue(n int) Option { return func(o *options) { o.publishQueue = n } }
+
+// WithSubscribeTimeout bounds how long Subscribe waits for Redis (default 5
+// s). The server subscribes while it holds its document registry, so a slow
+// Redis delays opening other documents for up to this long.
+func WithSubscribeTimeout(d time.Duration) Option { return func(o *options) { o.subscribeTimeout = d } }
 
 // WithMaxLen sets how many entries a document's stream keeps (default 4,096,
 // trimmed approximately): the window within which Streams delivers at least
@@ -162,49 +180,61 @@ func encodeName(doc string) string {
 
 // Stats counts what a Backplane did since it was built.
 type Stats struct {
-	Published     uint64 // updates sent to Redis
-	PublishErrors uint64 // sends that failed (the update is not retried)
-	Delivered     uint64 // updates handed to a subscription's handler
-	OwnSkipped    uint64 // this instance's own updates read back and skipped
+	Published uint64 // updates sent to Redis
+	// PublishErrors counts failed sends: Pub/Sub does not retry them, Streams
+	// retries until the send succeeds or the backplane closes.
+	PublishErrors uint64
+	// PublishDrops counts updates Publish refused because its queue was full.
+	PublishDrops uint64
+	Delivered    uint64 // updates handed to a subscription's handler
+	OwnSkipped   uint64 // this instance's own updates read back and skipped
 	// Coalesced counts queued document updates merged into others because a
-	// lane fell behind; AwarenessSuperseded, queued presence updates replaced
-	// by a newer one. Both are routine on a busy document.
-	Coalesced           uint64
-	AwarenessSuperseded uint64
-	// HardDrops counts document updates dropped because a lane past four
-	// times its cap could not merge them: data lost, alert on any.
+	// lane fell behind; AwarenessMerged, queued presence updates merged into
+	// a newer one (per client, the latest state kept). Both are routine on a
+	// busy document.
+	Coalesced       uint64
+	AwarenessMerged uint64
+	// HardDrops counts document updates dropped: payloads that are not V1
+	// updates, or valid ones past four times the cap of a lane that could
+	// not merge them. Alert on any.
 	HardDrops uint64
-	// Reconnects counts Pub/Sub connections lost and re-established (what
-	// was published meanwhile is lost); ReadErrors, failed stream reads
-	// (retried from the same position).
+	// Reconnects counts Pub/Sub outages (what was published during one is
+	// lost); ReadErrors, failed stream reads (retried from the same
+	// position).
 	Reconnects uint64
 	ReadErrors uint64
-	// Gaps counts document streams found trimmed past a reader's position
-	// (updates lost to that subscription); StaleAwareness, presence entries
-	// skipped as older than 30 s.
+	// Gaps counts missing document updates a Streams subscription found:
+	// sequence numbers an instance skipped, because the stream was trimmed or
+	// expired past the reader. StaleAwareness counts presence entries skipped
+	// as older than 30 s by Redis's clock.
 	Gaps           uint64
 	StaleAwareness uint64
 }
 
 type counters struct {
-	published, publishErrors, delivered, ownSkipped, coalesced, superseded,
+	published, publishErrors, publishDrops, delivered, ownSkipped, coalesced, merged,
 	hardDrops, reconnects, readErrors, gaps, staleAwareness atomic.Uint64
 }
 
 func (c *counters) snapshot() Stats {
 	return Stats{
 		Published: c.published.Load(), PublishErrors: c.publishErrors.Load(),
-		Delivered: c.delivered.Load(), OwnSkipped: c.ownSkipped.Load(),
-		Coalesced: c.coalesced.Load(), AwarenessSuperseded: c.superseded.Load(),
+		PublishDrops: c.publishDrops.Load(),
+		Delivered:    c.delivered.Load(), OwnSkipped: c.ownSkipped.Load(),
+		Coalesced: c.coalesced.Load(), AwarenessMerged: c.merged.Load(),
 		HardDrops: c.hardDrops.Load(), Reconnects: c.reconnects.Load(),
 		ReadErrors: c.readErrors.Load(), Gaps: c.gaps.Load(),
 		StaleAwareness: c.staleAwareness.Load(),
 	}
 }
 
-func validateClient(rdb redis.UniversalClient) error {
+func validateClient(rdb redis.UniversalClient, pubsub bool) error {
 	if rdb == nil {
 		return errors.New("redis backplane: nil client")
+	}
+	if _, ok := rdb.(*redis.Ring); ok && pubsub {
+		// A Ring subscribes on one shard and publishes on the channel's.
+		return errors.New("redis backplane: Pub/Sub does not work on a Ring client")
 	}
 	if cc, ok := rdb.(*redis.ClusterClient); ok {
 		o := cc.Options()
@@ -227,41 +257,62 @@ func validatePrefix(p string) error {
 }
 
 // publisher sends queued publishes on its own goroutine, so a Redis that
-// does not answer never holds a caller past its context or Close.
+// does not answer never holds a caller. With retry, a failed send is tried
+// again (with backoff) until it succeeds or the backplane closes, in order.
 type publisher struct {
 	ch     chan pubItem
 	closed chan struct{}
 	done   chan struct{}
 	cancel context.CancelFunc
 	drain  time.Duration
+	stats  *counters
 }
 
 type pubItem struct {
 	target  string
 	payload []byte
-	maxLen  int64 // Streams: the stream's entry bound
+	maxLen  int64  // Streams: the stream's entry bound
+	seq     uint64 // Streams: the entry's number, set at its first send
 }
 
-func startPublisher(o options, stats *counters, send func(ctx context.Context, it pubItem) error) *publisher {
+func startPublisher(o options, stats *counters, retry bool, send func(ctx context.Context, it *pubItem) error) *publisher {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &publisher{
-		ch:     make(chan pubItem, o.publishQueue),
+		ch:     make(chan pubItem, max(o.publishQueue, 1)),
 		closed: make(chan struct{}),
 		done:   make(chan struct{}),
 		cancel: cancel,
 		drain:  o.drainTimeout,
+		stats:  stats,
+	}
+	deliver := func(it pubItem) {
+		backoff := 50 * time.Millisecond
+		for {
+			err := send(ctx, &it)
+			if err == nil {
+				stats.published.Add(1)
+				return
+			}
+			stats.publishErrors.Add(1)
+			if ctx.Err() != nil || !retry {
+				o.logger.Warn("redis backplane: publish failed; the update is not sent", "target", it.target, "err", err)
+				return
+			}
+			o.logger.Warn("redis backplane: publish failed; retrying", "target", it.target, "err", err)
+			select {
+			case <-time.After(backoff):
+			case <-ctx.Done():
+				return
+			}
+			backoff = min(2*backoff, 2*time.Second)
+		}
 	}
 	go func() {
 		defer close(p.done)
 		for {
 			select {
 			case it := <-p.ch:
-				if err := send(ctx, it); err != nil {
-					stats.publishErrors.Add(1)
-					o.logger.Warn("redis backplane: publish failed", "target", it.target, "err", err)
-				} else {
-					stats.published.Add(1)
-				}
+				deliver(it)
 			case <-ctx.Done():
 				return
 			case <-p.closed:
@@ -270,10 +321,9 @@ func startPublisher(o options, stats *counters, send func(ctx context.Context, i
 				for {
 					select {
 					case it := <-p.ch:
-						if err := send(ctx, it); err != nil {
-							stats.publishErrors.Add(1)
-						} else {
-							stats.published.Add(1)
+						deliver(it)
+						if ctx.Err() != nil {
+							return
 						}
 					default:
 						return
@@ -285,7 +335,12 @@ func startPublisher(o options, stats *counters, send func(ctx context.Context, i
 	return p
 }
 
+// publish queues it, refusing at once when the queue is full: the server
+// publishes on its write path, which must not wait on Redis.
 func (p *publisher) publish(ctx context.Context, it pubItem) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	select {
 	case <-p.closed:
 		return ErrClosed
@@ -294,10 +349,9 @@ func (p *publisher) publish(ctx context.Context, it pubItem) error {
 	select {
 	case p.ch <- it:
 		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-p.closed:
-		return ErrClosed
+	default:
+		p.stats.publishDrops.Add(1)
+		return ErrQueueFull
 	}
 }
 
@@ -311,4 +365,65 @@ func (p *publisher) close() {
 	case <-time.After(p.drain):
 	}
 	p.cancel()
+}
+
+// mergeAwareness merges two y-protocols awareness updates (varuint count,
+// then per client: varuint clientID, varuint clock, varstring JSON state;
+// lib0's varuint is unsigned LEB128), keeping per client the entry with the
+// higher clock (b's at a tie), so no client's latest state is lost. ok is
+// false for malformed input.
+func mergeAwareness(a, b []byte) (out []byte, ok bool) {
+	type entry struct {
+		clock uint64
+		state []byte
+	}
+	merged := map[uint64]entry{}
+	var order []uint64
+	uvarint := func(buf []byte) (uint64, []byte, bool) {
+		v, k := binary.Uvarint(buf)
+		if k <= 0 {
+			return 0, nil, false
+		}
+		return v, buf[k:], true
+	}
+	read := func(buf []byte) bool {
+		n, buf, ok := uvarint(buf)
+		if !ok {
+			return false
+		}
+		for i := uint64(0); i < n; i++ {
+			var id, clock, size uint64
+			if id, buf, ok = uvarint(buf); !ok {
+				return false
+			}
+			if clock, buf, ok = uvarint(buf); !ok {
+				return false
+			}
+			if size, buf, ok = uvarint(buf); !ok || size > uint64(len(buf)) {
+				return false
+			}
+			state := buf[:size]
+			buf = buf[size:]
+			old, seen := merged[id]
+			if !seen {
+				order = append(order, id)
+			}
+			if !seen || clock >= old.clock {
+				merged[id] = entry{clock, state}
+			}
+		}
+		return len(buf) == 0
+	}
+	if !read(a) || !read(b) {
+		return nil, false
+	}
+	out = binary.AppendUvarint(nil, uint64(len(order)))
+	for _, id := range order {
+		e := merged[id]
+		out = binary.AppendUvarint(out, id)
+		out = binary.AppendUvarint(out, e.clock)
+		out = binary.AppendUvarint(out, uint64(len(e.state)))
+		out = append(out, e.state...)
+	}
+	return out, true
 }

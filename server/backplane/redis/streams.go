@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -21,8 +22,8 @@ var _ backplane.Backplane = (*Streams)(nil)
 const (
 	maxReadBlock = 250 * time.Millisecond
 	minReadBlock = time.Millisecond
-	// subsPerRead bounds the subscriptions (two keys each) in one XREAD.
-	subsPerRead = 256
+	// keysPerRead bounds the stream keys in one XREAD.
+	keysPerRead = 512
 	// readCount bounds the entries one XREAD returns per stream.
 	readCount = 256
 )
@@ -35,6 +36,9 @@ type Streams struct {
 	originStr string
 	pub       *publisher
 	stats     counters
+	// clockSkew is Redis's clock minus this instance's, in milliseconds:
+	// entry IDs carry Redis's time.
+	clockSkew atomic.Int64
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -43,6 +47,15 @@ type Streams struct {
 
 	mu     sync.Mutex
 	closed bool
+	// seqs numbers each stream's entries per instance, so a reader finds
+	// what it missed (only the publisher goroutine touches it).
+	seqs map[string]*seqState
+	sent uint64
+}
+
+type seqState struct {
+	n    uint64
+	used time.Time
 }
 
 const (
@@ -56,9 +69,10 @@ type stSub struct {
 
 	mu          sync.Mutex
 	cursors     [2]string
+	ownUntil    string // own document entries up to here are replayed
+	seen        map[string]uint64
 	gone        bool
 	quarantined bool
-	suspect     bool // its document stream may have been trimmed past it
 }
 
 type reader struct {
@@ -77,7 +91,7 @@ func NewStreams(rdb redis.UniversalClient, opts ...Option) (*Streams, error) {
 	for _, f := range opts {
 		f(&o)
 	}
-	if err := validateClient(rdb); err != nil {
+	if err := validateClient(rdb, false); err != nil {
 		return nil, err
 	}
 	if err := validatePrefix(o.prefix); err != nil {
@@ -94,15 +108,45 @@ func NewStreams(rdb redis.UniversalClient, opts ...Option) (*Streams, error) {
 		return nil, errors.New("redis backplane: the key TTL must be positive")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Streams{rdb: rdb, o: o, originStr: string(newOrigin()), ctx: ctx, cancel: cancel}
-	s.pub = startPublisher(o, &s.stats, s.send)
+	s := &Streams{rdb: rdb, o: o, originStr: string(newOrigin()), ctx: ctx, cancel: cancel, seqs: map[string]*seqState{}}
+	s.syncClock()
+	// At-least-once: a failed append is retried until it succeeds or the
+	// backplane closes.
+	s.pub = startPublisher(o, &s.stats, true, s.send)
 	for i := 0; i < o.readers; i++ {
 		r := &reader{subs: map[*stSub]struct{}{}, wake: make(chan struct{}, 1)}
 		s.readers = append(s.readers, r)
 		s.wg.Add(1)
 		go s.read(r)
 	}
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-t.C:
+				s.syncClock()
+			}
+		}
+	}()
 	return s, nil
+}
+
+// syncClock measures Redis's clock against this instance's.
+func (s *Streams) syncClock() {
+	ctx, cancel := context.WithTimeout(s.ctx, s.o.subscribeTimeout)
+	defer cancel()
+	before := time.Now()
+	t, err := s.rdb.Time(ctx).Result()
+	if err != nil {
+		return
+	}
+	mid := before.Add(time.Since(before) / 2)
+	s.clockSkew.Store(t.UnixMilli() - mid.UnixMilli())
 }
 
 func (s *Streams) keys(doc string) [2]string {
@@ -114,16 +158,33 @@ func (s *Streams) keys(doc string) [2]string {
 // Stats returns what the Backplane did so far.
 func (s *Streams) Stats() Stats { return s.stats.snapshot() }
 
-// send appends one entry and renews the key's expiry in one MULTI/EXEC, so
-// both happen or neither. A reply lost and retried may append a duplicate,
-// which is harmless (updates are idempotent).
-func (s *Streams) send(ctx context.Context, it pubItem) error {
+// send appends one entry, numbered for its stream, and renews the key's
+// expiry in one MULTI/EXEC, so both happen or neither. A reply lost and
+// retried may append the same entry again, which readers skip.
+func (s *Streams) send(ctx context.Context, it *pubItem) error {
+	st := s.seqs[it.target]
+	if st == nil {
+		st = &seqState{}
+		s.seqs[it.target] = st
+	}
+	if it.seq == 0 {
+		st.n++
+		it.seq = st.n
+	}
+	st.used = time.Now()
+	if s.sent++; s.sent%4096 == 0 {
+		for k, v := range s.seqs {
+			if time.Since(v.used) > s.o.keyTTL {
+				delete(s.seqs, k)
+			}
+		}
+	}
 	pipe := s.rdb.TxPipeline()
 	pipe.XAdd(ctx, &redis.XAddArgs{
 		Stream: it.target,
 		MaxLen: it.maxLen,
 		Approx: true,
-		Values: []any{"o", s.originStr, "d", it.payload},
+		Values: []any{"o", s.originStr, "s", it.seq, "d", it.payload},
 	})
 	pipe.PExpire(ctx, it.target, s.o.keyTTL)
 	_, err := pipe.Exec(ctx)
@@ -131,11 +192,9 @@ func (s *Streams) send(ctx context.Context, it pubItem) error {
 }
 
 // Publish queues update for doc's document or presence stream, by its kind
-// byte. It returns once queued, on a cancelled ctx, or after Close.
+// byte. It returns once queued, at once with ErrQueueFull when the queue is
+// full, or ErrClosed after Close.
 func (s *Streams) Publish(ctx context.Context, doc string, update []byte) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	keys := s.keys(doc)
 	it := pubItem{target: keys[docIdx], payload: update, maxLen: s.o.maxLen}
 	if len(update) > 0 && update[0] == kindAwareness {
@@ -144,8 +203,9 @@ func (s *Streams) Publish(ctx context.Context, doc string, update []byte) error 
 	return s.pub.publish(ctx, it)
 }
 
-// Subscribe delivers other instances' updates for doc to onUpdate: every
-// retained document update (from the oldest), and presence published from
+// Subscribe delivers updates for doc to onUpdate: every retained document
+// update (from the oldest; this instance's own too, for a copy reloaded
+// here), then other instances' document updates and presence published from
 // now on. It returns once the subscription is registered, so an update
 // published after it returns is delivered.
 func (s *Streams) Subscribe(doc string, onUpdate func(update []byte)) (func(), error) {
@@ -158,15 +218,23 @@ func (s *Streams) Subscribe(doc string, onUpdate func(update []byte)) (func(), e
 	keys := s.keys(doc)
 	ctx, cancel := context.WithTimeout(s.ctx, s.o.subscribeTimeout)
 	defer cancel()
-	tail := "0-0"
-	last, err := s.rdb.XRevRangeN(ctx, keys[awareIdx], "+", "-", 1).Result()
-	if err != nil && !errors.Is(err, redis.Nil) {
-		return nil, fmt.Errorf("redis backplane: read the presence tail of %q: %w", doc, err)
+	tails := [2]string{"0-0", "0-0"}
+	for idx, k := range keys {
+		last, err := s.rdb.XRevRangeN(ctx, k, "+", "-", 1).Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return nil, fmt.Errorf("redis backplane: read the tail of %q: %w", doc, err)
+		}
+		if len(last) > 0 {
+			tails[idx] = last[0].ID
+		}
 	}
-	if len(last) > 0 {
-		tail = last[0].ID
+	sub := &stSub{
+		lane:     newLane(onUpdate, s.o, &s.stats),
+		keys:     keys,
+		cursors:  [2]string{"0-0", tails[awareIdx]},
+		ownUntil: tails[docIdx],
+		seen:     map[string]uint64{},
 	}
-	sub := &stSub{lane: newLane(onUpdate, s.o, &s.stats), keys: keys, cursors: [2]string{"0-0", tail}}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(doc))
 	r := s.readers[int(h.Sum32()%uint32(len(s.readers)))]
@@ -215,9 +283,19 @@ func (r *reader) snapshot() []*stSub {
 	return out
 }
 
+// streamRead is one key in a read: the subscriptions reading it and where
+// the read starts (the earliest of their positions).
+type streamRead struct {
+	key  string
+	idx  int
+	subs []*stSub
+	from string
+}
+
 // read is one reader's loop over its subscriptions' streams. All batches
 // are read without blocking; only when all came back empty does the last
-// one block, for at most ReadBlock (a blocked read cannot be interrupted).
+// one block, for at most ReadBlock (a blocked read cannot be interrupted),
+// so a document past the first batch waits up to ReadBlock for an update.
 // A failed read is retried from the same positions.
 func (s *Streams) read(r *reader) {
 	defer s.wg.Done()
@@ -233,9 +311,29 @@ func (s *Streams) read(r *reader) {
 			}
 			continue
 		}
-		var batches [][]*stSub
-		for i := 0; i < len(subs); i += subsPerRead {
-			batches = append(batches, subs[i:min(i+subsPerRead, len(subs))])
+		// One entry per key, however many subscriptions read it (two for
+		// one document while an eviction overlaps a reload).
+		byKey := map[string]*streamRead{}
+		var reads []*streamRead
+		for _, sub := range subs {
+			sub.mu.Lock()
+			cur := sub.cursors
+			sub.mu.Unlock()
+			for idx, k := range sub.keys {
+				sr := byKey[k]
+				if sr == nil {
+					sr = &streamRead{key: k, idx: idx, from: cur[idx]}
+					byKey[k] = sr
+					reads = append(reads, sr)
+				} else if idAfter(sr.from, cur[idx]) {
+					sr.from = cur[idx]
+				}
+				sr.subs = append(sr.subs, sub)
+			}
+		}
+		var batches [][]*streamRead
+		for i := 0; i < len(reads); i += keysPerRead {
+			batches = append(batches, reads[i:min(i+keysPerRead, len(reads))])
 		}
 		got, failed := false, false
 		for i, batch := range batches {
@@ -251,11 +349,6 @@ func (s *Streams) read(r *reader) {
 				failed = true
 				s.stats.readErrors.Add(1)
 				s.o.logger.Warn("redis backplane: stream read failed; retrying from the same positions", "err", err)
-				for _, sub := range batch {
-					sub.mu.Lock()
-					sub.suspect = true
-					sub.mu.Unlock()
-				}
 				break
 			}
 			got = got || n > 0
@@ -276,45 +369,16 @@ func (s *Streams) read(r *reader) {
 // readBatch reads one batch and delivers what came; it returns how many
 // entries came. A WRONGTYPE key is quarantined rather than failing the
 // batch.
-func (s *Streams) readBatch(batch []*stSub, block time.Duration) (int, error) {
-	streams := make([]string, 0, 4*len(batch))
-	byKey := make(map[string]struct {
-		sub *stSub
-		idx int
-	}, 2*len(batch))
-	var ids []string
-	// The positions the read starts from: a gap is what was trimmed after
-	// them, not after where the read leaves the cursors.
-	from := make(map[*stSub]string, len(batch))
-	for _, sub := range batch {
-		sub.mu.Lock()
-		cur := sub.cursors
-		sub.mu.Unlock()
-		from[sub] = cur[docIdx]
-		for idx, k := range sub.keys {
-			streams = append(streams, k)
-			ids = append(ids, cur[idx])
-			byKey[k] = struct {
-				sub *stSub
-				idx int
-			}{sub, idx}
-		}
+func (s *Streams) readBatch(batch []*streamRead, block time.Duration) (int, error) {
+	streams := make([]string, 0, 2*len(batch))
+	for _, sr := range batch {
+		streams = append(streams, sr.key)
 	}
-	streams = append(streams, ids...)
-	start := time.Now()
+	for _, sr := range batch {
+		streams = append(streams, sr.from)
+	}
 	res, err := s.rdb.XRead(s.ctx, &redis.XReadArgs{Streams: streams, Count: readCount, Block: block}).Result()
-	if time.Since(start) > max(block, 0)+time.Second {
-		// The read took far longer than it may block: the connection was
-		// down and the client got it back on its own, so the error never
-		// reached here. Check what was trimmed meanwhile.
-		for _, sub := range batch {
-			sub.mu.Lock()
-			sub.suspect = true
-			sub.mu.Unlock()
-		}
-	}
 	if errors.Is(err, redis.Nil) {
-		s.checkGaps(batch, from)
 		return 0, nil
 	}
 	if err != nil {
@@ -324,109 +388,96 @@ func (s *Streams) readBatch(batch []*stSub, block time.Duration) (int, error) {
 		}
 		return 0, err
 	}
+	at := make(map[string]*streamRead, len(batch))
+	for _, sr := range batch {
+		at[sr.key] = sr
+	}
 	n := 0
 	for _, st := range res {
-		at, ok := byKey[st.Stream]
-		if !ok {
+		sr := at[st.Stream]
+		if sr == nil {
 			continue
 		}
 		for _, msg := range st.Messages {
-			s.deliver(at.sub, at.idx, msg)
+			for _, sub := range sr.subs {
+				s.deliver(sub, sr.idx, msg)
+			}
 			n++
 		}
-		if at.idx == docIdx && len(st.Messages) == readCount {
-			// Behind: check that nothing was trimmed under it.
-			at.sub.mu.Lock()
-			at.sub.suspect = true
-			at.sub.mu.Unlock()
-		}
 	}
-	s.checkGaps(batch, from)
 	return n, nil
 }
 
+// deliver hands one entry to one subscription, once: entries at or before
+// its position (another subscription of the key read from earlier) are
+// skipped.
 func (s *Streams) deliver(sub *stSub, idx int, msg redis.XMessage) {
+	origin, _ := msg.Values["o"].(string)
+	data, _ := msg.Values["d"].(string)
+	seq, _ := strconv.ParseUint(fmt.Sprint(msg.Values["s"]), 10, 64)
 	sub.mu.Lock()
-	if sub.gone {
+	if sub.gone || !idAfter(msg.ID, sub.cursors[idx]) {
 		sub.mu.Unlock()
 		return
 	}
 	sub.cursors[idx] = msg.ID
-	sub.mu.Unlock()
-	origin, _ := msg.Values["o"].(string)
-	data, _ := msg.Values["d"].(string)
 	if origin == s.originStr {
-		s.stats.ownSkipped.Add(1)
+		// This instance's own entries: applied here already, except those
+		// a copy loaded afterwards replays.
+		replay := idx == docIdx && !idAfter(msg.ID, sub.ownUntil)
+		sub.mu.Unlock()
+		if !replay {
+			s.stats.ownSkipped.Add(1)
+			return
+		}
+		sub.lane.push([]byte(data))
 		return
 	}
+	if idx == docIdx && seq > 0 {
+		if last, ok := sub.seen[origin]; ok {
+			switch {
+			case seq <= last && seq != 1:
+				// The same entry appended again after a lost reply.
+				sub.mu.Unlock()
+				return
+			case seq > last+1:
+				s.stats.gaps.Add(seq - last - 1)
+				s.o.logger.Warn("redis backplane: document updates were trimmed or expired before this instance read them; the document misses them until it is reloaded", "key", sub.keys[docIdx], "missing", seq-last-1)
+			}
+		}
+		sub.seen[origin] = seq
+	}
+	sub.mu.Unlock()
 	if idx == awareIdx {
-		if ms, _, ok := parseID(msg.ID); ok && time.Since(time.UnixMilli(int64(ms))) > s.o.awarenessMaxAge {
-			// Presence from before a reconnect would bring back users who
-			// have left.
-			s.stats.staleAwareness.Add(1)
-			return
+		if ms, _, ok := parseID(msg.ID); ok {
+			now := time.Now().UnixMilli() + s.clockSkew.Load()
+			if now-int64(ms) > s.o.awarenessMaxAge.Milliseconds() {
+				// Presence from before a reconnect would bring back users
+				// who have left.
+				s.stats.staleAwareness.Add(1)
+				return
+			}
 		}
 	}
 	sub.lane.push([]byte(data))
 }
 
-// checkGaps checks the document stream of each suspect subscription: a
-// stream that deleted (trimmed) an entry past the position the read started
-// from (from) lost updates for that subscription. They are counted and
-// logged; the shared Store holds them, which a reload of the document
-// brings back. Before Redis 7 (no record of deletions) a full stream whose
-// first entry is past the position counts, which may be a false alarm.
-func (s *Streams) checkGaps(batch []*stSub, from map[*stSub]string) {
-	for _, sub := range batch {
-		sub.mu.Lock()
-		suspect, key := sub.suspect, sub.keys[docIdx]
-		sub.suspect = false
-		sub.mu.Unlock()
-		cursor := from[sub]
-		if !suspect || cursor == "0-0" {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(s.ctx, s.o.subscribeTimeout)
-		info, err := s.rdb.XInfoStream(ctx, key).Result()
-		cancel()
-		if err != nil {
-			continue // no stream: it expired, and what comes next is newer
-		}
-		gap := false
-		if info.MaxDeletedEntryID != "" && info.MaxDeletedEntryID != "0-0" {
-			gap = idAfter(info.MaxDeletedEntryID, cursor)
-		} else if info.Length >= s.o.maxLen {
-			// Before Redis 7 there is no record of deletions: a full stream
-			// that starts past the position may have trimmed some.
-			ctx, cancel := context.WithTimeout(s.ctx, s.o.subscribeTimeout)
-			first, err := s.rdb.XRangeN(ctx, key, "-", "+", 1).Result()
-			cancel()
-			gap = err == nil && len(first) > 0 && idAfter(first[0].ID, cursor)
-		}
-		if gap {
-			s.stats.gaps.Add(1)
-			s.o.logger.Warn("redis backplane: a document stream was trimmed past a reader; updates for it are lost until the document is reloaded", "key", key)
-		}
-	}
-}
-
 // quarantine finds the subscriptions in batch whose keys hold something
 // other than a stream and stops reading them.
-func (s *Streams) quarantine(batch []*stSub) {
+func (s *Streams) quarantine(batch []*streamRead) {
 	ctx, cancel := context.WithTimeout(s.ctx, s.o.subscribeTimeout)
 	defer cancel()
-	for _, sub := range batch {
-		for _, k := range sub.keys {
-			t, err := s.rdb.Type(ctx, k).Result()
-			if err != nil || t == "stream" || t == "none" {
-				continue
-			}
+	for _, sr := range batch {
+		t, err := s.rdb.Type(ctx, sr.key).Result()
+		if err != nil || t == "stream" || t == "none" {
+			continue
+		}
+		for _, sub := range sr.subs {
 			sub.mu.Lock()
 			sub.quarantined = true
 			sub.mu.Unlock()
-			s.o.logger.Error("redis backplane: a key holds a non-stream value; its document is not read", "key", k, "type", t)
-			break
 		}
+		s.o.logger.Error("redis backplane: a key holds a non-stream value; its document is not read", "key", sr.key, "type", t)
 	}
 }
 

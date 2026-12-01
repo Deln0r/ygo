@@ -37,7 +37,7 @@ func TestLive_ContractAndBurst(t *testing.T) {
 		t.Run(tr.name, func(t *testing.T) {
 			ra, rb := liveClient(t), liveClient(t)
 			p := WithPrefix(livePrefix(t))
-			a, err := tr.mk(ra, p, WithMaxLen(5000))
+			a, err := tr.mk(ra, p, WithMaxLen(5000), WithPublishQueue(4096))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,9 +97,9 @@ func TestLive_StreamsKilledReader(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	close(stop)
-	waitUntil(t, "a's publishes", func() bool { s := a.Stats(); return s.Published+s.PublishErrors == 200 })
-	want := int(a.Stats().Published)
-	waitUntil(t, "every stored update", func() bool { return len(dedup(got.snapshot())) >= want })
+	// Appends that hit a killed connection are retried.
+	waitUntil(t, "a's publishes", func() bool { return a.Stats().Published == 200 })
+	waitUntil(t, "every update", func() bool { return len(dedup(got.snapshot())) == 200 })
 }
 
 // TestLive_StreamsGap: Redis 7 records deletions; a reader cut off while its
@@ -170,11 +170,22 @@ func TestLive_WrongTypeQuarantined(t *testing.T) {
 	defer a.Close()
 	defer b.Close()
 	ctx := context.Background()
+	// A subscription to a key that already holds a string fails outright.
+	if err := admin.Set(ctx, b.keys("bad0")[docIdx], "not a stream", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Subscribe("bad0", func([]byte) {}); err == nil {
+		t.Fatal("a subscription to a string key succeeded")
+	}
+	ub, err := b.Subscribe("bad", func([]byte) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ub()
+	// One that turns into a string later is quarantined.
 	if err := admin.Set(ctx, b.keys("bad")[docIdx], "not a stream", time.Minute).Err(); err != nil {
 		t.Fatal(err)
 	}
-	ub, _ := b.Subscribe("bad", func([]byte) {})
-	defer ub()
 	var got collector
 	ug, _ := b.Subscribe("good", got.add)
 	defer ug()

@@ -36,14 +36,15 @@ or Cluster (`redis.NewClusterClient`).
 |---|---|---|
 | Delivery | at-most-once | at-least-once for what is still among a stream's last `WithMaxLen` entries (default 4,096) |
 | Redis cost | nothing stored | one stream per document (and one for presence), expiring `WithKeyTTL` (default 10 min) after its last write |
-| A lost connection | updates published meanwhile are lost (`Stats().Reconnects`) | the reader resumes where it was |
-| A newly loaded document | gets updates from now on | also gets every retained update, so a copy loaded while the Store missed an update still has it |
+| A lost connection | updates published meanwhile are lost (`Stats().Reconnects`, once per outage) | the reader resumes where it was; failed appends are retried until they succeed |
+| A newly loaded document | gets updates from now on | also gets every retained update (its own instance's too), so a copy loaded while the Store missed an update still has it |
 
 With Pub/Sub, a missed document update parks every later update from the
 same client on that instance until the document is next loaded from the
 Store; for a document that always has a client, that can be long. Use
 Streams when that matters. Presence is best-effort either way (a missed
-update heals on the client's next heartbeat).
+update heals on the client's next heartbeat, a missed removal when the
+client times out).
 
 ## Delivery
 
@@ -52,20 +53,34 @@ update heals on the client's next heartbeat).
   from Redis never waits for a handler.
 - A lane that falls behind merges its queued document updates into one
   (`WithLaneCap`, default 256; V1 updates merge without loss, counted in
-  `Coalesced`) and keeps only the latest queued presence update
-  (`AwarenessSuperseded`). Both are routine on a busy document. `HardDrops`
-  counts updates dropped because they could not be merged: alert on it.
+  `Coalesced`) and its queued presence updates per client, each client's
+  latest state kept (`AwarenessMerged`). Both are routine on a busy
+  document. `HardDrops` counts payloads that are not V1 updates and updates
+  dropped because they could not be merged: alert on it.
 - `Publish` queues the update (`WithPublishQueue`, default 1,024) and returns;
-  a goroutine sends it. A failed send is counted (`PublishErrors`) and logged,
-  not retried.
+  a goroutine sends it. When the queue is full (Redis down or slow for that
+  many updates) `Publish` returns `ErrQueueFull` at once (`PublishDrops`):
+  the server publishes from its write path, which must not wait on Redis.
+  A failed send is counted (`PublishErrors`); Pub/Sub does not retry it,
+  Streams retries it (in order) until it succeeds or the backplane closes.
+- Pub/Sub reads its connection without a deadline (one that falls inside a
+  message would leave half of it on the connection), pings it when idle,
+  and replaces a connection that has delivered nothing for 35 seconds (a
+  half-open TCP connection never errors).
 - Updates of one kind arrive in publish order. Streams keeps document updates
   and presence in separate streams, so their relative order may differ.
 - Streams reads each instance's documents with `WithReaders` goroutines
   (default 4), each holding a connection while it waits up to `WithReadBlock`
-  (default and maximum 250 ms). Presence entries older than 30 seconds are
-  skipped, so a reconnect does not bring back users who have left.
-- A stream trimmed past a reader (an outage longer than `WithMaxLen` updates)
-  is counted in `Gaps` and logged. The updates are in the shared Store; the
+  (default and maximum 250 ms). One read names up to 512 stream keys (256
+  documents); a reader with more reads the others without waiting, so
+  updates to them can take up to `WithReadBlock` to arrive. Add readers for
+  many documents per instance.
+- Presence entries older than 30 seconds by Redis's clock (the instance's
+  clock is measured against Redis's) are skipped, so a reconnect does not
+  bring back users who have left.
+- Each instance numbers its entries per stream. A reader that finds numbers
+  missing (the stream was trimmed or expired before it read them) counts
+  them in `Gaps` and logs it. The updates are in the shared Store; the
   document gets them back when it is next loaded.
 
 ## Moving between transports
@@ -85,19 +100,24 @@ Streams only do not see each other. Use the same `WithPrefix` on all three
   shard, which lets one read name many streams.
 - A Cluster client must read from primaries: one with `ReadOnly`,
   `RouteByLatency` or `RouteRandomly` is refused, since replicas return stale
-  streams.
+  streams. A Ring client works for Streams, not for Pub/Sub (it subscribes
+  on one shard and publishes on another).
 - Writes Redis acknowledged can be lost in a failover, as with any Redis
   replication; Streams then behaves as after a gap.
 
 ## Options
 
 `WithPrefix`, `WithLogger` (default `slog.Default()`), `WithLaneCap`,
-`WithPublishQueue`; Streams: `WithMaxLen`, `WithAwarenessMaxLen` (default 64),
-`WithKeyTTL`, `WithReaders`, `WithReadBlock`. `Stats()` returns the counters.
+`WithPublishQueue`, `WithSubscribeTimeout` (default 5 s; the server
+subscribes while it holds its document registry, so a slow Redis delays
+opening other documents for up to this long); Streams: `WithMaxLen`,
+`WithAwarenessMaxLen` (default 64), `WithKeyTTL`, `WithReaders`,
+`WithReadBlock`. `Stats()` returns the counters.
 
 ## Testing
 
 `go test ./...` runs against an in-process Redis (miniredis). With
 `YGO_REDIS_ADDR` set to a real Redis 7 it also runs the tests that need one:
-connections killed by `CLIENT KILL` while updates flow, and gap detection
-through the stream's record of deletions.
+connections killed by `CLIENT KILL` while updates flow, WRONGTYPE keys, gaps.
+Single-node Redis only: Sentinel and Cluster are not tested beyond refusing
+replica reads.
