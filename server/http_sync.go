@@ -120,7 +120,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.opts.OnHTTPRequest(r, name, write); err != nil {
-		s.logUnauthorized(transportHTTP, name, "")
+		s.logUnauthorized(transportHTTP, name)
 		status, msg := http.StatusForbidden, err.Error()
 		var he *HTTPError
 		if errors.As(err, &he) && he.Status >= 400 && he.Status < 600 {
@@ -133,7 +133,7 @@ func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if write && s.opts.ReadOnly != nil && s.opts.ReadOnly(name, r) {
-		s.logUnauthorized(transportHTTP, name, "")
+		s.logUnauthorized(transportHTTP, name)
 		refuse("read-only", http.StatusForbidden)
 		return
 	}
@@ -323,8 +323,12 @@ func (s *Server) writeOpenError(w http.ResponseWriter, r *http.Request, name str
 		http.Error(w, "server document limit reached", http.StatusServiceUnavailable)
 	case errors.Is(err, ErrServerClosed):
 		http.Error(w, "server closed", http.StatusServiceUnavailable)
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case r.Context().Err() != nil:
 		http.Error(w, "request ended", http.StatusServiceUnavailable)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		// The Store or a hook timed out during a live request.
+		s.logLoadFailed(r.Context(), transportHTTP, name, err)
+		http.Error(w, "the document load timed out", http.StatusServiceUnavailable)
 	default:
 		s.logLoadFailed(r.Context(), transportHTTP, name, err)
 		http.Error(w, "failed to load the document", http.StatusInternalServerError)

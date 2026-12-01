@@ -9,16 +9,21 @@ The messages and attribute keys below are stable: alert on them.
 | Key | Value |
 |---|---|
 | `doc` | The document name. A name longer than 256 bytes is cut on a character boundary and ends with `... (<n> bytes)`. |
-| `conn` | The connection id the server gives `OnConnect` and `OnDisconnect` (`ws-<n>`); a Hocuspocus socket is `hp-<n>`. |
+| `conn` | The connection id the server gives `OnConnect` and `OnDisconnect` (`ws-<n>`); a Hocuspocus socket's own lines use its id (`hp-<n>`). |
+| `socket` | On a Hocuspocus document's lines, the id of the socket it shares (`hp-<n>`). |
 | `transport` | `ws` (y-websocket), `hocuspocus`, or `http` (`HTTPSyncHandler`). |
 | `cause` | Why a connection was closed or refused. |
-| `err` | The error text. |
+| `err` | The error text, cut to 1,024 bytes; a document name in it is cut as `doc` is. |
 | `kind` | The backplane payload kind: 0 document, 1 presence. |
 | `suppressed` | On a limited line: how many lines of that event were skipped since the previous one. |
 
 ## Never logged
 
-Tokens, request headers, query strings, Origin values, update and presence bytes, and the text of authentication and `OnConnect` refusals (it may echo a token). The text of Store, `OnLoadDocument` and Backplane errors is logged as returned.
+Server lines: tokens, request headers, query strings, Origin values, update and presence bytes, and the text of authentication and `OnConnect` refusals (it may echo a token). The text of Store, `OnLoadDocument` and Backplane errors is logged as returned, bounded as above.
+
+Client lines: the client's URLs appear without user information and query (`?(query removed)`). The text of errors from the application's own token function is logged as returned.
+
+coder/websocket itself writes one line through the standard `log` package when an `OriginPatterns` entry is malformed; `Options.Logger` does not receive it.
 
 ## Limited lines
 
@@ -29,9 +34,9 @@ A line a client or an outage can repeat once per update or per request is writte
 | Message | Level | Attributes | When |
 |---|---|---|---|
 | `update not stored` | Error, limited | doc, err | `Store.StoreUpdate` failed. The update is applied and sent to peers. |
-| `auto-flush failed` | Error | doc, err | The `FlushEvery` compaction failed; it backs off. |
-| `flush failed` | Warn | doc, err, `when` (`idle`, `unload`, `close`) | A flush when a document goes idle, is unloaded, or the server closes. The update log is intact. |
-| `document load failed` | Error, limited | doc, transport, err | The Store load or `OnLoadDocument` failed. Not logged for a refusal at a limit, a document or server closing, or a request that ended. |
+| `auto-flush failed` | Error, limited | doc, err | The `FlushEvery` compaction failed; it backs off. |
+| `flush failed` | Warn, limited | doc, err, `when` (`idle`, `unload`, `close`) | A flush when a document goes idle, is unloaded, or the server closes. The update log is intact. An incomplete log (an update whose dependency is not stored yet) is not a failure. |
+| `document load failed` | Error, limited | doc, transport, err | The Backplane subscription, the Store load or `OnLoadDocument` failed, a timeout inside them included (HTTP answers 503 "the document load timed out"). Not logged for a refusal at a limit, a document or server closing, or a request that ended. |
 | `auto-version failed` | Error, one line per sweep | doc (the first), `failed` (count), err (the first) | `persist.SaveVersion` failed. An incomplete log (a dependency not stored yet) is retried without a line. |
 | `version prune failed` | Warn, one line per sweep | doc, `failed`, err | |
 | `VersionInterval set but the Store keeps no versions (persist.VersionedStore); auto-versioning disabled` | Warn | | At `New`. |
@@ -41,16 +46,16 @@ A line a client or an outage can repeat once per update or per request is writte
 | `backplane message of unknown kind` | Warn, limited | doc, kind | Instances of different versions. |
 | `connection closed: too slow` | Warn, limited per cause | doc, conn, transport, cause (`send queue full`, `send queue stalled`) | The client fell behind its send queue (`MaxSendQueue`, `MaxSendQueueBytes`, `WriteTimeout`). On a Hocuspocus socket, no doc. |
 | `refused at a limit` | Warn, limited per cause | transport, cause (`server-conns`, `server-docs`, `doc-conns`), doc when known | `MaxConns`, `MaxDocs`, `MaxConnsPerDoc`. |
-| `connection opened` | Debug | doc, conn, transport | `OnConnect` accepted (or there is none). Per document on a Hocuspocus socket. |
-| `connection closed` | Debug | doc, conn, transport, cause, `duration` | The end of a connection `connection opened` logged. |
+| `connection opened` | Debug | doc, conn, transport, socket on Hocuspocus | `OnConnect` accepted (or there is none). Per document on a Hocuspocus socket. |
+| `connection closed` | Debug | doc, conn, transport, socket on Hocuspocus, cause, `duration` | The end of a connection `connection opened` logged. |
 | `connection closed` | Debug | conn, transport, cause | The server closed a Hocuspocus socket (an invalid frame, a timeout, a pending limit, a failed admission). |
 | `connection closed: write failed` | Debug | doc, conn, transport, err | A write to the client failed or timed out; any abrupt disconnect causes it. |
 | `connection closed: frame not handled` | Debug | doc, conn, transport, err | A y-websocket frame that did not decode or apply. |
 | `connection closed: Hocuspocus client on the y-websocket endpoint` | Debug | doc, conn, transport | |
 | `document reset: frame not handled` | Debug | doc, conn, transport, err | A Hocuspocus document's frame failed; that document is reset, the socket stays. |
 | `update not applied` | Debug | doc, conn, transport, err | A Hocuspocus update that failed to apply; it is acknowledged, as Hocuspocus does. |
-| `refused: not authorized` | Debug | doc, transport, conn when one exists | `OnConnect`, `OnAuthenticate`, `OnAuthenticateRequest`, `OnHTTPRequest` or `ReadOnly` (for an HTTP write) refused. |
-| `refused at the handshake` | Debug | transport, cause (`origin`, `not a WebSocket handshake`, `request body`) | |
+| `refused: not authorized` | Debug | doc, transport, conn when one exists, socket on Hocuspocus | `OnConnect`, `OnAuthenticate`, `OnAuthenticateRequest`, `OnHTTPRequest` or `ReadOnly` (for an HTTP write) refused. |
+| `refused at the handshake` | Debug | transport, cause (`origin`, `not a WebSocket handshake`, `request body`) | `origin` when the Origin header fails the server's own check (the host, or `OriginPatterns`). |
 
 No line is written while the server holds its document registry: a Handler may call back into the server (`Stats`, say).
 

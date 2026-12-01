@@ -826,7 +826,7 @@ func (s *Server) Close(ctx context.Context) error {
 	for _, name := range names {
 		if s.opts.Store != nil {
 			if err := s.opts.Store.Flush(ctx, name); err != nil {
-				s.logAt(slog.LevelWarn, "flush failed", docAttr(name), slog.String("when", "close"), errAttr(err))
+				s.logFlushFailed(name, "close", err)
 				if firstErr == nil {
 					firstErr = fmt.Errorf("flush %q: %w", name, err)
 				}
@@ -1072,7 +1072,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		// panic) tears the connection back down via the defer above
 		// without firing OnDisconnect.
 		if err := s.opts.OnConnect(c.idForLog, docName, r); err != nil {
-			s.logUnauthorized(transportWS, docName, c.idForLog)
+			s.logUnauthorized(transportWS, docName, slog.String("conn", c.idForLog))
 			c.closeFromServer(websocket.StatusPolicyViolation, "connection rejected")
 			return
 		}
@@ -1392,11 +1392,7 @@ func (s *Server) acceptBounded(w, aw http.ResponseWriter, r *http.Request, trans
 	if err != nil {
 		_ = rc.SetWriteDeadline(time.Time{})
 		// The error quotes the Origin header: only its kind is logged.
-		cause := "not a WebSocket handshake"
-		if strings.Contains(err.Error(), "Origin") {
-			cause = "origin"
-		}
-		s.logHandshake(transport, cause)
+		s.logHandshake(transport, s.handshakeCause(r))
 	}
 	return ws, err
 }
@@ -1624,7 +1620,7 @@ func (s *Server) settle(ctx context.Context, state *docState) {
 			// now, so a crash while parked loses nothing, and the eventual
 			// eviction has nothing left to write.
 			if err := s.opts.Store.Flush(ctx, state.name); err != nil {
-				s.logAt(slog.LevelWarn, "flush failed", docAttr(state.name), slog.String("when", "idle"), errAttr(err))
+				s.logFlushFailed(state.name, "idle", err)
 			}
 		}
 	}
@@ -2032,7 +2028,7 @@ func (s *Server) applyBackplaneMessage(state *docState, msg []byte, logf logFunc
 // write path.
 func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc) {
 	if err := encoding.ApplyUpdate(state.doc, update); err != nil {
-		logf(evBackplaneApply, slog.LevelWarn, "backplane update not applied", docAttr(state.name), errAttr(err))
+		logf(evBackplaneApply, slog.LevelWarn, "backplane update not applied", docAttr(state.name), errAttrDoc(state.name, err))
 		return
 	}
 	state.revision.Add(1)
@@ -2060,7 +2056,7 @@ func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc)
 func (s *Server) applyBackplaneAwareness(state *docState, awUpdate []byte, logf logFunc) {
 	summary, err := state.awareness.ApplyForeign(awUpdate, backplaneOrigin)
 	if err != nil {
-		logf(evBackplanePresence, slog.LevelWarn, "backplane presence not applied", docAttr(state.name), errAttr(err))
+		logf(evBackplanePresence, slog.LevelWarn, "backplane presence not applied", docAttr(state.name), errAttrDoc(state.name, err))
 		return
 	}
 	accepted := make([]uint64, 0, len(summary.Added)+len(summary.Updated)+len(summary.Removed))
@@ -2128,7 +2124,7 @@ func (s *Server) afterUpdate(st *docState, payload []byte) error {
 			// in-memory state that was never durably stored. Log and skip
 			// the dirty mark, but still notify OnChange below — the
 			// document did change in memory and on peers.
-			s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttr(err))
+			s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttrDoc(st.name, err))
 			storeErr = err
 		} else {
 			s.markVersionDirty(st.name)
@@ -2158,7 +2154,7 @@ func (s *Server) afterUpdate(st *docState, payload []byte) error {
 						// without logging or backing off.
 					default:
 						st.flushFailStreak.Add(1)
-						s.logAt(slog.LevelError, "auto-flush failed", docAttr(st.name), errAttr(err))
+						s.logLimited(evAutoFlush, slog.LevelError, "auto-flush failed", docAttr(st.name), errAttrDoc(st.name, err))
 					}
 				}
 			}
@@ -2193,7 +2189,7 @@ func (s *Server) publishBackplane(ctx context.Context, st *docState, kind byte, 
 	msg = append(msg, kind)
 	msg = append(msg, payload...)
 	if err := s.opts.Backplane.Publish(ctx, st.name, msg); err != nil {
-		s.logLimited(evPublish, slog.LevelWarn, "backplane publish failed", docAttr(st.name), slog.Int("kind", int(kind)), errAttr(err))
+		s.logLimited(evPublish, slog.LevelWarn, "backplane publish failed", docAttr(st.name), slog.Int("kind", int(kind)), errAttrDoc(st.name, err))
 	}
 }
 
@@ -2268,7 +2264,7 @@ func (c *conn) readLoop(ctx context.Context) {
 		// 4401 code so Hocuspocus clients see "unauthorized" rather
 		// than a generic disconnect.
 		if c.handler.AuthFailed {
-			c.server.logUnauthorized(transportWS, c.state.name, c.idForLog)
+			c.server.logUnauthorized(transportWS, c.state.name, slog.String("conn", c.idForLog))
 			c.closeFromServer(syncpkg.CloseStatusUnauthorized, "unauthorized")
 			return
 		}

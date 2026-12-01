@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log"
 	"log/slog"
 	"strings"
 	"sync"
@@ -34,9 +37,14 @@ func (h *recordsHandler) WithGroup(string) slog.Handler      { return h }
 // its lines; a conn without a server does not log.
 func TestLog_ZeroServer(t *testing.T) {
 	h := &recordsHandler{}
-	prev := slog.Default()
+	prev, w, flags, prefix := slog.Default(), log.Writer(), log.Flags(), log.Prefix()
 	slog.SetDefault(slog.New(h))
-	defer slog.SetDefault(prev)
+	defer func() {
+		slog.SetDefault(prev)
+		log.SetOutput(w)
+		log.SetFlags(flags)
+		log.SetPrefix(prefix)
+	}()
 	var s Server
 	s.logLimited(evPublish, slog.LevelWarn, "one")
 	s.logLimited(evPublish, slog.LevelWarn, "two")
@@ -44,6 +52,36 @@ func TestLog_ZeroServer(t *testing.T) {
 		t.Fatalf("%q", h.msgs)
 	}
 	(&conn{queue: newSendQueue(1, 1, time.Second)}).logSlowClose(causeQueueFull, nil)
+}
+
+// TestLog_SlowClosesLimited: too-slow closes are limited per cause.
+func TestLog_SlowClosesLimited(t *testing.T) {
+	h := &recordsHandler{}
+	s := &Server{opts: Options{Logger: slog.New(h)}, testNow: func() int64 { return 1 }}
+	c := &conn{server: s, idForLog: "ws-1", queue: newSendQueue(1, 1, time.Second)}
+	for i := 0; i < 3; i++ {
+		c.logSlowClose(causeQueueFull, nil)
+		c.logSlowClose(causeQueueStalled, nil)
+	}
+	if len(h.msgs) != 2 {
+		t.Fatalf("%q", h.msgs)
+	}
+}
+
+// TestLog_ErrBounded: a document name in an error is cut as doc is, and
+// the error is bounded.
+func TestLog_ErrBounded(t *testing.T) {
+	name := strings.Repeat("n", 5000)
+	got := errAttrDoc(name, fmt.Errorf("load %q: %w; again %s", name, errors.New("boom"), name)).Value.String()
+	if strings.Contains(got, strings.Repeat("n", 300)) || len(got) > maxLoggedErr+40 {
+		t.Fatalf("%d bytes: %.200q", len(got), got)
+	}
+	if !strings.Contains(got, "boom") {
+		t.Fatalf("%q", got)
+	}
+	if got := errAttr(errors.New(strings.Repeat("e", 5000))).Value.String(); len(got) > maxLoggedErr+40 {
+		t.Fatalf("%d bytes", len(got))
+	}
 }
 
 // TestLog_SocketWithoutDocument: the Hocuspocus socket's writer closes it

@@ -247,7 +247,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			}
 			if err != nil {
 				s.dropPending(key)
-				s.server.logUnauthorized(transportHocuspocus, syncpkg.RouteDocName(key), "")
+				s.server.logUnauthorized(transportHocuspocus, syncpkg.RouteDocName(key), slog.String("socket", s.transport.idForLog))
 				reason := err.Error()
 				if reason == "" {
 					reason = "permission-denied"
@@ -278,7 +278,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		c.accepted = opts.OnConnect == nil
 		if opts.OnConnect != nil {
 			if err := opts.OnConnect(c.idForLog, c.state.name, s.request); err != nil {
-				s.server.logUnauthorized(transportHocuspocus, c.state.name, c.idForLog)
+				s.server.logUnauthorized(transportHocuspocus, c.state.name, slog.String("conn", c.idForLog), slog.String("socket", s.transport.idForLog))
 				s.releaseKey(key, "")
 				s.dropPending(key)
 				return s.reply(key, syncpkg.EncodeAuthPermissionDenied(err.Error())) == nil

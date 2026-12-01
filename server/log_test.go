@@ -10,7 +10,6 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -40,6 +39,9 @@ type captureHandler struct {
 	mu       sync.Mutex
 	recs     []logRecord
 	onRecord func()
+	// srv, when set, has Stats called on every line, as a Handler that
+	// calls back into the server would.
+	srv atomic.Pointer[server.Server]
 }
 
 func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
@@ -56,7 +58,23 @@ func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
 	if h.onRecord != nil {
 		h.onRecord()
 	}
+	if s := h.srv.Load(); s != nil {
+		_ = s.Stats()
+	}
 	return nil
+}
+
+// setSlogDefault makes l the default for the test, then restores the
+// default and the log package's output.
+func setSlogDefault(t *testing.T, l *slog.Logger) {
+	prev, w, flags, prefix := slog.Default(), log.Writer(), log.Flags(), log.Prefix()
+	slog.SetDefault(l)
+	t.Cleanup(func() {
+		slog.SetDefault(prev)
+		log.SetOutput(w)
+		log.SetFlags(flags)
+		log.SetPrefix(prefix)
+	})
 }
 
 func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
@@ -157,6 +175,9 @@ func TestLog_StoreFailures(t *testing.T) {
 	h := &captureHandler{}
 	st := newFailStore()
 	wsURL, s := startTestServer(t, server.Options{Store: st, Logger: slog.New(h), FlushEvery: 1, DocIdleTimeout: time.Minute})
+	clock := &stepClock{}
+	server.SetLogClock(s, clock.now)
+	h.srv.Store(s)
 	c := dialClient(t, wsURL, "doc", 1)
 	drain(c)
 	st.failUpdate.Store(true)
@@ -173,6 +194,7 @@ func TestLog_StoreFailures(t *testing.T) {
 	c.close()
 	r = h.wait(t, "flush failed", map[string]string{"doc": "doc", "when": "idle"})
 	wantLevel(t, r, slog.LevelWarn)
+	clock.next() // flush lines share one limit
 	_ = s.Close(context.Background())
 	h.wait(t, "flush failed", map[string]string{"doc": "doc", "when": "close"})
 }
@@ -447,7 +469,9 @@ func TestLog_ConnectionLifecycle(t *testing.T) {
 	// A Hocuspocus document: opened, then closed by the client's CLOSE.
 	x := hpDial(t, wsURL)
 	hpSync(t, x, "hd")
-	h.wait(t, "connection opened", map[string]string{"doc": "hd", "transport": "hocuspocus"})
+	if r := h.wait(t, "connection opened", map[string]string{"doc": "hd", "transport": "hocuspocus"}); !strings.HasPrefix(r.attrs["socket"], "hp-") {
+		t.Fatalf("no socket: %v", r.attrs)
+	}
 	x.send(t, "hd", syncpkg.EncodeClose("bye"))
 	x.want(t, "hd", syncpkg.MessageClose)
 	h.wait(t, "connection closed", map[string]string{"doc": "hd", "transport": "hocuspocus", "cause": "closed by the client"})
@@ -552,9 +576,7 @@ func TestLog_NilLoggerReadsTheDefaultAtEachLine(t *testing.T) {
 	st.failUpdate.Store(true)
 	wsURL, _ := startTestServer(t, server.Options{Store: st})
 	h := &captureHandler{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(h))
-	defer slog.SetDefault(prev)
+	setSlogDefault(t, slog.New(h))
 	c := dialClient(t, wsURL, "doc", 1)
 	drain(c)
 	defer c.close()
@@ -566,8 +588,9 @@ func TestLog_NilLoggerReadsTheDefaultAtEachLine(t *testing.T) {
 // package, and no non-test file of the server or client imports it.
 func TestLog_LogPackageSilent(t *testing.T) {
 	var buf bytes.Buffer
+	prevOut := log.Writer()
 	log.SetOutput(&buf)
-	defer log.SetOutput(os.Stderr)
+	defer log.SetOutput(prevOut)
 	h := &captureHandler{}
 	st := newFailStore()
 	st.failUpdate.Store(true)

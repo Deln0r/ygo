@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/Deln0r/ygo/persist"
 )
 
 // Logging. Every line goes to Options.Logger, or to slog.Default() read at
@@ -36,16 +40,7 @@ func docAttr(name string) slog.Attr {
 	return slog.String("doc", logName(name))
 }
 
-func logName(name string) string {
-	if len(name) <= maxLoggedName {
-		return name
-	}
-	cut := maxLoggedName
-	for cut > 0 && name[cut]&0xC0 == 0x80 {
-		cut--
-	}
-	return name[:cut] + "... (" + strconv.Itoa(len(name)) + " bytes)"
-}
+func logName(name string) string { return cutText(name, maxLoggedName) }
 
 // logAt writes one line at level when the logger takes that level.
 func (s *Server) logAt(level slog.Level, msg string, attrs ...slog.Attr) {
@@ -65,6 +60,8 @@ const (
 	evBackplaneApply
 	evBackplanePresence
 	evNotStored
+	evAutoFlush
+	evFlush
 	evPublish
 	evLoadFailed
 	evQueueFull
@@ -126,8 +123,36 @@ func (s *Server) logLimited(ev logEvent, level slog.Level, msg string, attrs ...
 // docsMu.
 type logFunc func(ev logEvent, level slog.Level, msg string, attrs ...slog.Attr)
 
-// errAttr is the err attribute.
-func errAttr(err error) slog.Attr { return slog.String("err", err.Error()) }
+// maxLoggedErr bounds the err attribute.
+const maxLoggedErr = 1024
+
+// errAttr is the err attribute, cut to maxLoggedErr bytes.
+func errAttr(err error) slog.Attr { return slog.String("err", cutText(err.Error(), maxLoggedErr)) }
+
+// errAttrDoc is errAttr for an error about document name: the name in it,
+// as is or quoted, is cut as the doc attribute is, so no attribute carries
+// more of a name the client chose.
+func errAttrDoc(name string, err error) slog.Attr {
+	text := err.Error()
+	if len(name) > maxLoggedName {
+		cut := logName(name)
+		text = strings.ReplaceAll(text, strconv.Quote(name), strconv.Quote(cut))
+		text = strings.ReplaceAll(text, name, cut)
+	}
+	return slog.String("err", cutText(text, maxLoggedErr))
+}
+
+// cutText cuts s to max bytes on a character boundary, adding its length.
+func cutText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && s[cut]&0xC0 == 0x80 {
+		cut--
+	}
+	return s[:cut] + "... (" + strconv.Itoa(len(s)) + " bytes)"
+}
 
 // deferredLog is a line raised while docsMu is held, written after it is
 // released: a Handler may be slow, or call back into the Server.
@@ -165,16 +190,26 @@ const (
 func transportAttr(t string) slog.Attr { return slog.String("transport", t) }
 
 // logLoadFailed logs a document that failed to load. A refusal (a limit, a
-// document or server closing) and a request that ended are not failures.
+// document or server closing) and a request that ended (ctx) are not
+// failures; a timeout inside the Store or a hook during a live request is.
 func (s *Server) logLoadFailed(ctx context.Context, transport, name string, err error) {
 	switch {
 	case err == nil, ctx.Err() != nil,
 		errors.Is(err, errServerDocsFull), errors.Is(err, errServerConnsFull),
-		errors.Is(err, errDocClosing), errors.Is(err, ErrServerClosed),
-		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		errors.Is(err, errDocClosing), errors.Is(err, ErrServerClosed):
 		return
 	}
-	s.logLimited(evLoadFailed, slog.LevelError, "document load failed", docAttr(name), transportAttr(transport), errAttr(err))
+	s.logLimited(evLoadFailed, slog.LevelError, "document load failed", docAttr(name), transportAttr(transport), errAttrDoc(name, err))
+}
+
+// logFlushFailed logs a flush that failed when a document went idle, was
+// unloaded or the server closed. An incomplete log (an update waiting for
+// its dependency) is not a failure: the log is intact and compacts later.
+func (s *Server) logFlushFailed(name, when string, err error) {
+	if errors.Is(err, persist.ErrIncompleteLog) {
+		return
+	}
+	s.logLimited(evFlush, slog.LevelWarn, "flush failed", docAttr(name), slog.String("when", when), errAttrDoc(name, err))
 }
 
 // logRefused logs a connection or request refused at a limit: ev is one of
@@ -196,12 +231,9 @@ func (s *Server) logRefused(ev logEvent, transport, name string) {
 }
 
 // logUnauthorized logs a refused authentication or OnConnect, without the
-// refusal's text (it may echo a token). id is the connection, or "".
-func (s *Server) logUnauthorized(transport, name, id string) {
-	attrs := []slog.Attr{docAttr(name), transportAttr(transport)}
-	if id != "" {
-		attrs = append(attrs, slog.String("conn", id))
-	}
+// refusal's text (it may echo a token). ids name the connection or socket.
+func (s *Server) logUnauthorized(transport, name string, ids ...slog.Attr) {
+	attrs := append([]slog.Attr{docAttr(name), transportAttr(transport)}, ids...)
 	s.logAt(slog.LevelDebug, "refused: not authorized", attrs...)
 }
 
@@ -215,6 +247,9 @@ func (c *conn) connAttrs() []slog.Attr {
 	if c.idForLog != "" {
 		attrs = append(attrs, slog.String("conn", c.idForLog))
 	}
+	if c.session != nil {
+		attrs = append(attrs, slog.String("socket", c.session.transport.idForLog))
+	}
 	t := transportWS
 	if c.session != nil || c.state == nil {
 		t = transportHocuspocus
@@ -225,6 +260,19 @@ func (c *conn) connAttrs() []slog.Attr {
 // logHandshake logs a request refused before it became a connection. cause
 // is a kind, never the client's header values.
 func (s *Server) logHandshake(transport, cause string) {
+	s.logHandshakeLine(transport, cause)
+}
+
+// handshakeCause names why an upgrade r failed, from what the server
+// checks rather than the error's text: a foreign Origin, or anything else.
+func (s *Server) handshakeCause(r *http.Request) string {
+	if checkOrigin(r, s.opts.OriginPatterns) != nil {
+		return "origin"
+	}
+	return "not a WebSocket handshake"
+}
+
+func (s *Server) logHandshakeLine(transport, cause string) {
 	s.logAt(slog.LevelDebug, "refused at the handshake", transportAttr(transport), slog.String("cause", cause))
 }
 

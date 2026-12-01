@@ -107,9 +107,9 @@ func (s *Server) sweepVersions(ctx context.Context, vs persist.VersionedStore) {
 		}
 	}
 	if saveFailed > 0 {
-		s.logAt(slog.LevelError, "auto-version failed", docAttr(saveDoc), slog.Int("failed", saveFailed), errAttr(saveErr))
+		s.logAt(slog.LevelError, "auto-version failed", docAttr(saveDoc), slog.Int("failed", saveFailed), errAttrDoc(saveDoc, saveErr))
 	}
 	if pruneFailed > 0 {
-		s.logAt(slog.LevelWarn, "version prune failed", docAttr(pruneDoc), slog.Int("failed", pruneFailed), errAttr(pruneErr))
+		s.logAt(slog.LevelWarn, "version prune failed", docAttr(pruneDoc), slog.Int("failed", pruneFailed), errAttrDoc(pruneDoc, pruneErr))
 	}
 }

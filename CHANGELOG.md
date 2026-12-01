@@ -25,11 +25,15 @@ listed in the core's entries.
 
 ### Added
 
-- **`server.Options.Logger *slog.Logger`.** Every server line goes to it (nil: `slog.Default()`, read at each line). Lines a client can cause repeatedly are Debug, or written at most once a second per event with the count of those skipped. Tokens, headers, query strings, Origin values, update bytes and the text of authentication refusals are never logged; document names are cut at 256 bytes. No line is written while the server holds its document registry, so a Handler may call back into the server. [docs/logging.md](docs/logging.md) lists every line.
-  - Errors: a document that fails to load (Store or `OnLoadDocument`, every transport), an update not stored, a failed flush (automatic, on idle, on unload, on close: `Close` used to report only the first), versions that fail to save (one line per sweep).
-  - Warnings: backplane publishes and foreign updates that fail, clients closed for being too slow, refusals at a limit (until now only `Stats().SlowClientsClosed` showed any of these).
+- **`server.Options.Logger *slog.Logger`.** Every server line goes to it (nil: `slog.Default()`, read at each line). Lines a client can cause repeatedly are Debug, or written at most once a second per event with the count of those skipped. Tokens, headers, query strings, Origin values, update bytes and the text of authentication refusals are never logged; document names are cut at 256 bytes, in error text too, and error text at 1,024. No line is written while the server holds its document registry, so a Handler may call back into the server. [docs/logging.md](docs/logging.md) lists every line.
+  - Errors: a document that fails to load (Backplane subscription, Store or `OnLoadDocument`, a timeout inside them included, every transport), an update not stored, a failed automatic flush, versions that fail to save (one line per sweep).
+  - Warnings: a flush that fails when a document goes idle, is unloaded or the server closes (`Close` used to report only the first), backplane publishes and foreign updates that fail, clients closed for being too slow, refusals at a limit (until now only `Stats().SlowClientsClosed` showed any of these).
   - Debug: connections opened and closed (with how and how long), frames that end a connection, Hocuspocus documents reset and updates acknowledged without being applied, authentication and handshake refusals (Origin, not a WebSocket request, a request body).
-- **`client.Options.Logger`** gets what `OnError` would when it is nil: persistence errors, refused updates and failed token refreshes at Warn, dial and connection errors at Debug. Until now only persistence errors were logged.
+- **`client.Options.Logger`** gets what `OnError` would when it is nil: persistence errors, refused updates and failed token refreshes at Warn, dial and connection errors at Debug, the client's URLs without credentials or query. Until now only persistence errors were logged.
+
+### Fixed
+
+- `HTTPSyncHandler` answered 503 "request ended" when the Store or a hook timed out while the request was still live; it answers 503 "the document load timed out" and logs it.
 
 ### Changed
 

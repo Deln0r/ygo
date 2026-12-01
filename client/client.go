@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -931,11 +932,37 @@ func (c *Client) log() *slog.Logger {
 	return slog.Default()
 }
 
-// report hands err to OnError, or logs it at level when OnError is nil.
+// report hands err to OnError, or logs it at level when OnError is nil, the
+// client's URLs in it without credentials or query.
 func (c *Client) report(err error, level slog.Level) {
 	if c.opts.OnError != nil {
 		c.opts.OnError(err)
 		return
 	}
-	c.log().LogAttrs(context.Background(), level, "client error", slog.String("doc", c.opts.DocName), slog.String("err", err.Error()))
+	l := c.log()
+	ctx := context.Background()
+	if !l.Enabled(ctx, level) {
+		return
+	}
+	l.LogAttrs(ctx, level, "client error", slog.String("doc", c.opts.DocName), slog.String("err", redactURLs(err.Error())))
+}
+
+// urlInText matches a URL in an error's text: scheme, user information,
+// the rest up to a query, and the query.
+var urlInText = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s"@]*@)?([^\s"?]*)(\?[^\s"]*)?`)
+
+// redactURLs removes the user information and query of every URL in text
+// (the dial errors quote the URL, in both its ws and http forms).
+func redactURLs(text string) string {
+	return urlInText.ReplaceAllStringFunc(text, func(m string) string {
+		p := urlInText.FindStringSubmatch(m)
+		out := p[1] + p[3]
+		if q := p[4]; q != "" {
+			out += "?(query removed)"
+			if strings.HasSuffix(q, ":") {
+				out += ":"
+			}
+		}
+		return out
+	})
 }
