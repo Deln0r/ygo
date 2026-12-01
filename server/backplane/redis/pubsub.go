@@ -20,6 +20,10 @@ var _ backplane.Backplane = (*PubSub)(nil)
 // subscription of a channel went and before its UNSUBSCRIBE is decided.
 var testHookBeforeUnsubscribe func()
 
+// testHookBeforeReplace, set by tests only, runs when the receive loop
+// starts building a replacement connection.
+var testHookBeforeReplace func()
+
 // PubSub is the Redis Pub/Sub Backplane (at-most-once). Construct with New.
 type PubSub struct {
 	rdb    redis.UniversalClient
@@ -72,8 +76,18 @@ func New(rdb redis.UniversalClient, opts ...Option) (*PubSub, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &PubSub{rdb: rdb, o: o, origin: newOrigin(), chans: map[string]*channelState{}, ctx: ctx, cancel: cancel}
 	// At-most-once: a failed PUBLISH is not retried.
-	b.pub = startPublisher(o, &b.stats, false, func(ctx context.Context, it *pubItem) error {
-		return rdb.Publish(ctx, it.target, it.payload).Err()
+	b.pub = startPublisher(o, &b.stats, false, func(ctx context.Context, items []*pubItem) []error {
+		pipe := rdb.Pipeline()
+		cmds := make([]*redis.IntCmd, len(items))
+		for k, it := range items {
+			cmds[k] = pipe.Publish(ctx, it.target, it.payload)
+		}
+		_, _ = pipe.Exec(ctx)
+		errs := make([]error, len(items))
+		for k, c := range cmds {
+			errs[k] = c.Err()
+		}
+		return errs
 	})
 	return b, nil
 }
@@ -92,7 +106,7 @@ func (b *PubSub) Publish(ctx context.Context, doc string, update []byte) error {
 	msg := make([]byte, 0, originLen+len(update))
 	msg = append(msg, b.origin...)
 	msg = append(msg, update...)
-	return b.pub.publish(ctx, pubItem{target: b.channel(doc), payload: msg})
+	return b.pub.publish(ctx, &pubItem{target: b.channel(doc), payload: msg})
 }
 
 // Subscribe delivers other instances' updates for doc to onUpdate and
@@ -123,8 +137,16 @@ func (b *PubSub) Subscribe(doc string, onUpdate func(update []byte)) (func(), er
 	unsub := func() { b.unsubscribe(sub) }
 	if first {
 		if err := b.sendSubscribe(ch); err != nil {
-			unsub()
-			return nil, err
+			b.mu.Lock()
+			running := b.ps != nil && !b.closed
+			b.mu.Unlock()
+			if !running {
+				unsub()
+				return nil, err
+			}
+			// The connection is failing: a replacement subscribes every
+			// channel held, this one included; wait for its confirmation.
+			b.requestRebuild()
 		}
 	}
 	if wait != nil {
@@ -149,6 +171,18 @@ func (b *PubSub) Subscribe(doc string, onUpdate func(update []byte)) (func(), er
 		return nil, ErrClosed
 	}
 	return unsub, nil
+}
+
+// requestRebuild asks the receive loop for a new connection and wakes it by
+// closing the current one.
+func (b *PubSub) requestRebuild() {
+	b.rebuild.Store(true)
+	b.mu.Lock()
+	ps := b.ps
+	b.mu.Unlock()
+	if ps != nil {
+		_ = ps.Close()
+	}
 }
 
 // sendSubscribe sends SUBSCRIBE, creating the PubSub connection and its
@@ -237,6 +271,7 @@ func (b *PubSub) receive() {
 	defer close(b.recv)
 	down := false
 	backoff := 50 * time.Millisecond
+	rebuildDelay := 50 * time.Millisecond
 	for b.ctx.Err() == nil {
 		b.mu.Lock()
 		ps := b.ps
@@ -252,9 +287,22 @@ func (b *PubSub) receive() {
 				b.o.logger.Warn("redis backplane: Pub/Sub connection lost; updates published until it is back are lost", "err", err)
 			}
 			if b.rebuild.Swap(false) {
-				if err := b.replace(); err != nil {
-					b.o.logger.Warn("redis backplane: Pub/Sub connection not rebuilt yet", "err", err)
+				err := b.replace()
+				if err == nil {
+					// Read the new connection at once: a backoff here would
+					// let the watch find it silent and close it again.
+					backoff, rebuildDelay = 50*time.Millisecond, 50*time.Millisecond
+					continue
 				}
+				b.o.logger.Warn("redis backplane: Pub/Sub connection not rebuilt yet", "err", err)
+				b.rebuild.Store(true)
+				select {
+				case <-time.After(rebuildDelay):
+				case <-b.ctx.Done():
+					return
+				}
+				rebuildDelay = min(2*rebuildDelay, time.Second)
+				continue
 			}
 			select {
 			case <-time.After(backoff):
@@ -293,6 +341,9 @@ func (b *PubSub) watch() {
 			return
 		case <-t.C:
 		}
+		if b.rebuild.Load() {
+			continue // a replacement is on its way
+		}
 		idle := time.Since(time.Unix(0, b.lastSeen.Load()))
 		b.mu.Lock()
 		ps := b.ps
@@ -313,6 +364,9 @@ func (b *PubSub) watch() {
 
 // replace opens a new PubSub connection subscribed to every channel held.
 func (b *PubSub) replace() error {
+	if testHookBeforeReplace != nil {
+		testHookBeforeReplace()
+	}
 	b.initMu.Lock()
 	defer b.initMu.Unlock()
 	b.mu.Lock()
@@ -327,12 +381,42 @@ func (b *PubSub) replace() error {
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(b.ctx, b.o.subscribeTimeout)
 	defer cancel()
+	deadline := time.Now().Add(b.o.subscribeTimeout)
 	ps := b.rdb.Subscribe(ctx)
 	if len(chans) > 0 {
 		if err := ps.Subscribe(ctx, chans...); err != nil {
 			_ = ps.Close()
-			b.rebuild.Store(true)
 			return err
+		}
+		// Wait for every confirmation before using the connection: a
+		// SUBSCRIBE lost on a silent network leaves its channels deaf on a
+		// connection that still answers PING. What arrives meanwhile is
+		// delivered; a timeout drops this connection (a deadline inside a
+		// message never reaches a connection that is kept).
+		pending := make(map[string]bool, len(chans))
+		for _, ch := range chans {
+			pending[ch] = true
+		}
+		for len(pending) > 0 {
+			left := time.Until(deadline)
+			if left <= 0 {
+				_ = ps.Close()
+				return fmt.Errorf("redis backplane: %d subscriptions not confirmed on the new connection", len(pending))
+			}
+			msg, err := ps.ReceiveTimeout(ctx, left)
+			if err != nil {
+				_ = ps.Close()
+				return err
+			}
+			switch m := msg.(type) {
+			case *redis.Subscription:
+				if m.Kind == "subscribe" {
+					delete(pending, m.Channel)
+					b.ack(m.Channel)
+				}
+			case *redis.Message:
+				b.route(m.Channel, []byte(m.Payload))
+			}
 		}
 	}
 	b.mu.Lock()
@@ -340,6 +424,7 @@ func (b *PubSub) replace() error {
 	b.ps = ps
 	closed := b.closed
 	b.mu.Unlock()
+	b.lastSeen.Store(time.Now().UnixNano())
 	_ = old.Close()
 	if closed {
 		_ = ps.Close()

@@ -29,7 +29,8 @@
 // handler one update at a time, so a slow document never holds another, and
 // reading from Redis never waits for a handler. A lane that falls behind
 // merges its queued document updates into one (updates are V1 and merge
-// without loss) and keeps only the latest queued presence update.
+// without loss) and merges its queued presence updates per client, keeping
+// each client's latest state.
 //
 // Payloads follow the ygo server's backplane framing: one kind byte (0 a
 // document update, 1 a presence update) and the bytes. Streams keeps the two
@@ -99,7 +100,7 @@ func defaultOptions(prefix string) options {
 		prefix:           prefix,
 		logger:           slog.Default(),
 		laneCap:          256,
-		publishQueue:     1024,
+		publishQueue:     8192,
 		drainTimeout:     time.Second,
 		subscribeTimeout: 5 * time.Second,
 		healthEvery:      10 * time.Second,
@@ -130,9 +131,9 @@ func WithLogger(l *slog.Logger) Option { return func(o *options) { o.logger = l 
 func WithLaneCap(n int) Option { return func(o *options) { o.laneCap = n } }
 
 // WithPublishQueue sets how many publishes may wait to be sent (default
-// 1,024). Past it Publish returns ErrQueueFull at once (counted in
-// PublishDrops): the server publishes from its write path, which must not
-// wait on Redis.
+// 8,192; they go in batches of up to 256 a round trip). Past it Publish
+// returns ErrQueueFull at once (counted in PublishDrops): the server
+// publishes from its write path, which must not wait on Redis.
 func WithPublishQueue(n int) Option { return func(o *options) { o.publishQueue = n } }
 
 // WithSubscribeTimeout bounds how long Subscribe waits for Redis (default 5
@@ -181,8 +182,9 @@ func encodeName(doc string) string {
 // Stats counts what a Backplane did since it was built.
 type Stats struct {
 	Published uint64 // updates sent to Redis
-	// PublishErrors counts failed sends: Pub/Sub does not retry them, Streams
-	// retries until the send succeeds or the backplane closes.
+	// PublishErrors counts failed sends: refused by Redis (dropped), or
+	// failed on the network (Pub/Sub drops them; Streams retries until the
+	// send succeeds or the backplane closes).
 	PublishErrors uint64
 	// PublishDrops counts updates Publish refused because its queue was full.
 	PublishDrops uint64
@@ -204,9 +206,10 @@ type Stats struct {
 	Reconnects uint64
 	ReadErrors uint64
 	// Gaps counts missing document updates a Streams subscription found:
-	// sequence numbers an instance skipped, because the stream was trimmed or
-	// expired past the reader. StaleAwareness counts presence entries skipped
-	// as older than 30 s by Redis's clock.
+	// numbers of an instance it never got (dropped on a full queue, trimmed
+	// or expired before it read them), counted when a later entry of that
+	// instance arrives. StaleAwareness counts presence entries skipped as
+	// older than 30 s by Redis's clock.
 	Gaps           uint64
 	StaleAwareness uint64
 }
@@ -256,11 +259,17 @@ func validatePrefix(p string) error {
 	return nil
 }
 
-// publisher sends queued publishes on its own goroutine, so a Redis that
-// does not answer never holds a caller. With retry, a failed send is tried
-// again (with backoff) until it succeeds or the backplane closes, in order.
+// publisher sends queued publishes on its own goroutine, in batches (one
+// round trip each), so a Redis that does not answer never holds a caller
+// and a burst does not wait one round trip per update. Each update's result
+// is one of: sent; a permanent error (a Redis error reply such as
+// WRONGTYPE: counted, logged, dropped, the rest goes on); a transient error
+// (the network, LOADING, BUSY, READONLY during a failover...). With retry,
+// the batch is sent again from its first transient failure on, in order
+// (what got through before that point is not sent twice; what is sent twice
+// after it, readers skip by number); without retry it is dropped.
 type publisher struct {
-	ch     chan pubItem
+	ch     chan *pubItem
 	closed chan struct{}
 	done   chan struct{}
 	cancel context.CancelFunc
@@ -272,33 +281,57 @@ type pubItem struct {
 	target  string
 	payload []byte
 	maxLen  int64  // Streams: the stream's entry bound
-	seq     uint64 // Streams: the entry's number, set at its first send
+	epoch   uint64 // Streams: the numbering the entry belongs to
+	seq     uint64 // Streams: the entry's number in it
 }
 
-func startPublisher(o options, stats *counters, retry bool, send func(ctx context.Context, it *pubItem) error) *publisher {
+// maxBatch bounds the updates sent in one round trip.
+const maxBatch = 256
+
+// sendBatch sends items and returns one error per item (nil when sent).
+type sendBatch func(ctx context.Context, items []*pubItem) []error
+
+func startPublisher(o options, stats *counters, retry bool, send sendBatch) *publisher {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &publisher{
-		ch:     make(chan pubItem, max(o.publishQueue, 1)),
+		ch:     make(chan *pubItem, max(o.publishQueue, 1)),
 		closed: make(chan struct{}),
 		done:   make(chan struct{}),
 		cancel: cancel,
 		drain:  o.drainTimeout,
 		stats:  stats,
 	}
-	deliver := func(it pubItem) {
+	deliver := func(batch []*pubItem) {
 		backoff := 50 * time.Millisecond
-		for {
-			err := send(ctx, &it)
-			if err == nil {
-				stats.published.Add(1)
+		for len(batch) > 0 {
+			errs := send(ctx, batch)
+			retryFrom := -1
+			for k, err := range errs {
+				switch {
+				case err == nil:
+					stats.published.Add(1)
+				case !transient(err):
+					stats.publishErrors.Add(1)
+					o.logger.Error("redis backplane: publish refused by Redis; the update is not sent", "target", batch[k].target, "err", err)
+				default:
+					stats.publishErrors.Add(1)
+					if retryFrom < 0 {
+						retryFrom = k
+					}
+				}
+				if retryFrom >= 0 {
+					break
+				}
+			}
+			if retryFrom < 0 {
 				return
 			}
-			stats.publishErrors.Add(1)
-			if ctx.Err() != nil || !retry {
-				o.logger.Warn("redis backplane: publish failed; the update is not sent", "target", it.target, "err", err)
+			if !retry || ctx.Err() != nil {
+				o.logger.Warn("redis backplane: publish failed; the updates are not sent", "count", len(batch)-retryFrom, "err", errs[retryFrom])
 				return
 			}
-			o.logger.Warn("redis backplane: publish failed; retrying", "target", it.target, "err", err)
+			o.logger.Warn("redis backplane: publish failed; retrying", "count", len(batch)-retryFrom, "err", errs[retryFrom])
+			batch = batch[retryFrom:]
 			select {
 			case <-time.After(backoff):
 			case <-ctx.Done():
@@ -307,12 +340,24 @@ func startPublisher(o options, stats *counters, retry bool, send func(ctx contex
 			backoff = min(2*backoff, 2*time.Second)
 		}
 	}
+	take := func(first *pubItem) []*pubItem {
+		batch := []*pubItem{first}
+		for len(batch) < maxBatch {
+			select {
+			case it := <-p.ch:
+				batch = append(batch, it)
+			default:
+				return batch
+			}
+		}
+		return batch
+	}
 	go func() {
 		defer close(p.done)
 		for {
 			select {
 			case it := <-p.ch:
-				deliver(it)
+				deliver(take(it))
 			case <-ctx.Done():
 				return
 			case <-p.closed:
@@ -321,7 +366,7 @@ func startPublisher(o options, stats *counters, retry bool, send func(ctx contex
 				for {
 					select {
 					case it := <-p.ch:
-						deliver(it)
+						deliver(take(it))
 						if ctx.Err() != nil {
 							return
 						}
@@ -335,9 +380,27 @@ func startPublisher(o options, stats *counters, retry bool, send func(ctx contex
 	return p
 }
 
+// transient reports whether a failed send may succeed when tried again: a
+// network error, or a Redis error reply that says so.
+func transient(err error) bool {
+	if err == nil {
+		return false
+	}
+	var rerr redis.Error
+	if !errors.As(err, &rerr) {
+		return true // the network, a timeout, a closed connection
+	}
+	for _, p := range []string{"LOADING", "BUSY", "TRYAGAIN", "CLUSTERDOWN", "MASTERDOWN", "READONLY", "OOM", "NOREPLICAS", "NOSCRIPT"} {
+		if strings.HasPrefix(rerr.Error(), p) {
+			return true
+		}
+	}
+	return false
+}
+
 // publish queues it, refusing at once when the queue is full: the server
 // publishes on its write path, which must not wait on Redis.
-func (p *publisher) publish(ctx context.Context, it pubItem) error {
+func (p *publisher) publish(ctx context.Context, it *pubItem) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

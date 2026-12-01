@@ -493,7 +493,8 @@
 - **Where:** `server/backplane/redis`.
 - **What:**
   - A gap (a stream trimmed or expired past a reader, or Pub/Sub messages lost while a connection was down) is counted and logged, not healed: a document that stays resident keeps missing those updates (and every later update of the same clients waits for them) until it is reloaded from the Store. NATS core and JetStream behave the same.
-  - Updates refused because the publish queue was full (`ErrQueueFull`, Redis unreachable for that many updates) are not sent; the server logs each refusal.
+  - Updates refused because the publish queue was full (`ErrQueueFull`, Redis unreachable for that many updates) are not sent; the server logs each refusal and readers count them as gaps.
+  - Gaps are counted when a later entry of the same instance arrives: lost updates at the end of a stream, with nothing after them, are not counted.
   - On a Redis Cluster all Streams keys share one hash tag, so the backplane uses one shard. Sentinel and Cluster are not tested beyond refusing replica reads.
   - A Streams reader with more than 256 documents reads those past the first 256 without waiting, so their updates can take up to the read block (250 ms) to arrive.
   - Instances on Pub/Sub only and on Streams only do not see each other; moving goes through `NewBoth`.

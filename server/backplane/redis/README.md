@@ -57,16 +57,22 @@ client times out).
   latest state kept (`AwarenessMerged`). Both are routine on a busy
   document. `HardDrops` counts payloads that are not V1 updates and updates
   dropped because they could not be merged: alert on it.
-- `Publish` queues the update (`WithPublishQueue`, default 1,024) and returns;
-  a goroutine sends it. When the queue is full (Redis down or slow for that
-  many updates) `Publish` returns `ErrQueueFull` at once (`PublishDrops`):
-  the server publishes from its write path, which must not wait on Redis.
-  A failed send is counted (`PublishErrors`); Pub/Sub does not retry it,
-  Streams retries it (in order) until it succeeds or the backplane closes.
+- `Publish` queues the update (`WithPublishQueue`, default 8,192) and returns;
+  a goroutine sends queued updates in batches of up to 256 a round trip.
+  When the queue is full (Redis down or slow for that many updates)
+  `Publish` returns `ErrQueueFull` at once (`PublishDrops`): the server
+  publishes from its write path, which must not wait on Redis.
+- A send Redis refuses (an error reply such as WRONGTYPE) is counted
+  (`PublishErrors`), logged and dropped; the updates after it go on. A send
+  that fails on the network or on a transient reply (LOADING, READONLY during
+  a failover...) is dropped by Pub/Sub and retried by Streams, in order, until
+  it succeeds or the backplane closes.
 - Pub/Sub reads its connection without a deadline (one that falls inside a
   message would leave half of it on the connection), pings it when idle,
   and replaces a connection that has delivered nothing for 35 seconds (a
-  half-open TCP connection never errors).
+  half-open TCP connection never errors). A replacement is used only once
+  Redis has confirmed every subscription on it; a `Subscribe` while the
+  connection is failing waits for the replacement.
 - Updates of one kind arrive in publish order. Streams keeps document updates
   and presence in separate streams, so their relative order may differ.
 - Streams reads each instance's documents with `WithReaders` goroutines
@@ -78,10 +84,14 @@ client times out).
 - Presence entries older than 30 seconds by Redis's clock (the instance's
   clock is measured against Redis's) are skipped, so a reconnect does not
   bring back users who have left.
-- Each instance numbers its entries per stream. A reader that finds numbers
-  missing (the stream was trimmed or expired before it read them) counts
-  them in `Gaps` and logs it. The updates are in the shared Store; the
-  document gets them back when it is next loaded.
+- Each instance numbers its entries per stream when `Publish` takes them. A
+  reader that finds numbers missing (refused on a full queue, trimmed or
+  expired before it read them) counts them in `Gaps` and logs it, when a
+  later entry of that instance arrives. The updates are in the shared Store;
+  the document gets them back when it is next loaded.
+- An entry is appended by a script that also renews the key's expiry, only
+  when the append succeeded, so a key that holds something else keeps its
+  own expiry.
 
 ## Moving between transports
 

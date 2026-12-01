@@ -37,7 +37,7 @@ func TestLive_ContractAndBurst(t *testing.T) {
 		t.Run(tr.name, func(t *testing.T) {
 			ra, rb := liveClient(t), liveClient(t)
 			p := WithPrefix(livePrefix(t))
-			a, err := tr.mk(ra, p, WithMaxLen(5000), WithPublishQueue(4096))
+			a, err := tr.mk(ra, p, WithMaxLen(5000))
 			if err != nil {
 				t.Fatal(err)
 			}

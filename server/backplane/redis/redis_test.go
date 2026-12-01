@@ -31,6 +31,10 @@ type breakable struct {
 	broken    bool
 	blackhole bool
 	slow      bool
+	// dropSubscribe swallows the next SUBSCRIBE written, the connection
+	// otherwise working.
+	dropSubscribe bool
+	dropped       int
 }
 
 func (b *breakable) dial(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -89,6 +93,16 @@ func (c *wconn) Read(p []byte) (int, error) {
 
 func (c *wconn) Write(p []byte) (int, error) {
 	if bh, _ := c.modes(); bh {
+		return len(p), nil
+	}
+	c.b.mu.Lock()
+	drop := c.b.dropSubscribe && bytes.Contains(bytes.ToLower(p), []byte("\r\nsubscribe\r\n"))
+	if drop {
+		c.b.dropSubscribe = false
+		c.b.dropped++
+	}
+	c.b.mu.Unlock()
+	if drop {
 		return len(p), nil
 	}
 	return c.Conn.Write(p)
@@ -451,7 +465,7 @@ func TestBurstLosesNothing(t *testing.T) {
 			m := miniredis.RunT(t)
 			ra, _ := newClient(t, m)
 			rb, _ := newClient(t, m)
-			a, _ := tr.mk(ra, WithMaxLen(10000), WithPublishQueue(4096))
+			a, _ := tr.mk(ra, WithMaxLen(10000))
 			b, _ := tr.mk(rb, WithMaxLen(10000))
 			defer a.Close()
 			defer b.Close()
@@ -552,13 +566,18 @@ func TestStreams_ReplayAndPresenceTail(t *testing.T) {
 	var got collector
 	u, _ := b.Subscribe("doc", got.add)
 	defer u()
-	_ = a.Publish(ctx, "doc", awarePayload(2))
-	waitUntil(t, "the replay and the new presence", func() bool { return len(got.snapshot()) == 2 })
-	time.Sleep(200 * time.Millisecond)
+	waitUntil(t, "the replay", func() bool { return len(got.snapshot()) >= 1 })
+	// Alone, so a lane merging queued presence cannot hide it.
+	time.Sleep(300 * time.Millisecond)
 	for _, p := range got.snapshot() {
-		if bytes.Equal(p, awarePayload(1)) {
+		if p[0] == kindAwareness {
 			t.Fatal("presence from before the subscription was replayed")
 		}
+	}
+	_ = a.Publish(ctx, "doc", awarePayload(2))
+	waitUntil(t, "the new presence", func() bool { return len(got.snapshot()) == 2 })
+	if p := got.snapshot()[1]; !bytes.Equal(p, awarePayload(2)) {
+		t.Fatalf("presence %x", p)
 	}
 }
 
@@ -1029,28 +1048,38 @@ func TestStreams_TwoSubscriptionsOneDocument(t *testing.T) {
 	b, _ := NewStreams(rb, WithReaders(1))
 	defer a.Close()
 	defer b.Close()
+	// b's own entries, replayed to each copy once: the second
+	// subscription's read from the start must not hand them to the first
+	// again (foreign entries would be caught by their numbers as well).
+	_ = b.Publish(context.Background(), "doc", docPayload(200))
+	_ = b.Publish(context.Background(), "doc", docPayload(201))
+	waitUntil(t, "b's own entries", func() bool { return b.Stats().Published == 2 })
+	want := [][]byte{docPayload(200), docPayload(201)}
+	for i := 0; i < 40; i++ {
+		want = append(want, docPayload(byte(i)))
+	}
 	var one, two collector
 	u1, _ := b.Subscribe("doc", one.add)
 	defer u1()
 	for i := 0; i < 20; i++ {
 		_ = a.Publish(context.Background(), "doc", docPayload(byte(i)))
 	}
-	waitUntil(t, "the first subscription", func() bool { return len(one.snapshot()) == 20 })
+	waitUntil(t, "the first subscription", func() bool { return len(one.snapshot()) == 22 })
 	u2, _ := b.Subscribe("doc", two.add)
 	defer u2()
 	for i := 20; i < 40; i++ {
 		_ = a.Publish(context.Background(), "doc", docPayload(byte(i)))
 	}
-	waitUntil(t, "both", func() bool { return len(one.snapshot()) >= 40 && len(two.snapshot()) >= 40 })
+	waitUntil(t, "both", func() bool { return len(one.snapshot()) >= 42 && len(two.snapshot()) >= 42 })
 	time.Sleep(200 * time.Millisecond)
 	for name, c := range map[string]*collector{"one": &one, "two": &two} {
 		got := c.snapshot()
-		if len(got) != 40 {
-			t.Fatalf("%s got %d updates", name, len(got))
+		if len(got) != len(want) {
+			t.Fatalf("%s got %d updates, want %d", name, len(got), len(want))
 		}
 		for i, p := range got {
-			if !bytes.Equal(p, docPayload(byte(i))) {
-				t.Fatalf("%s update %d is %x", name, i, p)
+			if !bytes.Equal(p, want[i]) {
+				t.Fatalf("%s update %d is %x, want %x", name, i, p, want[i])
 			}
 		}
 	}
@@ -1138,5 +1167,283 @@ func TestPubSub_CloseDuringSubscribe(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Subscribe did not return after Close")
+	}
+}
+
+// pausePublisher replaces s's publisher with one whose sends wait for the
+// returned release.
+func pausePublisher(s *Streams, queue int) (release func()) {
+	ch := make(chan struct{})
+	s.pub.close()
+	o := s.o
+	o.publishQueue = queue
+	s.pub = startPublisher(o, &s.stats, true, func(ctx context.Context, items []*pubItem) []error {
+		select {
+		case <-ch:
+		case <-ctx.Done():
+		}
+		return s.send(ctx, items)
+	})
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
+}
+
+// TestBurst_DefaultsDropNothing: 5,000 updates published as fast as possible
+// with the default options all arrive, none refused.
+func TestBurst_DefaultsDropNothing(t *testing.T) {
+	ups, _ := arrayUpdates(t, 5000)
+	for _, tr := range transports[:2] {
+		t.Run(tr.name, func(t *testing.T) {
+			m := miniredis.RunT(t)
+			ra, _ := newClient(t, m)
+			rb, _ := newClient(t, m)
+			a, _ := tr.mk(ra, WithMaxLen(10000))
+			b, _ := tr.mk(rb, WithMaxLen(10000))
+			defer a.Close()
+			defer b.Close()
+			var got collector
+			u, _ := b.Subscribe("doc", got.add)
+			defer u()
+			for _, up := range ups {
+				if err := a.Publish(context.Background(), "doc", append([]byte{kindDocument}, up...)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitUntil(t, "5000 items", func() bool { return itemsOf(t, got.snapshot()) == 5000 })
+		})
+	}
+}
+
+// TestStreams_RefusedAppendDoesNotHoldOthers: an append Redis refuses (the
+// key holds a string) is dropped and counted; the next update goes out, and
+// the string key keeps its own (absent) expiry.
+func TestStreams_RefusedAppendDoesNotHoldOthers(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb)
+	defer a.Close()
+	defer b.Close()
+	bad := a.keys("bad")[docIdx]
+	if err := m.Set(bad, "someone else's"); err != nil {
+		t.Fatal(err)
+	}
+	var got collector
+	u, _ := b.Subscribe("good", got.add)
+	defer u()
+	ctx := context.Background()
+	_ = a.Publish(ctx, "bad", docPayload(1))
+	waitUntil(t, "the refused append", func() bool { return a.Stats().PublishErrors > 0 })
+	// A later batch: one held by a retried refusal would never be sent.
+	_ = a.Publish(ctx, "good", docPayload(2))
+	waitUntil(t, "the good update", func() bool { return len(got.snapshot()) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if n := a.Stats().PublishErrors; n != 1 {
+		t.Fatalf("the refused append was counted %d times, want once", n)
+	}
+	if ttl := m.TTL(bad); ttl != 0 {
+		t.Fatalf("the foreign key got an expiry: %v", ttl)
+	}
+}
+
+// TestStreams_NewNumberingAfterEviction: after this instance's numbering of
+// a stream is evicted and restarts, readers take the new numbering (no
+// update skipped as a duplicate), and count an entry of it lost before they
+// read it.
+func TestStreams_NewNumberingAfterEviction(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, br := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb)
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		_ = a.Publish(ctx, "doc", docPayload(byte(i)))
+	}
+	waitUntil(t, "the first numbering", func() bool { return len(got.snapshot()) == 5 })
+	key := a.keys("doc")[docIdx]
+	evict := func() {
+		a.seqMu.Lock()
+		delete(a.seqs, key)
+		a.seqMu.Unlock()
+	}
+	evict()
+	for i := 5; i < 8; i++ {
+		_ = a.Publish(ctx, "doc", docPayload(byte(i)))
+	}
+	waitUntil(t, "the second numbering", func() bool { return len(got.snapshot()) == 8 })
+	if g := b.Stats().Gaps; g != 0 {
+		t.Fatalf("%d false gaps", g)
+	}
+	// A third numbering whose first entry is lost before the reader reads it.
+	br.cut()
+	evict()
+	_ = a.Publish(ctx, "doc", docPayload(8))
+	waitUntil(t, "the append", func() bool { return a.Stats().Published == 9 })
+	last, _ := ra.XRevRangeN(ctx, key, "+", "-", 1).Result()
+	_ = ra.XDel(ctx, key, last[0].ID).Err()
+	_ = a.Publish(ctx, "doc", docPayload(9))
+	_ = a.Publish(ctx, "doc", docPayload(10))
+	waitUntil(t, "the appends", func() bool { return a.Stats().Published == 11 })
+	time.Sleep(1500 * time.Millisecond)
+	br.heal()
+	waitUntil(t, "the rest", func() bool { return len(got.snapshot()) == 10 })
+	waitUntil(t, "the lost entry counted", func() bool { return b.Stats().Gaps == 1 })
+}
+
+// TestStreams_OwnQueuedUpdateReplayed: an update this instance published
+// before a subscription, still queued when it subscribed, is replayed to it.
+func TestStreams_OwnQueuedUpdateReplayed(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	defer a.Close()
+	release := pausePublisher(a, 16)
+	defer release()
+	_ = a.Publish(context.Background(), "doc", docPayload(1))
+	var got collector
+	u, err := a.Subscribe("doc", got.add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u()
+	release()
+	waitUntil(t, "the replay", func() bool { return len(got.snapshot()) == 1 })
+}
+
+// TestStreams_DroppedUpdateIsAGap: an update refused on a full queue leaves
+// its number unused, which readers count.
+func TestStreams_DroppedUpdateIsAGap(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, _ := newClient(t, m)
+	a, _ := NewStreams(ra)
+	b, _ := NewStreams(rb)
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, _ := b.Subscribe("doc", got.add)
+	defer u()
+	release := pausePublisher(a, 1)
+	ctx := context.Background()
+	refused := 0
+	for i := 0; i < 4; i++ {
+		if err := a.Publish(ctx, "doc", docPayload(byte(i))); errors.Is(err, ErrQueueFull) {
+			refused++
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if refused == 0 {
+		t.Fatal("nothing refused")
+	}
+	release()
+	waitUntil(t, "the queued appends", func() bool { return a.Stats().Published == uint64(4-refused) })
+	_ = a.Publish(ctx, "doc", docPayload(9))
+	waitUntil(t, "the gap", func() bool { return b.Stats().Gaps == uint64(refused) })
+}
+
+// TestPubSub_ReplacementReadAtOnce: after a long silence and the network's
+// return, subscriptions work (a replacement is not closed again before it
+// is read).
+func TestPubSub_ReplacementReadAtOnce(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, br := newClient(t, m)
+	a, _ := New(ra)
+	b, _ := New(rb, withHealth(20*time.Millisecond, 100*time.Millisecond), WithSubscribeTimeout(2*time.Second))
+	defer a.Close()
+	defer b.Close()
+	var first collector
+	u, _ := b.Subscribe("first", first.add)
+	defer u()
+	br.set(true, false)
+	time.Sleep(1500 * time.Millisecond)
+	br.set(false, false)
+	// The channel held through the outage: a replacement whose SUBSCRIBE
+	// went into the void answers PING but is deaf, unless it was confirmed.
+	deadline := time.Now().Add(6 * time.Second)
+	for len(first.snapshot()) == 0 && time.Now().Before(deadline) {
+		_ = a.Publish(context.Background(), "first", docPayload(1))
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(first.snapshot()) == 0 {
+		t.Fatal("the channel held through the outage is deaf after the network came back")
+	}
+	ok := 0
+	for i := 0; i < 10; i++ {
+		var got collector
+		u, err := b.Subscribe(fmt.Sprintf("later-%d", i), got.add)
+		if err != nil {
+			continue
+		}
+		_ = a.Publish(context.Background(), fmt.Sprintf("later-%d", i), docPayload(1))
+		deadline := time.Now().Add(2 * time.Second)
+		for len(got.snapshot()) == 0 && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if len(got.snapshot()) == 1 {
+			ok++
+		}
+		u()
+	}
+	if ok < 8 {
+		t.Fatalf("%d of 10 subscriptions worked after the network came back", ok)
+	}
+}
+
+// TestPubSub_ReplacementConfirmed: a replacement connection whose SUBSCRIBE
+// is lost answers PING but delivers nothing; it is not used until Redis has
+// confirmed every subscription, so it is replaced again.
+func TestPubSub_ReplacementConfirmed(t *testing.T) {
+	m := miniredis.RunT(t)
+	ra, _ := newClient(t, m)
+	rb, br := newClient(t, m)
+	a, _ := New(ra)
+	b, _ := New(rb, withHealth(20*time.Millisecond, 200*time.Millisecond), WithSubscribeTimeout(time.Second))
+	defer a.Close()
+	defer b.Close()
+	var got collector
+	u, err := b.Subscribe("doc", got.add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u()
+	var once sync.Once
+	replacing := make(chan struct{})
+	testHookBeforeReplace = func() {
+		once.Do(func() {
+			br.mu.Lock()
+			br.dropSubscribe = true
+			br.mu.Unlock()
+			br.set(false, false)
+			close(replacing)
+		})
+	}
+	defer func() { testHookBeforeReplace = nil }()
+	br.set(true, false) // silent: the connection is replaced
+	select {
+	case <-replacing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the silent connection was not replaced")
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	for len(got.snapshot()) == 0 && time.Now().Before(deadline) {
+		_ = a.Publish(context.Background(), "doc", docPayload(1))
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(got.snapshot()) == 0 {
+		t.Fatal("the replacement whose SUBSCRIBE was lost is deaf")
+	}
+	br.mu.Lock()
+	dropped := br.dropped
+	br.mu.Unlock()
+	if dropped != 1 {
+		t.Fatalf("%d SUBSCRIBEs dropped, want 1: the test did not reach a replacement", dropped)
 	}
 }
