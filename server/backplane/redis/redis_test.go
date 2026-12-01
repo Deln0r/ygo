@@ -1365,16 +1365,8 @@ func TestPubSub_ReplacementReadAtOnce(t *testing.T) {
 	br.set(true, false)
 	time.Sleep(1500 * time.Millisecond)
 	br.set(false, false)
-	// The channel held through the outage: a replacement whose SUBSCRIBE
-	// went into the void answers PING but is deaf, unless it was confirmed.
-	deadline := time.Now().Add(6 * time.Second)
-	for len(first.snapshot()) == 0 && time.Now().Before(deadline) {
-		_ = a.Publish(context.Background(), "first", docPayload(1))
-		time.Sleep(100 * time.Millisecond)
-	}
-	if len(first.snapshot()) == 0 {
-		t.Fatal("the channel held through the outage is deaf after the network came back")
-	}
+	time.Sleep(500 * time.Millisecond)
+	// Subscriptions made while the replacement is being built wait for it.
 	ok := 0
 	for i := 0; i < 10; i++ {
 		var got collector
@@ -1394,6 +1386,16 @@ func TestPubSub_ReplacementReadAtOnce(t *testing.T) {
 	}
 	if ok < 8 {
 		t.Fatalf("%d of 10 subscriptions worked after the network came back", ok)
+	}
+	// The channel held through the outage: a replacement whose SUBSCRIBE
+	// went into the void answers PING but is deaf, unless it was confirmed.
+	deadline := time.Now().Add(6 * time.Second)
+	for len(first.snapshot()) == 0 && time.Now().Before(deadline) {
+		_ = a.Publish(context.Background(), "first", docPayload(1))
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(first.snapshot()) == 0 {
+		t.Fatal("the channel held through the outage is deaf after the network came back")
 	}
 }
 
