@@ -198,12 +198,13 @@ func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
 }
 
 // readHeaderTimeout bounds how long any request may take to send its
-// headers, and httpBodyTimeout how long an HTTP sync request may take to
-// send its body, so a stalled client cannot hold a request (and the
-// shutdown) open. Variables so a test can shorten them.
+// headers, and bodyStallTimeout how long an HTTP sync request's body may
+// go without sending anything, so a stalled client cannot hold a request
+// (and the shutdown) open, while a slow but steady upload goes through.
+// Variables so a test can shorten them.
 var (
 	readHeaderTimeout = 10 * time.Second
-	httpBodyTimeout   = 30 * time.Second
+	bodyStallTimeout  = 30 * time.Second
 )
 
 // parseConfig reads the flags and the token's environment variable. When ok
@@ -260,8 +261,12 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	if cfg.tokenSet && cfg.token == "" {
 		return usage("the HTTP sync token is empty (-http-sync-token or " + tokenEnv + "): give a token, or none")
 	}
-	if cfg.tokenSet && strings.IndexFunc(cfg.token, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
-		return usage("the HTTP sync token holds a space or a control character (a trailing newline?): it could never match an Authorization header")
+	if cfg.tokenSet && strings.IndexFunc(cfg.token, func(r rune) bool { return r <= ' ' || r >= 0x7f }) >= 0 {
+		return usage("the HTTP sync token holds a space, a control character or a non-ASCII character (a trailing newline?): use visible ASCII")
+	}
+	if cfg.tokenSet && strings.HasPrefix(cfg.token, "-") {
+		// -http-sync-token $T with T unset takes the next flag as the token.
+		return usage("the HTTP sync token begins with - (an unset variable before another flag?)")
 	}
 	if (given["http-sync-token"] || cfg.readOnly) && !cfg.httpSync {
 		return usage("-http-sync-token and -http-sync-read-only need -http-sync")
@@ -400,7 +405,21 @@ func (d *dispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.ws.ServeHTTP(w, r)
 		return
 	}
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(httpBodyTimeout))
+	// A response that closes the connection (a refusal before the body is
+	// read) must not wait for the body: net/http reads what is left of it
+	// when the handler returns, which a stalled client holds until the
+	// deadline. An expired deadline cuts that read.
+	defer func() {
+		if w.Header().Get("Connection") == "close" {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+		}
+	}()
+	var stall *stallBody
+	if r.Body != nil && r.Body != http.NoBody {
+		stall = &stallBody{ReadCloser: r.Body, rc: http.NewResponseController(w)}
+		r.Body = stall
+		w = &stallStatus{ResponseWriter: w, body: stall, logger: d.logger}
+	}
 	if d.cfg.origins != nil {
 		w.Header().Add("Vary", "Origin") // the CORS headers depend on it
 	}
@@ -472,6 +491,9 @@ func originAllowed(r *http.Request, origin string, patterns []string) bool {
 	if err != nil {
 		return false
 	}
+	if u.Host == "" {
+		return false
+	}
 	if strings.EqualFold(r.Host, u.Host) {
 		return true
 	}
@@ -486,3 +508,53 @@ func originAllowed(r *http.Request, origin string, patterns []string) bool {
 	}
 	return false
 }
+
+// stallBody is a request body whose reads each get bodyStallTimeout: the
+// deadline moves with progress and is never set once the body has ended.
+// net/http clears it at the end of the body, when it starts reading the
+// connection in the background; a deadline set while that read runs would
+// cancel the connection for its later requests when a slow client's
+// download outlasts it. (That is also why no deadline is set for a request
+// without a body.)
+type stallBody struct {
+	io.ReadCloser
+	rc      *http.ResponseController
+	stalled bool
+	ended   bool
+}
+
+func (b *stallBody) Read(p []byte) (int, error) {
+	if !b.ended {
+		_ = b.rc.SetReadDeadline(time.Now().Add(bodyStallTimeout))
+	}
+	n, err := b.ReadCloser.Read(p)
+	if err != nil {
+		b.ended = true
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			b.stalled = true
+		}
+	}
+	return n, err
+}
+
+// stallStatus answers a stalled body with 408 rather than the handler's
+// 400, and logs it.
+type stallStatus struct {
+	http.ResponseWriter
+	body   *stallBody
+	logger *slog.Logger
+}
+
+func (w *stallStatus) WriteHeader(code int) {
+	if w.body.stalled && code == http.StatusBadRequest {
+		code = http.StatusRequestTimeout
+		w.Header().Set("Connection", "close")
+		if w.logger != nil {
+			w.logger.Debug("refused: request body stalled", "transport", "http", "after", bodyStallTimeout.String())
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *stallStatus) Unwrap() http.ResponseWriter { return w.ResponseWriter }

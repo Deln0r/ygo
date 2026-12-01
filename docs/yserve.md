@@ -71,7 +71,7 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-max-awareness-clients` | `0` (4096) | cap distinct presence clients per room; `-1` = unlimited |
 | `-max-conns-per-doc` | `0` (4096) | cap simultaneous WebSocket connections per document; `-1` = unlimited. A previously uncapped deployment serving a room with more than 4096 concurrent connections must set `-1` to preserve that behavior after upgrade. |
 | `-max-docs` | `0` (unlimited) | cap distinct documents held in memory at once; guards against a peer opening many fabricated docNames. Defaults to unlimited because a global cap can break a large multi-tenant server. A connection that would exceed it is refused with WebSocket code 1013 (try again later), an HTTP sync request with 503; already-resident rooms are always admitted. |
-| `-max-conns` | `0` (unlimited) | cap the total simultaneous WebSocket connections across all documents; a server-wide ceiling complementing `-max-conns-per-doc`. Defaults to unlimited (a total-connection count scales with deployment size). A connection that would exceed it is refused with WebSocket code 1013 (try again later) before its room is created; established connections keep working. |
+| `-max-conns` | `0` (unlimited) | cap the total simultaneous WebSocket connections and HTTP sync requests across all documents; a server-wide ceiling complementing `-max-conns-per-doc`. Defaults to unlimited (a total-connection count scales with deployment size). A connection that would exceed it is refused with WebSocket code 1013 (try again later) before its room is created, an HTTP sync request with 503; established connections keep working. |
 | `-write-timeout` | `0` (10s) | close a client once a write to it has waited this long (a client that does not read sees the connection drop, not a close code), or once a message has waited this long in its send queue (1013, "send queue stalled"): the client has fallen behind its room and resyncs when it reconnects |
 | `-max-send-queue` | `0` (4096) | close a client when another of its room's messages arrives while this many wait in its queue (the one being written is not counted): with 1013, "send queue full", if it still reads, otherwise by `-write-timeout`; `-1` = unlimited. Each client has its own queue, so a slow one never delays the others |
 | `-max-send-queue-bytes` | `0` (16 MiB, or 4x `-read-limit` when larger) | the same bound in bytes; a backlog threshold, not a message size limit; `-1` = unlimited |
@@ -79,7 +79,7 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-max-idle-docs` | `0` (unlimited) | cap the documents kept resident with no connection; the oldest is unloaded first. Resident documents count toward `-max-docs` |
 | `-origins` | (not given) | comma-separated browser origins allowed, as host patterns (`app.example.com`, `*.example.com`, with the port when it is not the default: `localhost:5173`) or `scheme://host` patterns. Not given: any origin for WebSocket (as before) and no CORS for HTTP sync. Given: those origins (and the server's own host) only, for WebSocket and HTTP, and HTTP sync answers CORS for them; given but naming none refuses to start |
 | `-http-sync` | off | also serve sync over HTTP at the document URLs: a WebSocket request goes to the WebSocket handler, any other to HTTP sync (see [Sync over HTTP in yserve](#sync-over-http-in-yserve)) |
-| `-http-sync-token` | (empty) | require `Authorization: Bearer <token>` for HTTP sync; with `-http-sync`, the `YSERVE_HTTP_SYNC_TOKEN` environment variable is read when the flag is not given. A token that is empty or holds a space or control character refuses to start. The WebSocket endpoint takes no token |
+| `-http-sync-token` | (empty) | require `Authorization: Bearer <token>` for HTTP sync; with `-http-sync`, the `YSERVE_HTTP_SYNC_TOKEN` environment variable is read when the flag is not given. A token that is empty, begins with `-` (an unset variable before another flag) or holds anything but visible ASCII refuses to start. The WebSocket endpoint takes no token |
 | `-http-sync-read-only` | off | refuse HTTP sync writes (POST, 403); WebSocket writes are unaffected |
 | `-log-format` | `text` | `text` or `json` (`log/slog`) |
 | `-log-level` | `info` | `debug`, `info`, `warn` or `error`; [docs/logging.md](logging.md) lists the server's lines and levels |
@@ -392,8 +392,10 @@ curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/te
   dropped), so anonymous writers could fill the server: writable HTTP sync
   without `-store` needs a token (or `-http-sync-read-only`).
 - **Limits.** `-max-docs` and `-max-conns` apply to HTTP requests too
-  (503 with `Retry-After`). A request has 10 seconds to send its headers
-  and 30 to send its body; a refused request closes its connection.
+  (503 with `Retry-After`). A request has 10 seconds to send its headers,
+  and a request body that sends nothing for 30 seconds is refused with 408
+  (a slow but steady upload goes through; the response is not timed). A
+  refused request closes its connection without waiting for its body.
 - **Browsers** need `-origins`: then HTTP sync answers the CORS preflight
   (methods GET and POST; headers `Authorization`, `Content-Type`,
   `If-None-Match`) and exposes `ETag` and `Ygo-State-Vector`. Without it,

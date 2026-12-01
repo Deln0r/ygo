@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -183,7 +184,7 @@ func TestOneDocumentOverBothTransports(t *testing.T) {
 }
 
 func TestTokenAndReadOnly(t *testing.T) {
-	addr, _ := start(t, noEnv, "-http-sync", "-http-sync-token", "right")
+	addr, logs := start(t, noEnv, "-http-sync", "-http-sync-token", "right", "-log-level", "debug")
 	for name, hdr := range map[string]map[string]string{
 		"none":  nil,
 		"wrong": {"Authorization": "Bearer wrong"},
@@ -199,6 +200,18 @@ func TestTokenAndReadOnly(t *testing.T) {
 	}
 	if resp, _ := do(t, http.MethodPost, "http://"+addr+"/doc", update("x"), nil); resp.StatusCode != http.StatusUnauthorized || !resp.Close {
 		t.Fatalf("POST without the token: %d, close %v", resp.StatusCode, resp.Close)
+	}
+	for _, want := range []string{"refused: not authorized", "takes no token", "in memory: every document written over HTTP"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("no %q in the log:\n%s", want, logs)
+		}
+	}
+	if strings.Contains(logs.String(), "HTTP sync is open") {
+		t.Error("open warning with a token")
+	}
+	_, openLogs := start(t, noEnv, append(store(t), "-http-sync")...)
+	if !strings.Contains(openLogs.String(), "HTTP sync is open") {
+		t.Errorf("no open warning:\n%s", openLogs)
 	}
 
 	ro, _ := start(t, noEnv, append(store(t), "-http-sync", "-http-sync-read-only")...)
@@ -238,16 +251,30 @@ func TestCORS(t *testing.T) {
 	pre := map[string]string{"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,authorization"}
 	resp, _ := do(t, http.MethodOptions, "http://"+addr+"/doc", nil, pre)
 	if resp.StatusCode != http.StatusNoContent || resp.Header.Get("Access-Control-Allow-Origin") != "https://app.example.com" ||
-		!strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
+		resp.Header.Get("Access-Control-Allow-Methods") != "GET, POST" ||
+		resp.Header.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, If-None-Match" {
 		t.Fatalf("preflight %d %v", resp.StatusCode, resp.Header)
 	}
 	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://app.example.com", "Authorization": "Bearer tok"})
-	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Access-Control-Expose-Headers"), "Ygo-State-Vector") || resp.Header.Get("Vary") == "" {
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Access-Control-Expose-Headers") != "ETag, Ygo-State-Vector" || resp.Header.Get("Vary") == "" {
 		t.Fatalf("GET %d %v", resp.StatusCode, resp.Header)
 	}
 	resp, _ = do(t, http.MethodGet, "http://"+addr+"/doc", nil, map[string]string{"Origin": "https://evil.example", "Authorization": "Bearer tok"})
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("Access-Control-Allow-Origin") != "" || resp.Header.Get("Vary") == "" {
 		t.Fatalf("foreign origin %d %v", resp.StatusCode, resp.Header)
+	}
+	// An Origin without a host (null) never matches, not even a request
+	// without Host (HTTP/1.0).
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprint(conn, "GET /doc HTTP/1.0\r\nOrigin: null\r\nAuthorization: Bearer tok\r\n\r\n")
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	nullResp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	conn.Close()
+	if err != nil || nullResp.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("Origin null: %v %v", err, nullResp)
 	}
 	none, _ := start(t, noEnv, append(store(t), "-http-sync")...)
 	resp, _ = do(t, http.MethodOptions, "http://"+none+"/doc", nil, pre)
@@ -278,6 +305,8 @@ func TestParseConfig(t *testing.T) {
 		{"empty token env without -http-sync", []string{}, env(""), 0, true},
 		{"token with a newline", []string{"-http-sync", "-http-sync-token", "tok\n"}, noEnv, 2, false},
 		{"token with a space", []string{"-http-sync", "-http-sync-token", "a b"}, noEnv, 2, false},
+		{"token not ASCII", []string{"-http-sync", "-http-sync-token", "pässword"}, noEnv, 2, false},
+		{"token that is the next flag", []string{"-http-sync", "-http-sync-token", "-http-sync-read-only"}, noEnv, 2, false},
 		{"origins empty", []string{"-origins", ""}, noEnv, 2, false},
 		{"origins comma", []string{"-origins", ","}, noEnv, 2, false},
 		{"origins blank", []string{"-origins", " "}, noEnv, 2, false},
@@ -498,9 +527,7 @@ func TestStalledRequestDoesNotHoldTheStop(t *testing.T) {
 // TestSlowClientsCut: a client that stalls in its headers, or in an HTTP
 // sync body, is cut at its deadline.
 func TestSlowClientsCut(t *testing.T) {
-	prevH, prevB := readHeaderTimeout, httpBodyTimeout
-	readHeaderTimeout, httpBodyTimeout = 200*time.Millisecond, 200*time.Millisecond
-	defer func() { readHeaderTimeout, httpBodyTimeout = prevH, prevB }()
+	setTimeouts(t, 200*time.Millisecond, 200*time.Millisecond)
 	addr, _ := start(t, noEnv, append(store(t), "-http-sync")...)
 	for name, req := range map[string]string{
 		"headers": "POST /doc HTTP/1.1\r\nHost: x\r\n",
@@ -516,6 +543,141 @@ func TestSlowClientsCut(t *testing.T) {
 		conn.Close()
 		if ne, ok := err.(net.Error); ok && ne.Timeout() {
 			t.Fatalf("%s: the stalled request was not cut", name)
+		}
+	}
+}
+
+// TestBodyDeadlineCoversTheBodyOnly: a response downloaded slower than the
+// body's stall timeout leaves the connection usable; a body sent slowly but
+// steadily goes through; one that stalls gets 408 and a line; an
+// unauthenticated request with a stalled body does not hold the stop.
+func TestBodyDeadlineCoversTheBodyOnly(t *testing.T) {
+	setTimeouts(t, readHeaderTimeout, 200*time.Millisecond)
+	addr, logs := start(t, noEnv, append(store(t), "-http-sync", "-read-limit", "-1", "-log-level", "debug")...)
+
+	// A body sent in pieces 100 ms apart, 600 ms in all.
+	body := update("steady")
+	pr, pw := io.Pipe()
+	go func() {
+		for i := 0; i < len(body); i += (len(body) + 5) / 6 {
+			end := min(i+(len(body)+5)/6, len(body))
+			_, _ = pw.Write(body[i:end])
+			time.Sleep(100 * time.Millisecond)
+		}
+		pw.Close()
+	}()
+	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/steady", pr)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.ContentLength = int64(len(body))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("steady POST: %v %v", err, resp)
+	}
+	resp.Body.Close()
+
+	// A body that stalls.
+	c2, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	fmt.Fprint(c2, "POST /doc HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: 2100\r\n\r\nabcde")
+	_ = c2.SetReadDeadline(time.Now().Add(3 * time.Second))
+	stalled, err := http.ReadResponse(bufio.NewReader(c2), nil)
+	if err != nil || stalled.StatusCode != http.StatusRequestTimeout {
+		t.Fatalf("stalled POST: %v %v", err, stalled)
+	}
+	if !strings.Contains(logs.String(), "refused: request body stalled") {
+		t.Fatalf("no line for the stalled body:\n%s", logs)
+	}
+}
+
+// TestRefusedStalledRequestDoesNotHoldTheStop: an unauthenticated POST
+// that stalls in its body is answered and cut at once, so the stop is
+// short.
+func TestRefusedStalledRequestDoesNotHoldTheStop(t *testing.T) {
+	restoreDefaults(t)
+	stderr := &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	args := append(store(t), "-addr", "127.0.0.1:0", "-http-sync", "-http-sync-token", "tok")
+	go func() { done <- run(ctx, args, stderr, noEnv, func(a string) { ready <- a }) }()
+	addr := <-ready
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprint(conn, "POST /doc HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: 2100\r\n\r\nabcde")
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("%v %v", err, resp)
+	}
+	began := time.Now()
+	cancel()
+	if code := <-done; code != 0 || time.Since(began) > 2*time.Second {
+		t.Fatalf("exit %d after %v:\n%s", code, time.Since(began), stderr)
+	}
+}
+
+// setTimeouts sets the deadlines for a test and restores them after its
+// servers have stopped (registered before them, the cleanup runs last).
+func setTimeouts(t *testing.T, header, stall time.Duration) {
+	prevH, prevB := readHeaderTimeout, bodyStallTimeout
+	readHeaderTimeout, bodyStallTimeout = header, stall
+	t.Cleanup(func() { readHeaderTimeout, bodyStallTimeout = prevH, prevB })
+}
+
+// TestSlowResponseKeepsTheConnection: a response downloaded slower than the
+// body's stall timeout, after a body was read, leaves the connection
+// usable for the next request.
+func TestSlowResponseKeepsTheConnection(t *testing.T) {
+	setTimeouts(t, readHeaderTimeout, 20*time.Millisecond)
+	addr, _ := start(t, noEnv, append(store(t), "-http-sync", "-read-limit", "-1")...)
+	big := ygo.NewDoc()
+	text := ygo.NewText(big, "t")
+	txn := big.WriteTxn()
+	text.Insert(txn, 0, strings.Repeat("x", 8<<20))
+	txn.Commit()
+	if resp, _ := do(t, http.MethodPost, "http://"+addr+"/big", ygo.EncodeStateAsUpdate(big), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("POST big: %d", resp.StatusCode)
+	}
+	raw, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	_ = raw.(*net.TCPConn).SetReadBuffer(16 << 10)
+	br := bufio.NewReaderSize(raw, 16<<10)
+	small := update("more")
+	// A GET (no body) and a push that pulls the whole document, both read
+	// slowly; then the same connection serves a GET.
+	for i, req := range []string{
+		"GET /big HTTP/1.1\r\nHost: x\r\n\r\n",
+		fmt.Sprintf("POST /big?sv= HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n%s", len(small), small),
+		"GET /big HTTP/1.1\r\nHost: x\r\n\r\n",
+	} {
+		fmt.Fprint(raw, req)
+		_ = raw.SetReadDeadline(time.Now().Add(20 * time.Second))
+		resp, err := http.ReadResponse(br, nil)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("request %d on one connection: %v %v", i, err, resp)
+		}
+		buf := make([]byte, 16<<10)
+		began := time.Now()
+		for {
+			if _, err := resp.Body.Read(buf); err != nil {
+				break
+			}
+			if i < 2 {
+				time.Sleep(time.Millisecond)
+			}
+		}
+		resp.Body.Close()
+		if i < 2 && time.Since(began) < 200*time.Millisecond {
+			t.Fatalf("the download took %v, not past the timeout", time.Since(began))
 		}
 	}
 }

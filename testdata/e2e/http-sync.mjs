@@ -14,6 +14,9 @@
 // way round, and that an unchanged document answers a poll with 304.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import WebSocket from 'ws'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
@@ -43,13 +46,15 @@ function check (name, ok, detail = '') {
 const b64 = (u8) => Buffer.from(u8).toString('base64')
 const hex = (u8) => Buffer.from(u8).toString('hex')
 
-let proc, wsURL, httpURL
+let proc, wsURL, httpURL, storeDir
 if (mode === 'yserve') {
   const port = await new Promise((resolve) => {
     const s = createServer()
     s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)) })
   })
-  const args = ['-addr', `127.0.0.1:${port}`, '-http-sync', '-max-docs', '64', '-path-prefix', prefixArg]
+  // A store, so writable HTTP sync starts without a token too.
+  storeDir = mkdtempSync(join(tmpdir(), 'yserve-http-sync-'))
+  const args = ['-addr', `127.0.0.1:${port}`, '-http-sync', '-store', join(storeDir, 'ygo.db'), '-path-prefix', prefixArg]
   if (token) args.push('-http-sync-token', token)
   proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] })
   let log = ''
@@ -168,6 +173,7 @@ try {
   failures++
 } finally {
   proc.kill('SIGTERM')
+  if (storeDir) await new Promise((resolve) => { proc.once('exit', resolve); setTimeout(resolve, 5000) }).then(() => rmSync(storeDir, { recursive: true, force: true }))
 }
 if (failures) {
   console.error(`${failures} check(s) failed`)

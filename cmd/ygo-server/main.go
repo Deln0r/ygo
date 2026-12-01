@@ -137,8 +137,9 @@ func run(ctx context.Context, args []string, stderr io.Writer, ready func(addr s
 // panic with its stack, say) goes to logger at Error.
 func newHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
-		Handler:  handler,
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Handler:           handler,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 }
 

@@ -343,9 +343,9 @@ jobs:
       - name: sync over HTTP with yjs
         working-directory: testdata/e2e
         run: node http-sync.mjs "$RUNNER_TEMP/hpserver"
-      # The same against yserve -http-sync, where the document URLs serve
-      # WebSocket and HTTP alike: at the root and under a prefix, with and
-      # without the token.
+      # The same against yserve -http-sync (with a store), where the document
+      # URLs serve WebSocket and HTTP alike: at the root and under a prefix,
+      # with and without the token.
       - name: sync over HTTP with yjs, against yserve
         working-directory: testdata/e2e
         run: |
