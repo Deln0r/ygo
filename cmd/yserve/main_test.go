@@ -153,7 +153,7 @@ func TestOneDocumentOverBothTransports(t *testing.T) {
 			defer c.Close()
 			arr := ygo.NewArray(c.Doc(), "items")
 			deadline := time.Now().Add(5 * time.Second)
-			for !(c.Synced() && slices.Contains(arr.ToSlice(), any("from-http"))) && time.Now().Before(deadline) {
+			for (!c.Synced() || !slices.Contains(arr.ToSlice(), any("from-http"))) && time.Now().Before(deadline) {
 				time.Sleep(10 * time.Millisecond)
 			}
 			if !slices.Contains(arr.ToSlice(), any("from-http")) {
@@ -649,7 +649,9 @@ func TestSlowResponseKeepsTheConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	_ = raw.(*net.TCPConn).SetReadBuffer(16 << 10)
+	// The default buffers: 8 MB does not fit them, so the server is still
+	// writing when the 20 ms stall timeout passes. (A small SO_RCVBUF makes
+	// Linux stall the transfer on zero-window probes.)
 	br := bufio.NewReaderSize(raw, 16<<10)
 	small := update("more")
 	// A GET (no body) and a push that pulls the whole document, both read
@@ -665,13 +667,19 @@ func TestSlowResponseKeepsTheConnection(t *testing.T) {
 		if err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("request %d on one connection: %v %v", i, err, resp)
 		}
+		// Slow for the first 300 ms (well past the 20 ms stall timeout,
+		// with the server blocked on the full buffers), then at full speed,
+		// so the test stays short on any system.
 		buf := make([]byte, 16<<10)
 		began := time.Now()
 		for {
 			if _, err := resp.Body.Read(buf); err != nil {
+				if err != io.EOF {
+					t.Fatalf("request %d: the response ended with %v after %v", i, err, time.Since(began))
+				}
 				break
 			}
-			if i < 2 {
+			if i < 2 && time.Since(began) < 300*time.Millisecond {
 				time.Sleep(time.Millisecond)
 			}
 		}
