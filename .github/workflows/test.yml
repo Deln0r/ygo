@@ -197,6 +197,41 @@ jobs:
           go mod tidy
           go build ./...
 
+  backplane-redis:
+    name: backplane-redis (nested module)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # Like the NATS adapter: a separate opt-in module that resolves the
+          # core through a local replace.
+          go-version: stable
+      - name: test the Redis backplane adapter (miniredis and a real Redis 7)
+        working-directory: server/backplane/redis
+        env:
+          YGO_REDIS_ADDR: 127.0.0.1:6379
+        run: |
+          go mod download
+          go vet ./...
+          go test -race ./...
+      - name: build against the pinned core (drop replace) to catch interface drift
+        working-directory: server/backplane/redis
+        run: |
+          go mod edit -dropreplace github.com/Deln0r/ygo
+          go mod tidy
+          go build ./...
+
   cross-compile:
     name: cross-compile (the targets the README claims, go ${{ matrix.go }})
     runs-on: ubuntu-latest

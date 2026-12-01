@@ -488,6 +488,17 @@
   - Document names are checked (empty, invalid UTF-8, control characters, over 1,024 bytes) for HTTP requests only; WebSocket requests take whatever `DocNameFn` returns.
 - **When to address:** V2 POST with a strict V2 validator and a bound on the V1 size; content tags if pollers of documents no client holds ask for 304s.
 
+### Redis backplane: what it does not do (redis/0.1.0)
+
+- **Where:** `server/backplane/redis`.
+- **What:**
+  - A gap (a stream trimmed past a reader, or Pub/Sub messages lost while a connection was down) is counted and logged, not healed: a document that stays resident keeps missing those updates (and every later update of the same clients waits for them) until it is reloaded from the Store. NATS core and JetStream behave the same.
+  - On a Redis Cluster all Streams keys share one hash tag, so the backplane uses one shard.
+  - Before Redis 7 a gap is inferred from a full stream whose first entry is past the reader, which can be a false alarm.
+  - Instances on Pub/Sub only and on Streams only do not see each other; moving goes through `NewBoth`.
+  - Readers blocked in a read on a silent network outlive `Close` until the client's own timeouts end the read.
+- **When to address:** healing gaps, with a server hook that reloads a document's stored state into the resident copy when an adapter reports a gap; per-slot reads if one shard becomes the limit.
+
 ### Persistence: every SyncUpdate is stored as a separate row
 
 - **Where:** `server/server.go` `(*conn).maybePersist` calls `Store.StoreUpdate` per envelope.

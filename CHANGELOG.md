@@ -9,14 +9,21 @@ deferred to a future major.
 Where upgrading to a release can change what an existing deployment does, the
 entry opens with an **Upgrade impact** note. Most releases have none.
 
-Two optional adapters live in nested modules and are versioned independently of
-ygo itself: the NATS backplane (`server/backplane/nats`) and the Matrix
-transport (`integration/matrix`). Their releases are listed at the end of this
+Three optional adapters live in nested modules and are versioned independently
+of ygo itself: the NATS backplane (`server/backplane/nats`), the Redis
+backplane (`server/backplane/redis`) and the Matrix transport
+(`integration/matrix`). Their releases are listed at the end of this
 file. Since 1.47.0 the SQLite store (`persist/sqlite`), the mobile SDK
 (`gomobile`) and the server commands (`cmd/yserve`, `cmd/ygo-server`) are
 nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
+
+## [Unreleased]
+
+### Changed
+
+- The `server/backplane` contract names the payload framing the server uses (one kind byte, 0 a document update and 1 presence, then the bytes) and promises publish order per kind, which is what the server relies on: an adapter may keep the two kinds apart, as the Redis Streams adapter does.
 
 ## [1.54.0] - 2026-11-24
 
@@ -2603,6 +2610,32 @@ First public alpha of the pure-Go Yjs port.
 - Pure Go with no CGO: a bytes-only subset binds through gomobile, verified end
   to end as an iOS xcframework (device and simulator slices) and an Android AAR
   across 4 architectures.
+
+---
+
+# Nested module: server/backplane/redis
+
+The optional Redis backplane adapter is a separate Go module
+(`github.com/Deln0r/ygo/server/backplane/redis`) so the ygo core stays
+dependency-free. It is versioned independently of ygo itself.
+
+## [redis/0.1.0] - 2026-12-01
+
+Redis backplanes: Pub/Sub, Streams, and both for moving between them.
+
+### Added
+- `New(rdb, opts...)`: Redis Pub/Sub, at-most-once. One connection for all documents, read by its own loop (not go-redis's 100-message channel, which drops messages and subscription confirmations past it); `Subscribe` returns once Redis has confirmed the subscription; subscribe and unsubscribe of one channel are serialized, so an UNSUBSCRIBE never follows a newer SUBSCRIBE.
+- `NewStreams(rdb, opts...)`: one stream per document for its updates and one for its presence, at-least-once for what is still among a stream's last entries (`WithMaxLen`, default 4,096). A document's stream is read from its oldest retained entry when the document is loaded; presence from its tail, and presence older than 30 seconds is skipped. Readers (`WithReaders`, default 4) resume from where they were after a lost connection; a stream trimmed past a reader is counted (`Gaps`) and logged. Each append and the key's idle expiry (`WithKeyTTL`, default 10 minutes) go in one MULTI/EXEC.
+- `NewBoth(rdb, opts...)` for moving a deployment from one transport to the other.
+- Every subscription delivers through its own lane, so a slow document never holds another; a lane that falls behind merges its queued document updates and keeps only the latest presence update. `Publish` queues and returns; `Close` drains the queue within one second and returns within the read block.
+- `redis.UniversalClient`: single node, Sentinel or Cluster. Stream keys share the hash tag `{prefix}`; a Cluster client that reads from replicas is refused.
+- `Stats()` counters, `WithLogger` (slog).
+
+### Tests
+- In-process Redis (miniredis): the contract on all three transports (no self-delivery, order, a publish right after `Subscribe` returns, unsubscribe, names that differ only in special characters, `Close`), isolation of a stuck document, 2,000 updates past go-redis's buffer with none lost, subscribe/unsubscribe races, Pub/Sub reconnects, replay from the oldest entry, presence from the tail and stale presence, a reader cut off and resumed, a gap, a WRONGTYPE key quarantined, 600 documents on one reader, key names, trimming and expiry, refused options, no goroutine left after `Close`, two ygo servers converging on an edit and on presence.
+- A real Redis 7 (`YGO_REDIS_ADDR`, CI): the contract and a burst, a reader whose connection Redis kills every 20 ms while updates flow losing none, a gap found through the stream's record of deletions, a Pub/Sub connection killed and re-established, a WRONGTYPE key quarantined while the documents read with it go on.
+- An UNSUBSCRIBE decided after a newer subscription took the channel is not sent; `NewBoth` calls a handler one update at a time.
+- 18 mutation controls each fail a test.
 
 ---
 

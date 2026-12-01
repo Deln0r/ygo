@@ -13,9 +13,15 @@
 //
 // The package ships the Backplane interface plus Memory, an in-process
 // implementation for tests and single-process multi-instance setups.
-// A cross-machine broker adapter (e.g. Redis or NATS) lives in its own
-// package so the core module stays dependency-free; it only has to satisfy
-// the Backplane contract here.
+// Cross-machine broker adapters (server/backplane/nats, server/backplane/redis)
+// live in their own modules so the core module stays dependency-free; they
+// only have to satisfy the Backplane contract here.
+//
+// The server frames every payload as one kind byte and the bytes: 0 for a V1
+// document update, 1 for an awareness (presence) update. An adapter may
+// route by that byte (the Redis Streams adapter keeps the two kinds in
+// separate streams); it must hand payloads to Subscribe's handler as they
+// were published.
 package backplane
 
 import "context"
@@ -37,10 +43,12 @@ type Backplane interface {
 	// Subscribe registers onUpdate to receive foreign updates for docName
 	// (those published by other instances). It returns an unsubscribe func
 	// that stops delivery; calling it more than once is safe. onUpdate runs
-	// on a backplane-owned goroutine, one call at a time per subscription
-	// and in publish order, so the handler need not be reentrant; it should
-	// not block indefinitely, as a stalled handler applies backpressure to
-	// the publisher.
+	// on a backplane-owned goroutine, one call at a time per subscription,
+	// so the handler need not be reentrant; updates of one kind (see the
+	// package doc) arrive in publish order, while the order between the two
+	// kinds may differ. It should not block indefinitely: a stalled handler
+	// applies backpressure to the publisher, or makes the adapter merge or
+	// drop what queues behind it.
 	Subscribe(docName string, onUpdate func(update []byte)) (unsub func(), err error)
 
 	// Close releases the transport. After Close, Publish and Subscribe
