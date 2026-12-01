@@ -149,7 +149,16 @@ func TestLog_LimiterConcurrent(t *testing.T) {
 	now += int64(time.Second)
 	mu.Unlock()
 	s.logLimited(evNotStored, slog.LevelError, "x")
-	if len(h.msgs) != 2 || h.msgs[1] != "x suppressed=999" {
+	// Only the total over the lines is exact (a loser may count itself
+	// before the winner reads the count).
+	total := 0
+	for _, m := range h.msgs {
+		var k int
+		if _, err := fmt.Sscanf(m, "x suppressed=%d", &k); err == nil {
+			total += k
+		}
+	}
+	if len(h.msgs) != 2 || total != 999 {
 		t.Fatalf("%q", h.msgs)
 	}
 }

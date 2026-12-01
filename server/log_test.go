@@ -692,9 +692,10 @@ func TestLog_TooSlow(t *testing.T) {
 	writer := dialPipe(t, l, "room", 1)
 	defer writer.close()
 	writer.read(t)
-	drain(writer)
+	wd := newDrainer(writer)
 	for i := 0; i < 6; i++ {
 		push(t, writer, fmt.Sprint(i))
+		wd.barrier(t) // the writer's own echoes never pile up to the bound
 	}
 	// Its writer, blocked on the first update, closes it once that write
 	// ends.
