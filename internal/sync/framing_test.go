@@ -158,3 +158,29 @@ func TestEncodeAwareness_WireBytesMatchKnownLayout(t *testing.T) {
 		t.Errorf("got %x, want %x", got, want)
 	}
 }
+
+// TestDecode_WideTagsAreNotNarrowed: tags are varuints, and y-protocols
+// compares the whole number. An outer type of 256 (or 258) is unknown, not
+// Sync (or QueryAwareness); a sync sub-type of 256 is refused, not read as
+// step 1; an auth sub-type of 256 is not a token.
+func TestDecode_WideTagsAreNotNarrowed(t *testing.T) {
+	for _, outer := range [][]byte{{0x80, 0x02}, {0x82, 0x02}, {0xff, 0xff, 0xff, 0xff, 0x0f}} {
+		wire := append(append([]byte(nil), outer...), 0x00, 0x01, 0x00)
+		frame, _, err := DecodeEnvelope(wire)
+		if err != nil {
+			t.Fatalf("% x: %v", outer, err)
+		}
+		switch frame.Type {
+		case MessageSync, MessageAwareness, MessageAuth, MessageQueryAwareness, MessageSyncReply,
+			MessageStateless, MessageBroadcastStateless, MessageClose, MessageSyncStatus, MessagePing, MessagePong:
+			t.Errorf("outer % x read as known type %d", outer, frame.Type)
+		}
+	}
+	if _, _, err := DecodeEnvelope([]byte{0x00, 0x80, 0x02, 0x01, 0x00}); !errors.Is(err, ErrUnknownSyncSubType) {
+		t.Errorf("sync sub-type 256: %v, want ErrUnknownSyncSubType", err)
+	}
+	frame, _, err := DecodeEnvelope([]byte{0x02, 0x80, 0x02, 0x01, 'x'})
+	if err == nil && frame.AuthSub == AuthToken {
+		t.Errorf("auth sub-type 256 read as a token")
+	}
+}

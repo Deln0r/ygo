@@ -33,7 +33,7 @@ package sync
 // MessageQueryAwareness. The remaining tags are decoded but
 // dispatched to the OnUnknownMessage hook so adopters can add
 // custom handling without recompiling.
-type MessageType uint8
+type MessageType uint64
 
 const (
 	// MessageSync wraps a y-protocols/sync sub-message (SyncStep1 /
@@ -78,7 +78,7 @@ const (
 
 // SyncSubType is the inner-message varuint discriminator inside a
 // MessageSync frame. Values match y-protocols/sync.js:37-39.
-type SyncSubType uint8
+type SyncSubType uint64
 
 const (
 	// SyncStep1 carries a state vector. The receiver replies with
@@ -108,7 +108,7 @@ const (
 //	varuint(MessageAuth)       outer tag = 2
 //	varuint(AuthSubType)       0=Token, 1=PermissionDenied, 2=Authenticated
 //	varstring(payload)         token | reason | scope (per sub-type)
-type AuthSubType uint8
+type AuthSubType uint64
 
 const (
 	// AuthToken is the client's "here is my token" handshake:

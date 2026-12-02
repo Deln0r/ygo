@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A message tag past 255 was read as its low byte.** The outer message type, the sync sub-type and the Hocuspocus auth sub-type are varuints, and y-protocols, y-websocket and Hocuspocus compare the whole number; ygo narrowed each to a byte first. So a frame of type 256 carrying a SyncStep1 was taken as Sync and answered with a SyncStep2, type 258 as QueryAwareness, a sync sub-type of 256 as step 1 and an auth sub-type of 256 as a token, by the server and by the Go client. Such tags are now unknown: the outer type is ignored as other unknown types are, a sync sub-type is refused (`ErrUnknownSyncSubType`), and an auth sub-type matches none of the three. Found by the plan review of the public y-protocols package.
+
+### Tests
+
+- `TestServer_PingDuringLongWrite` and `TestServer_SlowClientGetsLargeDocument` failed now and then on a busy Linux machine (3 failures in a batch of 20 race runs): their slow client sat behind a loopback TCP proxy, and the kernel held megabytes between the server and the proxy, so the next write, and a pong, waited for that backlog however the server paced its frames. They now run over net.Pipe with a client end that reads at 1 MiB/s, where the server's progress is the client's. Three controls bring back the behaviours the tests were written against (a large message in one frame, WriteTimeout bounding the whole message, a broadcast's wait counted from when it was queued only); each fails them.
+
 ## [1.57.0] - 2026-12-02
 
 ### Added

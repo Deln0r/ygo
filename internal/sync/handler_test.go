@@ -322,6 +322,23 @@ func TestHandler_UnknownMessageType_NoOp(t *testing.T) {
 	}
 }
 
+// TestHandler_WideOuterTypeIsUnknown: an envelope of type 256 carrying a
+// SyncStep1 is unknown and gets no reply (y-websocket's server matches the
+// whole number); read as Sync, it was answered with a SyncStep2.
+func TestHandler_WideOuterTypeIsUnknown(t *testing.T) {
+	conn, tr := newTestConn(t, doc.NewDoc(), awareness.New(1), "wide")
+	frame, _, err := syncpkg.DecodeEnvelope([]byte{0x80, 0x02, 0x00, 0x01, 0x00})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.HandleFrame(frame); err != nil {
+		t.Errorf("HandleFrame: %v", err)
+	}
+	if len(tr.Sent) != 0 || len(tr.Broadcast) != 0 {
+		t.Errorf("type 256 emitted Sent=%d Broadcast=%d, want both 0", len(tr.Sent), len(tr.Broadcast))
+	}
+}
+
 func TestHandler_Disconnect_TombstonesControlledClients(t *testing.T) {
 	aw := awareness.New(1)
 	d := doc.NewDoc()
