@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.57.1] - 2026-12-02
+
 ### Fixed
 
 - **A message tag past 255 was read as its low byte.** The outer message type, the sync sub-type and the Hocuspocus auth sub-type are varuints, and y-protocols, y-websocket and Hocuspocus compare the whole number; ygo narrowed each to a byte first. So a frame of type 256 carrying a SyncStep1 was taken as Sync and answered with a SyncStep2, type 258 as QueryAwareness, a sync sub-type of 256 as step 1 and an auth sub-type of 256 as a token, by the server and by the Go client. Such tags are now unknown: the outer type is ignored as other unknown types are, a sync sub-type is refused (`ErrUnknownSyncSubType`), and an auth sub-type matches none of the three. Found by the plan review of the public y-protocols package.
@@ -2858,6 +2860,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.57.1]: https://github.com/Deln0r/ygo/releases/tag/v1.57.1
 [1.57.0]: https://github.com/Deln0r/ygo/releases/tag/v1.57.0
 [1.56.1]: https://github.com/Deln0r/ygo/releases/tag/v1.56.1
 [1.56.0]: https://github.com/Deln0r/ygo/releases/tag/v1.56.0
