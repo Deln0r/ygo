@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"testing"
@@ -19,8 +20,12 @@ import (
 const denseEmptyArraysV2 = "00000441be843d050003bc843d00030700870301610101010440be843d0001c0843d0000"
 
 // peakHeap runs f while sampling the heap and returns the most it held
-// above where it started.
+// above where it started. The collector runs at 10% meanwhile: a streaming
+// parse allocates many times its input in short-lived garbage, and at the
+// default 100% the peak follows how far the collector lags (past 16 MB now
+// and then on a busy machine), not what f keeps.
 func peakHeap(f func()) uint64 {
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	var ms runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&ms)

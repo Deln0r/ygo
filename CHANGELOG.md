@@ -31,6 +31,10 @@ listed in the core's entries.
   - [cluster](examples/cluster): two servers sharing documents and presence through a backplane, with the Redis and NATS adapters as recipes.
 - `tools/check-modules.sh` fails when an example in the core module imports an internal package.
 
+### Tests
+
+- `TestStateVectorAndMeta_KeepNoKeyOrders` failed now and then (16 to 21 MB against a 16 MB bound, seen on Go 1.23 under load): a metadata scan of its 3.6 MB update allocates 160 MB of short-lived garbage, so at the default GC setting the sampled peak followed how far the collector lagged. The heap is now sampled with the collector at 10%, where the scan peaks at 1 to 5 MB and the mutation that keeps the key orders at 40 to 45 MB, on Go 1.23 and 1.27.
+
 ## [1.56.1] - 2026-12-01
 
 Commands only (`cmd/yserve/v1.56.1`); the core library is unchanged since 1.55.0.

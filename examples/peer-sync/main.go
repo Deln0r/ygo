@@ -36,7 +36,7 @@ func main() {
 
 // remote is the origin of updates a peer applies from others, so it does
 // not forward them again.
-type remote struct{ from string }
+type remote struct{}
 
 // peer is one replica: a document, a goroutine that applies what arrives
 // in its inbox, and one that forwards its own updates to the linked peers.
@@ -296,7 +296,7 @@ func run(w io.Writer) error {
 
 	// 3. Live: every committed update is forwarded as it happens.
 	a.edit("A again. ")
-	if text, err = converge(a, b); err != nil {
+	if _, err = converge(a, b); err != nil {
 		return err
 	}
 	b.edit("B again. ")
@@ -309,7 +309,7 @@ func run(w io.Writer) error {
 	if err := join(c, a, b); err != nil {
 		return err
 	}
-	if text, err = converge(a, b, c); err != nil {
+	if _, err = converge(a, b, c); err != nil {
 		return err
 	}
 	c.edit("C joins. ")
@@ -328,7 +328,7 @@ func run(w io.Writer) error {
 		return err
 	}
 	if a.text() == b.text() {
-		return errors.New("B was not cut off")
+		return errors.New("peer B was not cut off")
 	}
 	if err := join(b, a, c); err != nil {
 		return err
