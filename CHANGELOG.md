@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-02
+
 ### Added
 
 - **Package `protocol`: the y-protocols messages, public.** For applications that carry Yjs updates over a transport of their own (a WebRTC data channel, a message bus, a socket), the messages y-websocket and Hocuspocus clients send, as functions of bytes:
@@ -2884,6 +2886,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.58.0]: https://github.com/Deln0r/ygo/releases/tag/v1.58.0
 [1.57.1]: https://github.com/Deln0r/ygo/releases/tag/v1.57.1
 [1.57.0]: https://github.com/Deln0r/ygo/releases/tag/v1.57.0
 [1.56.1]: https://github.com/Deln0r/ygo/releases/tag/v1.56.1
