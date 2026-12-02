@@ -46,6 +46,7 @@ listed in the core's entries.
 
 - 20 mutation controls each fail a test: 19 on package `protocol` and the example, one bringing back the 32-bit length conversion, run in a linux/386 container.
 - The core's tests pass on linux/386 (run under emulation before this release; in CI from now on).
+- `TestLog_FlushOnUnload` failed now and then under load: the flush of a document parked when its last client left runs after the connection count drops, so the test could make that flush fail instead of the unload's, and the log limiter's one line a second then hid the unload's failure. It now waits for the park's flush to return. Making that flush late reproduces the failure every time without the wait.
 
 ## [1.57.1] - 2026-12-02
 

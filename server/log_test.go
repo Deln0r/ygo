@@ -140,6 +140,7 @@ func wantLevel(t *testing.T, r logRecord, level slog.Level) {
 type failStore struct {
 	*memstore.Store
 	failUpdate, failFlush, failVersion atomic.Bool
+	flushes                            atomic.Int64 // Flush calls returned
 }
 
 func newFailStore() *failStore { return &failStore{Store: memstore.New()} }
@@ -152,6 +153,7 @@ func (f *failStore) StoreUpdate(ctx context.Context, name string, u []byte) erro
 }
 
 func (f *failStore) Flush(ctx context.Context, name string) error {
+	defer f.flushes.Add(1)
 	if f.failFlush.Load() {
 		return errors.New("flush refused")
 	}

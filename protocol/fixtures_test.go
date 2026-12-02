@@ -183,7 +183,7 @@ func TestFixtures_HandleAsReadSyncMessage(t *testing.T) {
 				if err != nil {
 					t.Errorf("y-protocols takes it; got %v", err)
 				}
-				if want := unhex(t, f.ReplyHex); !bytes.Equal(reply, want) && !(len(reply) == 0 && len(want) == 0) {
+				if want := unhex(t, f.ReplyHex); !bytes.Equal(reply, want) && (len(reply) != 0 || len(want) != 0) {
 					t.Errorf("reply % x\nwant  % x", reply, want)
 				}
 			}

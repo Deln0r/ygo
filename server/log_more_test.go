@@ -166,7 +166,11 @@ func TestLog_FlushOnUnload(t *testing.T) {
 	c := dialClient(t, wsURL, "doc", 1)
 	c.read(t)
 	c.close()
-	hpAwaitStats(t, s, 1, 0) // parked, its flush done
+	hpAwaitStats(t, s, 1, 0) // parked
+	// Its flush runs after the count drops: once it has returned, only the
+	// unload's flush is left to fail. Failing the park's flush instead took
+	// the limiter's one line a second, and the unload's went unlogged.
+	waitFor(t, 5*time.Second, func() bool { return st.flushes.Load() >= 1 })
 	st.failFlush.Store(true)
 	h.wait(t, "flush failed", map[string]string{"doc": "doc", "when": "unload"})
 }
