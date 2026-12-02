@@ -43,7 +43,7 @@ func TestBusyPeersDoNotBlock(t *testing.T) {
 			go func(p *peer) {
 				defer wg.Done()
 				for i := 0; i < 500; i++ {
-					p.edit("x")
+					p.edit(letter(p))
 				}
 			}(p)
 		}
@@ -58,8 +58,8 @@ func TestBusyPeersDoNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(text) != 1000 {
-		t.Fatalf("%d edits arrived, want 1000", len(text))
+	if na, nb := strings.Count(text, "a"), strings.Count(text, "b"); na != 500 || nb != 500 {
+		t.Fatalf("%d edits from A and %d from B arrived, want 500 each", na, nb)
 	}
 	stopped := make(chan struct{})
 	go func() { shutdown(a, b); close(stopped) }()
@@ -85,8 +85,7 @@ func TestEditsWhileJoining(t *testing.T) {
 			a.edit("b")
 		}
 	}()
-	link(a, c, true)
-	if _, _, err := handshake(a, c); err != nil {
+	if err := join(c, a); err != nil {
 		t.Fatal(err)
 	}
 	<-editing
@@ -96,5 +95,136 @@ func TestEditsWhileJoining(t *testing.T) {
 	}
 	if len(text) != 250 {
 		t.Fatalf("%d edits on C, want 250", len(text))
+	}
+}
+
+// TestShutdownWhileForwarding: shutdown during heavy forwarding, without
+// waiting for convergence, neither panics (no send on a closed inbox) nor
+// hangs.
+func TestShutdownWhileForwarding(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		a, b, c := newPeer("A", 1), newPeer("B", 2), newPeer("C", 3)
+		link(a, b, true)
+		link(b, c, true)
+		link(a, c, true)
+		var wg sync.WaitGroup
+		for _, p := range []*peer{a, b, c} {
+			wg.Add(1)
+			go func(p *peer) {
+				defer wg.Done()
+				for i := 0; i < 100; i++ {
+					p.edit(letter(p))
+				}
+			}(p)
+		}
+		wg.Wait()
+		stopped := make(chan struct{})
+		go func() { shutdown(a, b, c); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(5 * time.Second):
+			t.Fatal("shutdown hung")
+		}
+	}
+}
+
+// TestThreePeersJoinWhileEditing: C joins while A and B keep editing; it
+// catches up from both and ends up with every edit.
+func TestThreePeersJoinWhileEditing(t *testing.T) {
+	for round := 0; round < 10; round++ {
+		a, b, c := newPeer("A", 1), newPeer("B", 2), newPeer("C", 3)
+		link(a, b, true)
+		var wg sync.WaitGroup
+		for _, p := range []*peer{a, b} {
+			wg.Add(1)
+			go func(p *peer) {
+				defer wg.Done()
+				for i := 0; i < 100; i++ {
+					p.edit(letter(p))
+				}
+			}(p)
+		}
+		if err := join(c, a, b); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		text, err := converge(a, b, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if na, nb := strings.Count(text, "a"), strings.Count(text, "b"); na != 100 || nb != 100 {
+			t.Fatalf("round %d: %d edits from A and %d from B, want 100 each", round, na, nb)
+		}
+		shutdown(a, b, c)
+	}
+}
+
+// letter is what a peer types in the concurrent tests: a letter of its
+// own, so two peers holding only their own edits never look converged.
+func letter(p *peer) string { return strings.ToLower(p.name) }
+
+// TestJoinSyncsWithEveryPeer: a peer joins two that are not synced with
+// each other; it gets what each of them holds, since neither forwards what
+// it received from the other.
+func TestJoinSyncsWithEveryPeer(t *testing.T) {
+	a, b, c := newPeer("A", 1), newPeer("B", 2), newPeer("C", 3)
+	defer shutdown(a, b, c)
+	for i := 0; i < 20; i++ {
+		a.edit("a")
+		b.edit("b")
+	}
+	// Forwarded to no one before C is linked, so only the sync carries them.
+	if err := settle(a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := join(c, a, b); err != nil {
+		t.Fatal(err)
+	}
+	err := waitUntil("C to hold the edits of A and B", func() bool {
+		text := c.text()
+		return strings.Count(text, "a") == 20 && strings.Count(text, "b") == 20
+	})
+	if err != nil {
+		t.Fatalf("%v: C=%q", err, c.text())
+	}
+}
+
+// TestRejoinWhileEditing: B is cut off and edits while A and C keep
+// editing, and joins again while they still do; everyone ends up with
+// every edit.
+func TestRejoinWhileEditing(t *testing.T) {
+	for round := 0; round < 10; round++ {
+		a, b, c := newPeer("A", 1), newPeer("B", 2), newPeer("C", 3)
+		link(a, b, true)
+		link(b, c, true)
+		link(a, c, true)
+		link(a, b, false)
+		link(b, c, false)
+		for i := 0; i < 50; i++ {
+			b.edit("b")
+		}
+		var wg sync.WaitGroup
+		for _, p := range []*peer{a, c} {
+			wg.Add(1)
+			go func(p *peer) {
+				defer wg.Done()
+				for i := 0; i < 100; i++ {
+					p.edit(letter(p))
+				}
+			}(p)
+		}
+		if err := join(b, a, c); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		text, err := converge(a, b, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		na, nb, nc := strings.Count(text, "a"), strings.Count(text, "b"), strings.Count(text, "c")
+		if na != 100 || nb != 50 || nc != 100 {
+			t.Fatalf("round %d: %d edits from A, %d from B, %d from C; want 100, 50, 100", round, na, nb, nc)
+		}
+		shutdown(a, b, c)
 	}
 }

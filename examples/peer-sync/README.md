@@ -22,13 +22,15 @@ What it shows:
 1. **Offline edits.** Each peer edits its own document.
 2. **Catch-up in two steps each way.** A peer sends its state vector (`ygo.EncodeStateVector`), the other answers with the updates it lacks (`ygo.EncodeDiff`), and the first applies them (`ygo.ApplyUpdateWithOrigin`). This is what y-protocols calls sync step 1 and step 2.
 3. **Live updates.** `Doc.OnUpdate` hands over every committed transaction as an update, forwarded to the linked peers.
-4. **A late peer** catches up from any one of them, then joins.
-5. **A peer cut off** keeps editing; the same two steps each way bring it back.
+4. **A late peer** joins: linked to every peer, then synced both ways with each of them (`join`).
+5. **A peer cut off** keeps editing and comes back the same way.
 
 Things to copy right:
 
 - `OnUpdate` runs with the document's write lock held. Only stage the bytes there (an unbounded outbox here); a forwarder goroutine sends them and an applier goroutine applies what arrives, so a slow or full peer slows a goroutine, never a document.
 - Link a peer for live updates before it catches up: an edit committed while it catches up then reaches it either way (an update that arrives before what it builds on waits as pending).
+- Catch a joining peer up from every peer it links to, not from one. A peer does not forward what it received, so an update whose sender had not yet linked the newcomer reaches it only through a sync with that sender.
+- Stop in order: stop every forwarder and wait for it, then close the inboxes and wait for the appliers. A forwarder still running could send on a closed inbox, and that panics.
 - Apply incoming updates with an origin of your own (`remote{}` here) and skip that origin in `OnUpdate`, or peers echo each other's updates forever.
 - Read a shared type inside a read transaction (`Doc.ReadTxn`), since other goroutines write to the document.
 - Updates are idempotent and commutative: applying one twice, or out of order, is safe (an update whose dependencies have not arrived waits as pending).

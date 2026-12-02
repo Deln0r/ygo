@@ -22,6 +22,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Deln0r/ygo"
@@ -48,11 +49,13 @@ type peer struct {
 	inbox chan []byte
 	unsub func()
 
-	outMu  sync.Mutex
-	outbox [][]byte
-	wake   chan struct{} // one slot: the outbox has something
-	stop   chan struct{}
-	done   sync.WaitGroup
+	outMu   sync.Mutex
+	outbox  [][]byte
+	pending atomic.Int64  // staged and not yet forwarded
+	wake    chan struct{} // one slot: the outbox has something
+	stop    chan struct{}
+	fwdDone chan struct{}
+	appDone chan struct{}
 
 	mu    sync.Mutex
 	links map[*peer]bool
@@ -60,18 +63,19 @@ type peer struct {
 
 func newPeer(name string, clientID uint64) *peer {
 	p := &peer{
-		name:  name,
-		doc:   ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}),
-		inbox: make(chan []byte, 64),
-		wake:  make(chan struct{}, 1),
-		stop:  make(chan struct{}),
-		links: map[*peer]bool{},
+		name:    name,
+		doc:     ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}),
+		inbox:   make(chan []byte, 64),
+		wake:    make(chan struct{}, 1),
+		stop:    make(chan struct{}),
+		fwdDone: make(chan struct{}),
+		appDone: make(chan struct{}),
+		links:   map[*peer]bool{},
 	}
-	p.done.Add(2)
 	// The applier: updates from others, applied with an origin of ours so
 	// they are not forwarded again.
 	go func() {
-		defer p.done.Done()
+		defer close(p.appDone)
 		for u := range p.inbox {
 			if err := ygo.ApplyUpdateWithOrigin(p.doc, u, remote{}); err != nil {
 				log.Printf("%s: apply: %v", p.name, err)
@@ -81,7 +85,7 @@ func newPeer(name string, clientID uint64) *peer {
 	// The forwarder: this peer's own updates, in commit order, to every
 	// linked peer. A slow peer slows this goroutine, never a document.
 	go func() {
-		defer p.done.Done()
+		defer close(p.fwdDone)
 		for {
 			select {
 			case <-p.stop:
@@ -106,6 +110,7 @@ func newPeer(name string, clientID uint64) *peer {
 						return
 					}
 				}
+				p.pending.Add(-1)
 			}
 		}
 	}()
@@ -115,6 +120,7 @@ func newPeer(name string, clientID uint64) *peer {
 		}
 		p.outMu.Lock()
 		p.outbox = append(p.outbox, append([]byte(nil), update...))
+		p.pending.Add(1)
 		p.outMu.Unlock()
 		select {
 		case p.wake <- struct{}{}:
@@ -124,8 +130,9 @@ func newPeer(name string, clientID uint64) *peer {
 	return p
 }
 
-// shutdown cuts every link and stops the forwarders, then the appliers
-// (once no forwarder can send to them).
+// shutdown cuts every link and stops every forwarder, waits for them all,
+// and only then closes the inboxes and waits for the appliers: an inbox is
+// never closed while a forwarder might still send to it.
 func shutdown(peers ...*peer) {
 	for _, p := range peers {
 		p.mu.Lock()
@@ -135,11 +142,38 @@ func shutdown(peers ...*peer) {
 		close(p.stop)
 	}
 	for _, p := range peers {
+		<-p.fwdDone
+	}
+	for _, p := range peers {
 		close(p.inbox)
 	}
 	for _, p := range peers {
-		p.done.Wait()
+		<-p.appDone
 	}
+}
+
+// settle waits until every update the peers staged has gone through their
+// forwarders (to the peers linked at the time, or to none).
+func settle(peers ...*peer) error {
+	return waitUntil("the forwarders to drain", func() bool {
+		for _, p := range peers {
+			if p.pending.Load() != 0 {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func waitUntil(what string, cond func() bool) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for %s", what)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return nil
 }
 
 // edit inserts s at the end of the shared text.
@@ -183,6 +217,28 @@ func handshake(a, b *peer) (sv, diff int, err error) {
 	return len(state), len(update), nil
 }
 
+// join brings p into the group: it links p with each of the others for
+// live updates first, then syncs both ways with each of them. Linked first,
+// so an edit committed while the catch-up runs reaches p either way (an
+// update that arrives before what it builds on waits). Synced with each of
+// them, because a peer may hold an update that its forwarder sent, before
+// the new link, only to the others, and they do not forward what they
+// receive.
+func join(p *peer, others ...*peer) error {
+	for _, q := range others {
+		link(p, q, true)
+	}
+	for _, q := range others {
+		if _, _, err := handshake(q, p); err != nil {
+			return err
+		}
+		if _, _, err := handshake(p, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // converge waits until every peer shows the same text.
 func converge(peers ...*peer) (string, error) {
 	deadline := time.Now().Add(5 * time.Second)
@@ -219,6 +275,11 @@ func run(w io.Writer) error {
 
 	// 2. Linked for live updates first, then two steps each way bring
 	// them together (in this order nothing committed meanwhile is missed).
+	// The offline edits went through the forwarders before the link, to
+	// no one, so the catch-up carries them.
+	if err := settle(a, b); err != nil {
+		return err
+	}
 	link(a, b, true)
 	for _, pair := range [][2]*peer{{a, b}, {b, a}} {
 		sv, diff, err := handshake(pair[0], pair[1])
@@ -244,12 +305,8 @@ func run(w io.Writer) error {
 	}
 	fmt.Fprintf(w, "live: %q\n", text)
 
-	// 4. A late peer joins the live links, then catches up from one of
-	// them: linked first, so an edit made while it catches up reaches it
-	// either way (an update that arrives before what it builds on waits).
-	link(a, c, true)
-	link(b, c, true)
-	if _, _, err := handshake(a, c); err != nil {
+	// 4. A late peer joins: linked to both, then synced with both.
+	if err := join(c, a, b); err != nil {
 		return err
 	}
 	if text, err = converge(a, b, c); err != nil {
@@ -261,8 +318,8 @@ func run(w io.Writer) error {
 	}
 	fmt.Fprintf(w, "with C: %q\n", text)
 
-	// 5. B is cut off and edits; the others edit too. Two steps each way
-	// after it is back bring everyone together again.
+	// 5. B is cut off and edits; the others edit too. B joins again the
+	// same way a new peer does.
 	link(a, b, false)
 	link(b, c, false)
 	b.edit("B offline. ")
@@ -273,12 +330,8 @@ func run(w io.Writer) error {
 	if a.text() == b.text() {
 		return errors.New("B was not cut off")
 	}
-	link(a, b, true)
-	link(b, c, true)
-	for _, pair := range [][2]*peer{{a, b}, {b, a}, {b, c}, {c, b}} {
-		if _, _, err := handshake(pair[0], pair[1]); err != nil {
-			return err
-		}
+	if err := join(b, a, c); err != nil {
+		return err
 	}
 	if text, err = converge(a, b, c); err != nil {
 		return err
