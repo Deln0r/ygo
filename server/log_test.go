@@ -355,11 +355,20 @@ func TestLog_LoadFailedEveryTransport(t *testing.T) {
 func TestLog_RefusedAtLimits(t *testing.T) {
 	h := &captureHandler{}
 	clock := &stepClock{}
+	var s *server.Server
 	start := func(opts server.Options) (string, string) {
 		opts.Logger, opts.OnHTTPRequest = slog.New(h), openHTTP
-		ws, sync, s := startHTTPServer(t, opts)
-		server.SetLogClock(s, clock.now)
+		ws, sync, srv := startHTTPServer(t, opts)
+		server.SetLogClock(srv, clock.now)
+		s = srv
 		return ws, sync
+	}
+	// admitted waits until the first connection holds its document: a dial
+	// returns after the handshake, and a document is admitted after it, so
+	// the next dial could otherwise take the slot first.
+	admitted := func() {
+		t.Helper()
+		waitFor(t, 5*time.Second, func() bool { st := s.Stats(); return st.Documents == 1 && st.Connections == 1 })
 	}
 	// MaxConns: one ws connection holds the only slot.
 	ws, sync := start(server.Options{MaxConns: 1})
@@ -382,6 +391,7 @@ func TestLog_RefusedAtLimits(t *testing.T) {
 	c = dialClient(t, ws, "a", 1)
 	drain(c)
 	defer c.close()
+	admitted()
 	dialExpectClose(t, ws, "b")
 	h.wait(t, "refused at a limit", map[string]string{"transport": "ws", "cause": "server-docs", "doc": "b"})
 	clock.next()
@@ -399,6 +409,7 @@ func TestLog_RefusedAtLimits(t *testing.T) {
 	d := dialClient(t, ws, "a", 1)
 	drain(d)
 	defer d.close()
+	admitted()
 	dialExpectClose(t, ws, "a")
 	h.wait(t, "refused at a limit", map[string]string{"transport": "ws", "cause": "doc-conns", "doc": "a"})
 	clock.next()

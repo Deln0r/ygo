@@ -35,6 +35,7 @@ listed in the core's entries.
 
 ### Tests
 
+- `TestLog_RefusedAtLimits` and `TestLog_RefusalCausesLimitedApart` raced the server: a WebSocket dial returns after the handshake, and the document is admitted after it, so the next dial could take the only document or connection slot first (seen on the 1.57.0 main CI run, where the refusal went to the first document). Both now wait until the first connection holds its document. Holding the first connection right after its handshake reproduces each failure without the wait; with it they pass.
 - `TestStateVectorAndMeta_KeepNoKeyOrders` failed now and then (16 to 21 MB against a 16 MB bound, seen on Go 1.23 under load): a metadata scan of its 3.6 MB update allocates 160 MB of short-lived garbage, so at the default GC setting the sampled peak followed how far the collector lagged. The heap is now sampled with the collector at 10%, where the scan peaks at 1 to 5 MB and the mutation that keeps the key orders at 40 to 45 MB, on Go 1.23 and 1.27.
 
 ## [1.56.1] - 2026-12-01

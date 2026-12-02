@@ -272,6 +272,9 @@ func TestLog_RefusalCausesLimitedApart(t *testing.T) {
 	c := dialClient(t, wsURL, "a", 1)
 	drain(c)
 	defer c.close()
+	// The dial returns after the handshake and the document is admitted
+	// after it: wait, or the next connection to "a" could be admitted first.
+	waitFor(t, 5*time.Second, func() bool { st := s.Stats(); return st.Documents == 1 && st.Connections == 1 })
 	dialExpectClose(t, wsURL, "a")
 	dialExpectClose(t, wsURL, "b")
 	h.wait(t, "refused at a limit", map[string]string{"cause": "doc-conns"})
