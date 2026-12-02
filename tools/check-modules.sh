@@ -29,7 +29,8 @@ fi
 # The examples in the core module use the public API only, as a reader's
 # code would (an example could import an internal package here and still
 # build, which no one outside the module can do).
-if GOWORK=off go list -f '{{join .Imports "\n"}}' ./examples/... | grep -q '^github.com/Deln0r/ygo/internal/'; then
+example_imports=$(GOWORK=off go list -f '{{join .Imports "\n"}}' ./examples/...) || fail "go list ./examples/... failed"
+if printf '%s\n' "$example_imports" | grep -q '^github.com/Deln0r/ygo/internal/'; then
 	fail "an example in the core module imports a core internal package"
 fi
 if GOWORK=off go list -m all | grep -q '^modernc.org/sqlite '; then

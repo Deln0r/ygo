@@ -16,7 +16,9 @@
 </style>
 <!-- One yjs for every module: each URL pins the same versions (?deps), so
      y-websocket, y-codemirror.next and this page import one yjs module.
-     Versions are those the e2e tests run (testdata/e2e/package.json). -->
+     yjs and y-websocket are the versions ygo's end-to-end tests run
+     (testdata/e2e/package.json); the CodeMirror pins were checked in a
+     browser by hand. -->
 <script type="importmap">
 {
   "imports": {
@@ -44,9 +46,14 @@
   import { EditorState } from '@codemirror/state'
   import { EditorView } from '@codemirror/view'
 
-  // The document is named by the page's hash: #notes opens "notes".
-  const docName = decodeURIComponent(location.hash.slice(1)) || 'welcome'
-  document.getElementById('doc').textContent = 'document: ' + docName
+  // The document is named by the page's hash: #notes opens "notes". Names
+  // go into the WebSocket URL as they are, so only letters, digits, - and
+  // _ are taken (a ? or / would open another document); anything else
+  // opens "welcome". Another hash is another document: reload for it.
+  const raw = location.hash.slice(1)
+  const docName = /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : 'welcome'
+  document.getElementById('doc').textContent = 'document: ' + docName + (raw && raw !== docName ? ' (names: letters, digits, - and _)' : '')
+  window.addEventListener('hashchange', () => location.reload())
 
   const ydoc = new Y.Doc()
   const ytext = ydoc.getText('codemirror')

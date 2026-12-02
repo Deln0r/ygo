@@ -27,7 +27,8 @@ What it shows:
 
 Things to copy right:
 
-- `OnUpdate` runs with the document's write lock held. Copy the bytes and queue them; apply them to another document on another goroutine, never inside the callback.
+- `OnUpdate` runs with the document's write lock held. Only stage the bytes there (an unbounded outbox here); a forwarder goroutine sends them and an applier goroutine applies what arrives, so a slow or full peer slows a goroutine, never a document.
+- Link a peer for live updates before it catches up: an edit committed while it catches up then reaches it either way (an update that arrives before what it builds on waits as pending).
 - Apply incoming updates with an origin of your own (`remote{}` here) and skip that origin in `OnUpdate`, or peers echo each other's updates forever.
 - Read a shared type inside a read transaction (`Doc.ReadTxn`), since other goroutines write to the document.
 - Updates are idempotent and commutative: applying one twice, or out of order, is safe (an update whose dependencies have not arrived waits as pending).

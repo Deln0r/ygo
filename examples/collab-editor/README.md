@@ -8,7 +8,7 @@ loaded from esm.sh, with no npm and no build step.
 go run ./examples/collab-editor
 ```
 
-Open http://127.0.0.1:8080/#notes in two windows and type in either: the text and each user's cursor show up in the other. Any name after `#` opens another document. The server listens on loopback by default (`-addr` to change it), since this example has no authentication.
+Open http://127.0.0.1:8080/#notes in two windows and type in either: the text and each user's cursor show up in the other. Another name after `#` (letters, digits, `-` and `_`) opens another document; the page reloads for it. The server listens on loopback by default (`-addr` to change it), since this example has no authentication.
 
 How it fits together:
 
@@ -19,7 +19,8 @@ How it fits together:
 Things to copy right:
 
 - **One yjs.** Every import in the page's import map pins the same versions (`?deps=yjs@13.6.33,...`), so y-websocket, y-codemirror.next and the page share one yjs module. Two copies break Yjs's type checks (yjs warns "Yjs was already imported").
-- **Pinned versions**, the ones ygo's end-to-end tests run: yjs 13.6.33, y-websocket 3.1.0, y-codemirror.next 0.3.6, @codemirror/state 6.7.6, @codemirror/view 6.43.15. For production, vendor or bundle them rather than loading them from a CDN.
+- **Pinned versions:** yjs 13.6.33 and y-websocket 3.1.0, the versions ygo's end-to-end tests run, and y-codemirror.next 0.3.6 with @codemirror/state 6.7.6 and @codemirror/view 6.43.15, checked in a browser by hand. For production, vendor or bundle them rather than loading them from a CDN.
+- **Document names go into the WebSocket URL**, so the page takes only letters, digits, `-` and `_` (a `?` or `/` in a name would open another document).
 - **`disableBc: true`**: without it, tabs of one browser also sync through a BroadcastChannel, past the server.
 - **A real editor binding.** A hand-written textarea diff is easy to get wrong: it must not split a UTF-16 surrogate pair (an emoji) and must keep each user's selection where remote edits move the text. y-codemirror.next does both.
 

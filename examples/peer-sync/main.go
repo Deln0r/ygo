@@ -37,15 +37,22 @@ func main() {
 // not forward them again.
 type remote struct{ from string }
 
-// peer is one replica: a document, and a goroutine that applies what
-// arrives in its inbox. Updates are applied there, never inside the
-// OnUpdate callback, which runs with the document's write lock held.
+// peer is one replica: a document, a goroutine that applies what arrives
+// in its inbox, and one that forwards its own updates to the linked peers.
+// The OnUpdate callback runs with the document's write lock held, so it
+// only appends to the outbox: it never applies, sends on a channel or
+// waits.
 type peer struct {
 	name  string
 	doc   *ygo.Doc
 	inbox chan []byte
-	done  chan struct{}
 	unsub func()
+
+	outMu  sync.Mutex
+	outbox [][]byte
+	wake   chan struct{} // one slot: the outbox has something
+	stop   chan struct{}
+	done   sync.WaitGroup
 
 	mu    sync.Mutex
 	links map[*peer]bool
@@ -55,48 +62,83 @@ func newPeer(name string, clientID uint64) *peer {
 	p := &peer{
 		name:  name,
 		doc:   ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}),
-		inbox: make(chan []byte, 256),
-		done:  make(chan struct{}),
+		inbox: make(chan []byte, 64),
+		wake:  make(chan struct{}, 1),
+		stop:  make(chan struct{}),
 		links: map[*peer]bool{},
 	}
+	p.done.Add(2)
+	// The applier: updates from others, applied with an origin of ours so
+	// they are not forwarded again.
 	go func() {
-		defer close(p.done)
+		defer p.done.Done()
 		for u := range p.inbox {
 			if err := ygo.ApplyUpdateWithOrigin(p.doc, u, remote{}); err != nil {
 				log.Printf("%s: apply: %v", p.name, err)
 			}
 		}
 	}()
-	// Forward this peer's own updates, not those it applied from others.
-	// The callback only copies the bytes and queues them (the inboxes are
-	// buffered: a full one would hold this document's lock until it drains).
+	// The forwarder: this peer's own updates, in commit order, to every
+	// linked peer. A slow peer slows this goroutine, never a document.
+	go func() {
+		defer p.done.Done()
+		for {
+			select {
+			case <-p.stop:
+				return
+			case <-p.wake:
+			}
+			p.outMu.Lock()
+			batch := p.outbox
+			p.outbox = nil
+			p.outMu.Unlock()
+			p.mu.Lock()
+			links := make([]*peer, 0, len(p.links))
+			for q := range p.links {
+				links = append(links, q)
+			}
+			p.mu.Unlock()
+			for _, u := range batch {
+				for _, q := range links {
+					select {
+					case q.inbox <- u:
+					case <-p.stop:
+						return
+					}
+				}
+			}
+		}
+	}()
 	p.unsub = p.doc.OnUpdate(func(update []byte, origin any) {
 		if _, fromRemote := origin.(remote); fromRemote {
 			return
 		}
-		u := append([]byte(nil), update...)
-		p.mu.Lock()
-		for q := range p.links {
-			q.inbox <- u
+		p.outMu.Lock()
+		p.outbox = append(p.outbox, append([]byte(nil), update...))
+		p.outMu.Unlock()
+		select {
+		case p.wake <- struct{}{}:
+		default:
 		}
-		p.mu.Unlock()
 	})
 	return p
 }
 
-// shutdown cuts every link, stops forwarding, then stops the appliers.
+// shutdown cuts every link and stops the forwarders, then the appliers
+// (once no forwarder can send to them).
 func shutdown(peers ...*peer) {
 	for _, p := range peers {
 		p.mu.Lock()
 		clear(p.links)
 		p.mu.Unlock()
-	}
-	for _, p := range peers {
 		p.unsub()
+		close(p.stop)
 	}
 	for _, p := range peers {
 		close(p.inbox)
-		<-p.done
+	}
+	for _, p := range peers {
+		p.done.Wait()
 	}
 }
 
@@ -175,7 +217,9 @@ func run(w io.Writer) error {
 	b.edit("Hello from B. ")
 	fmt.Fprintf(w, "offline: A=%q B=%q\n", a.text(), b.text())
 
-	// 2. Two steps each way bring them together.
+	// 2. Linked for live updates first, then two steps each way bring
+	// them together (in this order nothing committed meanwhile is missed).
+	link(a, b, true)
 	for _, pair := range [][2]*peer{{a, b}, {b, a}} {
 		sv, diff, err := handshake(pair[0], pair[1])
 		if err != nil {
@@ -190,7 +234,6 @@ func run(w io.Writer) error {
 	fmt.Fprintf(w, "synced: %q\n", text)
 
 	// 3. Live: every committed update is forwarded as it happens.
-	link(a, b, true)
 	a.edit("A again. ")
 	if text, err = converge(a, b); err != nil {
 		return err
@@ -201,15 +244,17 @@ func run(w io.Writer) error {
 	}
 	fmt.Fprintf(w, "live: %q\n", text)
 
-	// 4. A late peer syncs with one of them, then joins the live links.
+	// 4. A late peer joins the live links, then catches up from one of
+	// them: linked first, so an edit made while it catches up reaches it
+	// either way (an update that arrives before what it builds on waits).
+	link(a, c, true)
+	link(b, c, true)
 	if _, _, err := handshake(a, c); err != nil {
 		return err
 	}
 	if text, err = converge(a, b, c); err != nil {
 		return err
 	}
-	link(a, c, true)
-	link(b, c, true)
 	c.edit("C joins. ")
 	if text, err = converge(a, b, c); err != nil {
 		return err
@@ -228,13 +273,13 @@ func run(w io.Writer) error {
 	if a.text() == b.text() {
 		return errors.New("B was not cut off")
 	}
+	link(a, b, true)
+	link(b, c, true)
 	for _, pair := range [][2]*peer{{a, b}, {b, a}, {b, c}, {c, b}} {
 		if _, _, err := handshake(pair[0], pair[1]); err != nil {
 			return err
 		}
 	}
-	link(a, b, true)
-	link(b, c, true)
 	if text, err = converge(a, b, c); err != nil {
 		return err
 	}

@@ -43,9 +43,9 @@ func main() {
 	printUpdate := flag.String("print-update", "", "write a V1 update appending this text to stdout and exit")
 	flag.Parse()
 	if *printUpdate != "" {
-		d := ygo.NewDoc()
-		appendText(d, *printUpdate)
-		_, _ = os.Stdout.Write(ygo.EncodeStateAsUpdate(d))
+		if err := writeUpdate(os.Stdout, *printUpdate); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if *serve {
@@ -66,8 +66,7 @@ func main() {
 func newServer() *server.Server {
 	return server.New(server.Options{
 		OnHTTPRequest: func(r *http.Request, docName string, write bool) error {
-			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if subtle.ConstantTimeCompare([]byte(got), []byte(demoToken)) != 1 {
+			if !bearerIs(r.Header.Get("Authorization"), demoToken) {
 				return &server.HTTPError{Status: http.StatusUnauthorized, Message: "bad token"}
 			}
 			return nil
@@ -75,6 +74,17 @@ func newServer() *server.Server {
 		// Keeps a polled document resident, so an unchanged one costs a 304.
 		DocIdleTimeout: time.Minute,
 	})
+}
+
+// bearerIs reports whether an Authorization header carries token with the
+// Bearer scheme (the scheme is case-insensitive), compared in constant
+// time.
+func bearerIs(header, token string) bool {
+	scheme, value, ok := strings.Cut(header, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(strings.TrimSpace(value)), []byte(token)) == 1
 }
 
 // listen serves srv's HTTP sync at /sync/<doc> on a loopback address and
@@ -95,6 +105,15 @@ func listen(srv *server.Server, addr string) (string, func(), error) {
 		_ = srv.Close(ctx)
 	}
 	return "http://" + ln.Addr().String() + "/sync/", stop, nil
+}
+
+// writeUpdate writes a V1 update that appends s to the shared text: what
+// -print-update prints for curl --data-binary.
+func writeUpdate(w io.Writer, s string) error {
+	d := ygo.NewDoc()
+	appendText(d, s)
+	_, err := w.Write(ygo.EncodeStateAsUpdate(d))
+	return err
 }
 
 func appendText(d *ygo.Doc, s string) {

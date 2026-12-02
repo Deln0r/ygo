@@ -51,6 +51,14 @@ func TestPage(t *testing.T) {
 	if !strings.Contains(html, "disableBc: true") {
 		t.Error("BroadcastChannel not disabled")
 	}
+	// Names are restricted before they reach the WebSocket URL, and another
+	// hash reloads the page for its document.
+	if !strings.Contains(html, "/^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : 'welcome'") {
+		t.Error("document names not restricted")
+	}
+	if !strings.Contains(html, "addEventListener('hashchange', () => location.reload())") {
+		t.Error("no reload on another hash")
+	}
 	if resp, err := http.Get(ts.URL + "/nope"); err != nil || resp.StatusCode != http.StatusNotFound {
 		t.Errorf("/nope: %v %v", err, resp)
 	}
