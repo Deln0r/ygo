@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ygo collaborative editor</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; max-width: 900px; margin-inline: auto; }
+  header { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  #status { color: #666; }
+  #peers span { display: inline-block; padding: 0 8px; border-radius: 10px; color: #fff; margin-right: 4px; }
+  #editor { border: 1px solid #ccc; border-radius: 6px; margin-top: 12px; min-height: 60vh; }
+  #editor .cm-editor { min-height: 60vh; }
+  #editor .cm-editor.cm-focused { outline: none; }
+</style>
+<!-- One yjs for every module: each URL pins the same versions (?deps), so
+     y-websocket, y-codemirror.next and this page import one yjs module.
+     Versions are those the e2e tests run (testdata/e2e/package.json). -->
+<script type="importmap">
+{
+  "imports": {
+    "yjs": "https://esm.sh/yjs@13.6.33?target=es2022",
+    "y-websocket": "https://esm.sh/y-websocket@3.1.0?deps=yjs@13.6.33&target=es2022",
+    "y-codemirror.next": "https://esm.sh/y-codemirror.next@0.3.6?deps=yjs@13.6.33,@codemirror/state@6.7.6,@codemirror/view@6.43.15&target=es2022",
+    "@codemirror/state": "https://esm.sh/@codemirror/state@6.7.6?target=es2022",
+    "@codemirror/view": "https://esm.sh/@codemirror/view@6.43.15?deps=@codemirror/state@6.7.6&target=es2022"
+  }
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>ygo collaborative editor</h1>
+  <span id="doc"></span>
+  <span id="status">connecting</span>
+  <span id="peers"></span>
+</header>
+<div id="editor"></div>
+<script type="module">
+  import * as Y from 'yjs'
+  import { WebsocketProvider } from 'y-websocket'
+  import { yCollab } from 'y-codemirror.next'
+  import { EditorState } from '@codemirror/state'
+  import { EditorView } from '@codemirror/view'
+
+  // The document is named by the page's hash: #notes opens "notes".
+  const docName = decodeURIComponent(location.hash.slice(1)) || 'welcome'
+  document.getElementById('doc').textContent = 'document: ' + docName
+
+  const ydoc = new Y.Doc()
+  const ytext = ydoc.getText('codemirror')
+  const wsBase = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'
+  // disableBc: tabs of one browser would otherwise sync with each other
+  // directly, past the server.
+  const provider = new WebsocketProvider(wsBase, docName, ydoc, { disableBc: true })
+
+  const colors = ['#30bced', '#6eeb83', '#ffbc42', '#ee6352', '#9ac2c9', '#8acb88', '#1be7ff']
+  const color = colors[Math.floor(Math.random() * colors.length)]
+  const name = 'guest-' + Math.floor(Math.random() * 1000)
+  provider.awareness.setLocalStateField('user', { name, color, colorLight: color + '33' })
+
+  const status = document.getElementById('status')
+  provider.on('status', e => { status.textContent = e.status })
+  provider.on('sync', synced => { if (synced) status.textContent = 'synced' })
+
+  const peers = document.getElementById('peers')
+  const showPeers = () => {
+    peers.replaceChildren(...[...provider.awareness.getStates().values()]
+      .filter(s => s.user)
+      .map(s => { const el = document.createElement('span'); el.textContent = s.user.name; el.style.background = s.user.color; return el }))
+  }
+  provider.awareness.on('change', showPeers)
+  showPeers()
+
+  // y-codemirror.next binds the editor to the Y.Text: local edits become
+  // Yjs updates, remote ones are applied with the selection kept, and the
+  // awareness shows other users' cursors.
+  new EditorView({
+    state: EditorState.create({
+      doc: ytext.toString(),
+      extensions: [EditorView.lineWrapping, yCollab(ytext, provider.awareness)]
+    }),
+    parent: document.getElementById('editor')
+  })
+  window.ygoEditor = { ydoc, ytext, provider } // for tests and the console
+</script>
+</body>
+</html>

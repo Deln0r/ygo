@@ -19,6 +19,18 @@ nested modules too, with the same import paths, tagged with the core's
 version number when they change (`persist/sqlite/v1.47.0`); their changes are
 listed in the core's entries.
 
+## [Unreleased]
+
+### Added
+
+- **Five runnable examples**, each with a README and a test that runs it, all on the public API of the core module:
+  - [collab-editor](examples/collab-editor): a collaborative text editor in the browser (yjs, y-websocket and the official y-codemirror.next binding from esm.sh, pinned to one yjs, no build step) served by a ygo server.
+  - [http-sync](examples/http-sync): two Go peers syncing over plain HTTP (`client.HTTPSync`) behind a bearer token, the three syncs two offline peers need, refused requests that change nothing, and curl.
+  - [peer-sync](examples/peer-sync): documents converging with no server: state vectors and updates over Go channels, live forwarding with `OnUpdate` (queued, never applied inside the callback), a late peer, a peer cut off.
+  - [snapshot-history](examples/snapshot-history): snapshots per version, stored as bytes and read back with `RestoreSnapshot`, deleted text included, on a replica too.
+  - [cluster](examples/cluster): two servers sharing documents and presence through a backplane, with the Redis and NATS adapters as recipes.
+- `tools/check-modules.sh` fails when an example in the core module imports an internal package.
+
 ## [1.56.1] - 2026-12-01
 
 Commands only (`cmd/yserve/v1.56.1`); the core library is unchanged since 1.55.0.

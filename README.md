@@ -315,6 +315,11 @@ Runnable examples in [examples/](examples):
 - [collab-server](examples/collab-server) — embed the WebSocket sync server and wire its hooks (`OnConnect`, `ReadOnly`, `OnChange`, `OnLoadDocument`), resource caps, a SQLite store, and a `/stats` endpoint.
 - [collab-client](examples/collab-client) — a Go-native sync client: connect, observe remote changes, edit, converge.
 - [offline-first](examples/offline-first) — client-side offline persistence with a `LocalStore`: usable with no network, edits survive restarts and sync up on reconnect.
+- [collab-editor](examples/collab-editor) — a collaborative text editor in the browser (the stock yjs, y-websocket and y-codemirror.next from esm.sh, no build step) served by a ygo server.
+- [http-sync](examples/http-sync) — sync over plain HTTP: two Go peers behind a bearer token, plus curl.
+- [peer-sync](examples/peer-sync) — documents that converge with no server: state vectors and updates over channels, live forwarding, a late peer, an offline one.
+- [snapshot-history](examples/snapshot-history) — mark versions with snapshots and read any one back, deleted text included.
+- [cluster](examples/cluster) — two servers sharing documents and presence through a backplane.
 
 The core CRDT API also has output-verified [runnable examples on pkg.go.dev](https://pkg.go.dev/github.com/Deln0r/ygo#pkg-examples) (Map, Array, Text, two-document sync, per-transaction updates, UndoManager).
 
