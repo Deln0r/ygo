@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-02
+
 ### Added
 
 - **Five runnable examples**, each with a README and a test that runs it, all on the public API of the core module:
@@ -2847,6 +2849,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.57.0]: https://github.com/Deln0r/ygo/releases/tag/v1.57.0
 [1.56.1]: https://github.com/Deln0r/ygo/releases/tag/v1.56.1
 [1.56.0]: https://github.com/Deln0r/ygo/releases/tag/v1.56.0
 [1.55.0]: https://github.com/Deln0r/ygo/releases/tag/v1.55.0
