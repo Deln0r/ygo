@@ -518,8 +518,8 @@
 - **Where:** `examples/`.
 - **What:**
   - The collab-editor page (CodeMirror with y-codemirror.next from esm.sh) is not run in CI: it was driven in headless Chrome by hand (two tabs typing, an emoji replaced, cursors, presence, no duplicate yjs); CI checks the served page, its pinned imports and the server side.
-  - peer-sync exchanges state vectors and updates at the application level: the core package has no public y-protocols message framing (message type, sync step), which `internal/sync` holds for the server and client. reearth/ygo exposes a sync package.
-- **When to address:** a browser job when the page grows; a public framing package when an adopter needs its own transport speaking y-protocols.
+  - Resolved in 1.58.0: peer-sync exchanged bare state vectors and updates, since the core package had no public y-protocols framing. It now sends y-protocols messages with package [`protocol`](../protocol), which any transport can use.
+- **When to address:** a browser job when the page grows.
 
 ### TestHocuspocusAwarenessBackplaneAndSweep failed once in CI
 
