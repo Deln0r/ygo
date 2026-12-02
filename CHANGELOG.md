@@ -21,6 +21,21 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Package `protocol`: the y-protocols messages, public.** For applications that carry Yjs updates over a transport of their own (a WebRTC data channel, a message bus, a socket), the messages y-websocket and Hocuspocus clients send, as functions of bytes:
+  - sync messages alone (`EncodeSyncStep1`, `EncodeSyncStep2`, `EncodeUpdate`, `ReadSync`) and on a document: `StartSync` (the step 1 a peer opens with) and `HandleSync`, which answers a step 1 with a step 2 carrying the pending updates as `Y.encodeStateAsUpdate` does, and applies a step 2 or an update with the caller's origin, as y-protocols' `readSyncMessage`. A step 1 without a state vector is refused (`ErrMalformed`; y-protocols throws on it), an update that does not apply comes back as `ErrApply` wrapping the cause, for the caller to log and go on as y-protocols does;
+  - the y-websocket envelope (`EncodeSyncMessage`, `EncodeAwareness`, `EncodeQueryAwareness`, `Read`): tags compared as whole varuints, a type the package does not know returned with the rest of the message as its payload, payloads copied;
+  - both auth dialects, which share message type 2 and not their numbering: y-protocols' permission denied (`EncodePermissionDenied`, `ReadPermissionDenied`) and Hocuspocus' token, token request, permission denied and authenticated (`ReadHocuspocusAuth`);
+  - Hocuspocus routing keys (`WithRoutingKey`, `ReadRoutingKey`, `DocumentName`), CLOSE from a provider and from a server, SyncStatus as the per-update acknowledgement it is, Ping and Pong;
+  - `WriteRecord` / `ReadRecord`: a length before each message, for byte streams, with a size limit checked before the record is read.
+
+  Checked against y-protocols 1.0.7: 33 fixture scenarios (the bytes it writes, and what `readSyncMessage` replies, throws, hands its error handler and leaves in the document, including a responder holding pending updates, a V2 update, two updates in one message and sync type 256), the Hocuspocus messages against what the server and client packages write (run against Hocuspocus providers and servers in CI), and a y-protocols peer in Node over stdin and stdout synced both ways with live edits each way (CI requires it in the fixtures job).
+
+### Changed
+
+- **examples/peer-sync sends y-protocols messages** (package `protocol`) instead of bare state vectors and updates; its transcript shows the message sizes (6 and 31 bytes where it showed 3 and 28).
+
 ## [1.57.1] - 2026-12-02
 
 ### Fixed

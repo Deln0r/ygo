@@ -533,6 +533,17 @@
 - **What:** the WebSocket and Hocuspocus endpoints on the same URLs take no token (yserve has never authenticated them), so the token protects HTTP sync alone; yserve warns at start. `-origins` defaults to any origin for WebSocket, as before.
 - **When to address:** a yserve flag for WebSocket authentication (a token checked in `OnConnect`/`OnAuthenticate`), then one token for both.
 
+### Package protocol: what it does not do (1.58.0)
+
+- **Where:** `protocol/`.
+- **What:**
+  - Hocuspocus' stateless messages (5 and 6) are read only as a type and the rest of the bytes; there is no reader or writer for their string.
+  - The two auth dialects cannot be told apart by their bytes: y-protocols' permission denied reads as a Hocuspocus token message. The caller reads with the dialect of the server at the other end.
+  - A routing key is written as given; one that is not valid UTF-8 is not replaced (a JavaScript peer would read U+FFFD and answer with another key). Other strings are written as JavaScript reads them.
+  - `ReadRecord` frames are this package's (a varuint length): neither y-websocket nor Hocuspocus defines a framing for byte streams, so both ends of a stream must use it.
+  - A varuint past 2^53 is read whole, where lib0 throws: for a tag that changes only which error, and a length that large is refused as cut short.
+- **When to address:** a stateless reader/writer when someone asks; the rest is by design.
+
 ### Persistence: every SyncUpdate is stored as a separate row
 
 - **Where:** `server/server.go` `(*conn).maybePersist` calls `Store.StoreUpdate` per envelope.

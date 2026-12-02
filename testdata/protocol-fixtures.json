@@ -1,0 +1,317 @@
+{
+  "yProtocols": "1.0.7",
+  "scenarios": [
+    {
+      "kind": "encode",
+      "description": "step 1 of an empty document",
+      "func": "step1",
+      "state_vector_hex": "00",
+      "sync_hex": "000100",
+      "envelope_hex": "00000100"
+    },
+    {
+      "kind": "encode",
+      "description": "step 1 of a document of one client",
+      "func": "step1",
+      "state_vector_hex": "010106",
+      "sync_hex": "0003010106",
+      "envelope_hex": "000003010106"
+    },
+    {
+      "kind": "encode",
+      "description": "step 1 of a document of three clients with deletes",
+      "func": "step1",
+      "state_vector_hex": "0202080106",
+      "sync_hex": "00050202080106",
+      "envelope_hex": "0000050202080106"
+    },
+    {
+      "kind": "encode",
+      "description": "step 2 carrying a full state",
+      "func": "step2",
+      "update_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "sync_hex": "0137020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "encode",
+      "description": "update carrying a full state",
+      "func": "update",
+      "update_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "sync_hex": "0237020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "envelope_hex": "000237020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "encode",
+      "description": "step 2 carrying the empty update",
+      "func": "step2",
+      "update_hex": "0000",
+      "sync_hex": "01020000"
+    },
+    {
+      "kind": "encode",
+      "description": "update carrying the empty update",
+      "func": "update",
+      "update_hex": "0000",
+      "sync_hex": "02020000",
+      "envelope_hex": "0002020000"
+    },
+    {
+      "kind": "encode",
+      "description": "step 2 carrying a diff",
+      "func": "step2",
+      "update_hex": "010202000401017405776f726c6408010161037d017d027d030101010002",
+      "sync_hex": "011e010202000401017405776f726c6408010161037d017d027d030101010002"
+    },
+    {
+      "kind": "encode",
+      "description": "update carrying a diff",
+      "func": "update",
+      "update_hex": "010202000401017405776f726c6408010161037d017d027d030101010002",
+      "sync_hex": "021e010202000401017405776f726c6408010161037d017d027d030101010002",
+      "envelope_hex": "00021e010202000401017405776f726c6408010161037d017d027d030101010002"
+    },
+    {
+      "kind": "encode",
+      "description": "awareness of one client",
+      "func": "awareness",
+      "update_hex": "010701297b2275736572223a7b226e616d65223a22616461222c22636f6c6f72223a2223333062636564227d7d",
+      "envelope_hex": "012d010701297b2275736572223a7b226e616d65223a22616461222c22636f6c6f72223a2223333062636564227d7d"
+    },
+    {
+      "kind": "encode",
+      "description": "query awareness",
+      "func": "query-awareness",
+      "envelope_hex": "03"
+    },
+    {
+      "kind": "encode",
+      "description": "y-protocols permission denied: \"\"",
+      "func": "permission-denied",
+      "reason": "",
+      "envelope_hex": "020000"
+    },
+    {
+      "kind": "encode",
+      "description": "y-protocols permission denied: \"no access to this document\"",
+      "func": "permission-denied",
+      "reason": "no access to this document",
+      "envelope_hex": "02001a6e6f2061636365737320746f207468697320646f63756d656e74"
+    },
+    {
+      "kind": "encode",
+      "description": "y-protocols permission denied: \"ünïcode ✓\"",
+      "func": "permission-denied",
+      "reason": "ünïcode ✓",
+      "envelope_hex": "02000dc3bc6ec3af636f646520e29c93"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 from an empty document is answered with everything",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "000100",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "0137020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 from a document with part of it is answered with the rest",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "0003010106",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "011e010202000401017405776f726c6408010161037d017d027d030101010002",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 from a document with all of it is answered with the delete set",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "00050202080106",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "0106000101010002",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 with a state vector and trailing bytes",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "00050101060707",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "011e010202000401017405776f726c6408010161037d017d027d030101010002",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 answered by a responder holding pending structs and a pending delete",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "01010603840602036465660106010001",
+      "message_hex": "000100",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "014503010603840602036465660202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b01770176020601000101010002",
+      "state_after_hex": "03010603840602036465660202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b01770176020601000101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 for part of it answered by a responder holding pending updates",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "01010603840602036465660106010001",
+      "message_hex": "0003010106",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "012c02010603840602036465660202000401017405776f726c6408010161037d017d027d03020601000101010002",
+      "state_after_hex": "03010603840602036465660202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b01770176020601000101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "the missing update in a step 2 releases the pending ones",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "01010603840602036465660106010001",
+      "message_hex": "010d01010600040101740361626300",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "0302060001010174018406000562636465660202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b01770176020601000101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 2 with the other side's state",
+      "doc_hex": "01020100040101740568656c6c6f2801016d016b0177017600",
+      "pending_hex": "",
+      "message_hex": "011a010202000401017405776f726c6408010161037d017d027d0300",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d03020100040101740568656c6c6f2801016d016b0177017600"
+    },
+    {
+      "kind": "handle",
+      "description": "update with one change",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "020e010108002801016d0178017d0100",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "030108002801016d0178017d010202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "update with the empty update",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "02020000",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "update with a V2 update",
+      "doc_hex": "01020100040101740568656c6c6f2801016d016b0177017600",
+      "pending_hex": "",
+      "message_hex": "0225000001020000030400080b0774776f726c646101050101010001030102007d017d027d0300",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "01020100040101740568656c6c6f2801016d016b0177017600"
+    },
+    {
+      "kind": "handle",
+      "description": "update with two updates one after the other",
+      "doc_hex": "0000",
+      "pending_hex": "",
+      "message_hex": "023301020100040101740568656c6c6f2801016d016b0177017600010202000401017405776f726c6408010161037d017d027d0300",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "01020100040101740568656c6c6f2801016d016b0177017600"
+    },
+    {
+      "kind": "handle",
+      "description": "update with no bytes",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "0200",
+      "throws": false,
+      "error_handler_called": true,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "update with garbage",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "0203090909",
+      "throws": false,
+      "error_handler_called": true,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 without a state vector",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "0000",
+      "throws": true,
+      "error_handler_called": false,
+      "reply_hex": "01",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 with a state vector cut short",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "00020105",
+      "throws": true,
+      "error_handler_called": false,
+      "reply_hex": "01",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "step 1 whose state vector is the count zero",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "000100",
+      "throws": false,
+      "error_handler_called": false,
+      "reply_hex": "0137020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "sync type 3",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "030100",
+      "throws": true,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    },
+    {
+      "kind": "handle",
+      "description": "sync type 256",
+      "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",
+      "pending_hex": "",
+      "message_hex": "80020100",
+      "throws": true,
+      "error_handler_called": false,
+      "reply_hex": "",
+      "state_after_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002"
+    }
+  ]
+}

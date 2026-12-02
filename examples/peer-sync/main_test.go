@@ -16,8 +16,8 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `offline: A="Hello from A. " B="Hello from B. "
-B sends its state vector (3 bytes), A answers with what it lacks (28 bytes)
-A sends its state vector (3 bytes), B answers with what it lacks (28 bytes)
+B sends a step 1 with its state vector (6 bytes), A answers with a step 2 holding what it lacks (31 bytes)
+A sends a step 1 with its state vector (6 bytes), B answers with a step 2 holding what it lacks (31 bytes)
 synced: "Hello from A. Hello from B. "
 live: "Hello from A. Hello from B. A again. B again. "
 with C: "Hello from A. Hello from B. A again. B again. C joins. "

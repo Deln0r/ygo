@@ -28,6 +28,7 @@ const feature = [
   "testdata/yjs-xml-fixtures.json",
   "testdata/awareness-fixtures.json",
   "testdata/sync-fixtures.json",
+  "testdata/protocol-fixtures.json",
   "testdata/undo-fixtures.json",
   "testdata/snapshot-fixtures.json",
   "testdata/subdoc-fixtures.json",

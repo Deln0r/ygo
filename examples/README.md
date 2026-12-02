@@ -19,7 +19,7 @@ of the core module (`go run ./examples/collab-client`).
 | [offline-first](offline-first) | Client-side offline persistence with a `LocalStore`: usable with no network, edits survive restarts and sync up on reconnect |
 | [collab-editor](collab-editor) | A collaborative text editor in the browser (yjs, y-websocket, y-codemirror.next from esm.sh, no build step) served by a ygo server |
 | [http-sync](http-sync) | Sync over plain HTTP: two Go peers (`client.HTTPSync`) behind a bearer token, plus curl |
-| [peer-sync](peer-sync) | Documents that converge with no server: state vectors and updates over Go channels, live forwarding with `OnUpdate`, a late peer, an offline one |
+| [peer-sync](peer-sync) | Documents that converge with no server: y-protocols messages (package `protocol`) over Go channels, live forwarding with `OnUpdate`, a late peer, an offline one |
 | [snapshot-history](snapshot-history) | Snapshots: mark versions, store a few bytes each, read any version back (deleted text included) |
 | [cluster](cluster) | Two servers sharing documents and presence through a backplane, as instances behind a load balancer |
 

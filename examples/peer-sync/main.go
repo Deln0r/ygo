@@ -1,18 +1,15 @@
 // Command peer-sync shows how ygo documents converge with no server and no
-// network: peers exchange state vectors and updates over Go channels.
+// network: peers exchange y-protocols messages over Go channels.
 //
 //	go run ./examples/peer-sync
 //
-// Two peers edit offline, then sync in two steps each way (a state vector
-// out, the updates it lacks back), stay in sync by forwarding every
-// committed update, take a late third peer, and catch up after one of them
-// edits while cut off. Any transport that carries bytes works the same way:
-// a WebSocket, a message queue, a file.
-//
-// This is an application-level exchange of payloads. The y-protocols
-// message framing that y-websocket and Hocuspocus put around them is what
-// the server and client packages speak; the core package does not expose
-// it.
+// Two peers edit offline, then sync in two steps each way (a step 1 with a
+// state vector out, a step 2 with the updates it lacks back), stay in sync
+// by forwarding every committed update, take a late third peer, and catch
+// up after one of them edits while cut off. The messages are the ones
+// y-websocket and Hocuspocus clients send (package protocol), so any
+// transport that carries messages works the same way: a WebRTC data
+// channel, a message queue, a socket with protocol.WriteRecord.
 package main
 
 import (
@@ -26,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Deln0r/ygo"
+	"github.com/Deln0r/ygo/protocol"
 )
 
 func main() {
@@ -72,13 +70,17 @@ func newPeer(name string, clientID uint64) *peer {
 		appDone: make(chan struct{}),
 		links:   map[*peer]bool{},
 	}
-	// The applier: updates from others, applied with an origin of ours so
-	// they are not forwarded again.
+	// The applier: messages from others, applied with an origin of ours
+	// so they are not forwarded again.
 	go func() {
 		defer close(p.appDone)
-		for u := range p.inbox {
-			if err := ygo.ApplyUpdateWithOrigin(p.doc, u, remote{}); err != nil {
-				log.Printf("%s: apply: %v", p.name, err)
+		for msg := range p.inbox {
+			m, _, err := protocol.Read(msg)
+			if err == nil && m.Type == protocol.MessageSync {
+				_, err = protocol.HandleSync(p.doc, m.Sync, remote{})
+			}
+			if err != nil {
+				log.Printf("%s: %v", p.name, err)
 			}
 		}
 	}()
@@ -119,7 +121,7 @@ func newPeer(name string, clientID uint64) *peer {
 			return
 		}
 		p.outMu.Lock()
-		p.outbox = append(p.outbox, append([]byte(nil), update...))
+		p.outbox = append(p.outbox, protocol.EncodeSyncMessage(protocol.EncodeUpdate(update)))
 		p.pending.Add(1)
 		p.outMu.Unlock()
 		select {
@@ -204,17 +206,22 @@ func link(a, b *peer, on bool) {
 	}
 }
 
-// handshake syncs b to a: b sends its state vector (step 1), a answers with
-// the updates b lacks (step 2), applied on b's goroutine. It returns the
-// payload sizes.
-func handshake(a, b *peer) (sv, diff int, err error) {
-	state := ygo.EncodeStateVector(b.doc)
-	update, err := ygo.EncodeDiff(a.doc, state)
+// handshake syncs b to a: b sends a step 1 with its state vector, a answers
+// with a step 2 holding the updates b lacks, applied on b's goroutine. It
+// returns the message sizes.
+func handshake(a, b *peer) (step1, step2 int, err error) {
+	hello := protocol.EncodeSyncMessage(protocol.StartSync(b.doc))
+	m, _, err := protocol.Read(hello)
 	if err != nil {
 		return 0, 0, err
 	}
-	b.inbox <- update
-	return len(state), len(update), nil
+	reply, err := protocol.HandleSync(a.doc, m.Sync, remote{})
+	if err != nil {
+		return 0, 0, err
+	}
+	answer := protocol.EncodeSyncMessage(reply)
+	b.inbox <- answer
+	return len(hello), len(answer), nil
 }
 
 // join brings p into the group: it links p with each of the others for
@@ -282,11 +289,11 @@ func run(w io.Writer) error {
 	}
 	link(a, b, true)
 	for _, pair := range [][2]*peer{{a, b}, {b, a}} {
-		sv, diff, err := handshake(pair[0], pair[1])
+		step1, step2, err := handshake(pair[0], pair[1])
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "%s sends its state vector (%d bytes), %s answers with what it lacks (%d bytes)\n", pair[1].name, sv, pair[0].name, diff)
+		fmt.Fprintf(w, "%s sends a step 1 with its state vector (%d bytes), %s answers with a step 2 holding what it lacks (%d bytes)\n", pair[1].name, step1, pair[0].name, step2)
 	}
 	text, err := converge(a, b)
 	if err != nil {

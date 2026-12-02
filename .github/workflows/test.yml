@@ -522,6 +522,9 @@ jobs:
       - name: regenerate sync envelope fixtures
         working-directory: testdata/gen
         run: node gen-sync.mjs
+      - name: regenerate y-protocols message fixtures (package protocol)
+        working-directory: testdata/gen
+        run: node gen-protocol.mjs
       - name: regenerate xml fixtures
         working-directory: testdata/gen
         run: node gen-xml.mjs
@@ -620,6 +623,12 @@ jobs:
           go test . -run TestUpdateEvents_Fixtures
           go test . -run TestInvalidUTF8_Fixtures
           go test . -run 'TestAnyValues_'
+      - name: package protocol against y-protocols (fixtures, and a Node peer over stdio)
+        # REQUIRE makes a missing node or testdata/gen/node_modules a failure
+        # here; elsewhere the peer test skips.
+        env:
+          YGO_PROTOCOL_PEER_REQUIRE: "1"
+        run: go test -count=1 -run '^(TestFixtures_|TestYProtocolsPeer$)' ./protocol/
       - name: validate reverse fixtures (JS applies Go-encoded bytes)
         working-directory: testdata/gen
         run: node validate-go-fixtures.mjs
