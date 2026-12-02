@@ -85,9 +85,7 @@ func TestEditsWhileJoining(t *testing.T) {
 			a.edit("b")
 		}
 	}()
-	if err := join(c, a); err != nil {
-		t.Fatal(err)
-	}
+	join(c, a)
 	<-editing
 	text, err := converge(a, c)
 	if err != nil {
@@ -144,9 +142,7 @@ func TestThreePeersJoinWhileEditing(t *testing.T) {
 				}
 			}(p)
 		}
-		if err := join(c, a, b); err != nil {
-			t.Fatal(err)
-		}
+		join(c, a, b)
 		wg.Wait()
 		text, err := converge(a, b, c)
 		if err != nil {
@@ -177,9 +173,7 @@ func TestJoinSyncsWithEveryPeer(t *testing.T) {
 	if err := settle(a, b); err != nil {
 		t.Fatal(err)
 	}
-	if err := join(c, a, b); err != nil {
-		t.Fatal(err)
-	}
+	join(c, a, b)
 	err := waitUntil("C to hold the edits of A and B", func() bool {
 		text := c.text()
 		return strings.Count(text, "a") == 20 && strings.Count(text, "b") == 20
@@ -213,9 +207,7 @@ func TestRejoinWhileEditing(t *testing.T) {
 				}
 			}(p)
 		}
-		if err := join(b, a, c); err != nil {
-			t.Fatal(err)
-		}
+		join(b, a, c)
 		wg.Wait()
 		text, err := converge(a, b, c)
 		if err != nil {
@@ -226,5 +218,42 @@ func TestRejoinWhileEditing(t *testing.T) {
 			t.Fatalf("round %d: %d edits from A, %d from B, %d from C; want 100, 50, 100", round, na, nb, nc)
 		}
 		shutdown(a, b, c)
+	}
+}
+
+// TestSimultaneousStep1: two peers that edited apart send each other a
+// step 1 at the same time; each handler answers through its own sender, to
+// the peer the step 1 came from, and both end up with every edit.
+func TestSimultaneousStep1(t *testing.T) {
+	for round := 0; round < 20; round++ {
+		a, b := newPeer("A", 1), newPeer("B", 2)
+		for i := 0; i < 30; i++ {
+			a.edit("a")
+			b.edit("b")
+		}
+		if err := settle(a, b); err != nil {
+			t.Fatal(err)
+		}
+		link(a, b, true)
+		var wg sync.WaitGroup
+		for _, pair := range [][2]*peer{{a, b}, {b, a}} {
+			wg.Add(1)
+			go func(pair [2]*peer) {
+				defer wg.Done()
+				handshake(pair[0], pair[1])
+			}(pair)
+		}
+		wg.Wait()
+		text, err := converge(a, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(text, "a") != 30 || strings.Count(text, "b") != 30 {
+			t.Fatalf("round %d: %q", round, text)
+		}
+		if a.lastReply.Load() == 0 || b.lastReply.Load() == 0 {
+			t.Fatalf("round %d: a step 1 went unanswered (A sent %d, B %d)", round, a.lastReply.Load(), b.lastReply.Load())
+		}
+		shutdown(a, b)
 	}
 }

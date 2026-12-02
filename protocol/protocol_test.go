@@ -141,7 +141,7 @@ func TestHocuspocus_AsTheServer(t *testing.T) {
 		{"token request", protocol.EncodeHocuspocusTokenRequest(), []byte{2, 0}},
 		{"applied", protocol.EncodeSyncStatus(true), syncpkg.EncodeSyncStatus(true)},
 		{"refused", protocol.EncodeSyncStatus(false), syncpkg.EncodeSyncStatus(false)},
-		{"routed", protocol.WithRoutingKey("doc\x00s1", []byte{3}), append(syncpkg.EncodeRoute("doc\x00s1"), 3)},
+		{"routed", must(protocol.WithRoutingKey("doc\x00s1", []byte{3})), append(syncpkg.EncodeRoute("doc\x00s1"), 3)},
 		{"ping", protocol.EncodePing(), []byte{9}},
 		{"pong", protocol.EncodePong(), []byte{10}},
 	} {
@@ -198,7 +198,10 @@ func TestHocuspocus_AsTheServer(t *testing.T) {
 		t.Errorf("empty sync status: %v", err)
 	}
 
-	key, rest, err := protocol.ReadRoutingKey(protocol.WithRoutingKey("notes\x00abc", protocol.EncodeQueryAwareness()))
+	if b, err := protocol.WithRoutingKey("a\xffb", []byte{3}); !errors.Is(err, protocol.ErrInvalidKey) || b != nil {
+		t.Errorf("a key that is not UTF-8: % x, %v", b, err)
+	}
+	key, rest, err := protocol.ReadRoutingKey(must(protocol.WithRoutingKey("notes\x00abc", protocol.EncodeQueryAwareness())))
 	if err != nil || key != "notes\x00abc" || protocol.DocumentName(key) != "notes" || !bytes.Equal(rest, []byte{3}) {
 		t.Errorf("routing key %q, rest % x, %v", key, rest, err)
 	}
@@ -327,6 +330,13 @@ func TestRecord(t *testing.T) {
 	}
 }
 
+func must(b []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("boom") }
@@ -361,4 +371,22 @@ func FuzzRead(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestRead_LengthPastInt: a state vector declared 2^32+1 bytes long with one
+// byte after it is cut short, on every target (on a 32-bit one the length
+// was taken as 1 and the step 1 answered with the whole document).
+func TestRead_LengthPastInt(t *testing.T) {
+	for _, wire := range [][]byte{
+		{0x00, 0x81, 0x80, 0x80, 0x80, 0x10, 0x00},
+		{0x00, 0x00, 0x81, 0x80, 0x80, 0x80, 0x10, 0x00},
+		{0x01, 0x81, 0x80, 0x80, 0x80, 0x10, 0x00},
+	} {
+		if m, _, err := protocol.Read(wire); !errors.Is(err, protocol.ErrMalformed) {
+			t.Errorf("% x: %+v, %v; want ErrMalformed", wire, m, err)
+		}
+	}
+	if _, _, err := protocol.ReadRoutingKey([]byte{0x81, 0x80, 0x80, 0x80, 0x10, 'a', 0x03}); !errors.Is(err, protocol.ErrMalformed) {
+		t.Errorf("routing key 2^32+1 bytes long: %v", err)
+	}
 }

@@ -1,7 +1,9 @@
 package protocol_test
 
 import (
+	"errors"
 	"fmt"
+	"log"
 
 	"github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/protocol"
@@ -21,21 +23,37 @@ func Example() {
 	write(a, "from a. ")
 	write(b, "from b. ")
 
-	// deliver hands a message to its receiver and returns the reply, if any.
-	deliver := func(to *ygo.Doc, msg []byte) []byte {
+	// receive is what a peer does with each message from another: the loop
+	// in the package documentation. It returns the reply to send back.
+	receive := func(d *ygo.Doc, from string, msg []byte) ([]byte, error) {
 		m, _, err := protocol.Read(msg)
-		if err != nil || m.Type != protocol.MessageSync {
-			return nil
+		if err != nil {
+			return nil, err // not a message: drop the connection
 		}
-		reply, err := protocol.HandleSync(to, m.Sync, "peer")
-		if err != nil || reply == nil {
-			return nil
+		if m.Type != protocol.MessageSync {
+			return nil, nil // awareness and the rest: not shown here
 		}
-		return protocol.EncodeSyncMessage(reply)
+		reply, err := protocol.HandleSync(d, m.Sync, from)
+		if errors.Is(err, protocol.ErrApply) {
+			log.Print(err) // y-protocols logs these and goes on
+		} else if err != nil {
+			return nil, err
+		}
+		if reply == nil {
+			return nil, nil
+		}
+		return protocol.EncodeSyncMessage(reply), nil
 	}
 	// a's step 1 goes to b, b's step 2 comes back to a; then the other way.
-	deliver(a, deliver(b, protocol.EncodeSyncMessage(protocol.StartSync(a))))
-	deliver(b, deliver(a, protocol.EncodeSyncMessage(protocol.StartSync(b))))
+	for _, p := range [][2]*ygo.Doc{{a, b}, {b, a}} {
+		step2, err := receive(p[1], "peer", protocol.EncodeSyncMessage(protocol.StartSync(p[0])))
+		if err != nil {
+			log.Fatal(err)
+		}
+		if _, err := receive(p[0], "peer", step2); err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	read := func(d *ygo.Doc) string {
 		t := ygo.NewText(d, "notes") // before the read transaction: it takes the lock

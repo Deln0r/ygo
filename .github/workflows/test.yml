@@ -255,6 +255,12 @@ jobs:
             echo "== $t"
             GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build ./...
           done
+      - name: tests on a 32-bit target (386, run on this amd64 runner)
+        if: matrix.go == 'stable'
+        # gomobile's Android AAR carries 32-bit arm and 386 libraries, and
+        # a length converted to int before its bounds check read 2^32+1 as 1
+        # there (fixed in 1.58.0); the 64-bit jobs cannot see that class.
+        run: GOARCH=386 CGO_ENABLED=0 go test -count=1 ./...
       - name: library packages only
         run: |
           # On these targets the cmd/ binaries need external (cgo) linking, so

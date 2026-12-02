@@ -36,24 +36,38 @@ func main() {
 // not forward them again.
 type remote struct{}
 
-// peer is one replica: a document, a goroutine that applies what arrives
-// in its inbox, and one that forwards its own updates to the linked peers.
-// The OnUpdate callback runs with the document's write lock held, so it
-// only appends to the outbox: it never applies, sends on a channel or
-// waits.
+// envelope is a message and the peer it came from, so a reply can go back.
+type envelope struct {
+	from *peer
+	msg  []byte
+}
+
+// outgoing is a message a peer staged: for one peer (a reply, a step 1), or
+// for every linked peer (to nil: an update).
+type outgoing struct {
+	to  *peer
+	msg []byte
+}
+
+// peer is one replica: a document, a goroutine that handles what arrives
+// in its inbox, and one that sends what the peer staged. The OnUpdate
+// callback runs with the document's write lock held, and the handler runs
+// on the inbox, so both only append to the outbox: they never send on a
+// channel or wait, and two peers answering each other cannot block.
 type peer struct {
 	name  string
 	doc   *ygo.Doc
-	inbox chan []byte
+	inbox chan envelope
 	unsub func()
 
-	outMu   sync.Mutex
-	outbox  [][]byte
-	pending atomic.Int64  // staged and not yet forwarded
-	wake    chan struct{} // one slot: the outbox has something
-	stop    chan struct{}
-	fwdDone chan struct{}
-	appDone chan struct{}
+	outMu     sync.Mutex
+	outbox    []outgoing
+	pending   atomic.Int64  // staged and not yet sent
+	lastReply atomic.Int64  // size of the last step 2 this peer sent
+	wake      chan struct{} // one slot: the outbox has something
+	stop      chan struct{}
+	fwdDone   chan struct{}
+	appDone   chan struct{}
 
 	mu    sync.Mutex
 	links map[*peer]bool
@@ -63,29 +77,37 @@ func newPeer(name string, clientID uint64) *peer {
 	p := &peer{
 		name:    name,
 		doc:     ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}),
-		inbox:   make(chan []byte, 64),
+		inbox:   make(chan envelope, 64),
 		wake:    make(chan struct{}, 1),
 		stop:    make(chan struct{}),
 		fwdDone: make(chan struct{}),
 		appDone: make(chan struct{}),
 		links:   map[*peer]bool{},
 	}
-	// The applier: messages from others, applied with an origin of ours
-	// so they are not forwarded again.
+	// The handler: messages from others. A step 1 is answered with a step 2,
+	// staged back to its sender; a step 2 or an update is applied with an
+	// origin of ours, so it is not forwarded again.
 	go func() {
 		defer close(p.appDone)
-		for msg := range p.inbox {
-			m, _, err := protocol.Read(msg)
+		for e := range p.inbox {
+			m, _, err := protocol.Read(e.msg)
 			if err == nil && m.Type == protocol.MessageSync {
-				_, err = protocol.HandleSync(p.doc, m.Sync, remote{})
+				var reply []byte
+				reply, err = protocol.HandleSync(p.doc, m.Sync, remote{})
+				if reply != nil {
+					answer := protocol.EncodeSyncMessage(reply)
+					p.lastReply.Store(int64(len(answer)))
+					p.stage(e.from, answer)
+				}
 			}
 			if err != nil {
 				log.Printf("%s: %v", p.name, err)
 			}
 		}
 	}()
-	// The forwarder: this peer's own updates, in commit order, to every
-	// linked peer. A slow peer slows this goroutine, never a document.
+	// The sender: what this peer staged, in order, to the peer it is for
+	// or to every linked one, and only over a link. A slow peer slows this
+	// goroutine, never a document.
 	go func() {
 		defer close(p.fwdDone)
 		for {
@@ -104,10 +126,13 @@ func newPeer(name string, clientID uint64) *peer {
 				links = append(links, q)
 			}
 			p.mu.Unlock()
-			for _, u := range batch {
+			for _, o := range batch {
 				for _, q := range links {
+					if o.to != nil && o.to != q {
+						continue
+					}
 					select {
-					case q.inbox <- u:
+					case q.inbox <- envelope{from: p, msg: o.msg}:
 					case <-p.stop:
 						return
 					}
@@ -120,16 +145,22 @@ func newPeer(name string, clientID uint64) *peer {
 		if _, fromRemote := origin.(remote); fromRemote {
 			return
 		}
-		p.outMu.Lock()
-		p.outbox = append(p.outbox, protocol.EncodeSyncMessage(protocol.EncodeUpdate(update)))
-		p.pending.Add(1)
-		p.outMu.Unlock()
-		select {
-		case p.wake <- struct{}{}:
-		default:
-		}
+		p.stage(nil, protocol.EncodeSyncMessage(protocol.EncodeUpdate(update)))
 	})
 	return p
+}
+
+// stage queues msg for one peer (to) or every linked one (to nil) and
+// wakes the sender; it never blocks.
+func (p *peer) stage(to *peer, msg []byte) {
+	p.outMu.Lock()
+	p.outbox = append(p.outbox, outgoing{to: to, msg: msg})
+	p.pending.Add(1)
+	p.outMu.Unlock()
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
 }
 
 // shutdown cuts every link and stops every forwarder, waits for them all,
@@ -206,22 +237,14 @@ func link(a, b *peer, on bool) {
 	}
 }
 
-// handshake syncs b to a: b sends a step 1 with its state vector, a answers
-// with a step 2 holding the updates b lacks, applied on b's goroutine. It
-// returns the message sizes.
-func handshake(a, b *peer) (step1, step2 int, err error) {
+// handshake syncs b to a over their link: b sends a step 1 with its state
+// vector, and a's handler answers with a step 2 holding what b lacks, which
+// b's handler applies. It returns the step 1's size; the step 2 comes
+// later, through the handlers.
+func handshake(a, b *peer) (step1 int) {
 	hello := protocol.EncodeSyncMessage(protocol.StartSync(b.doc))
-	m, _, err := protocol.Read(hello)
-	if err != nil {
-		return 0, 0, err
-	}
-	reply, err := protocol.HandleSync(a.doc, m.Sync, remote{})
-	if err != nil {
-		return 0, 0, err
-	}
-	answer := protocol.EncodeSyncMessage(reply)
-	b.inbox <- answer
-	return len(hello), len(answer), nil
+	b.stage(a, hello)
+	return len(hello)
 }
 
 // join brings p into the group: it links p with each of the others for
@@ -231,19 +254,14 @@ func handshake(a, b *peer) (step1, step2 int, err error) {
 // them, because a peer may hold an update that its forwarder sent, before
 // the new link, only to the others, and they do not forward what they
 // receive.
-func join(p *peer, others ...*peer) error {
+func join(p *peer, others ...*peer) {
 	for _, q := range others {
 		link(p, q, true)
 	}
 	for _, q := range others {
-		if _, _, err := handshake(q, p); err != nil {
-			return err
-		}
-		if _, _, err := handshake(p, q); err != nil {
-			return err
-		}
+		handshake(q, p)
+		handshake(p, q)
 	}
-	return nil
 }
 
 // converge waits until every peer shows the same text.
@@ -288,17 +306,13 @@ func run(w io.Writer) error {
 		return err
 	}
 	link(a, b, true)
-	for _, pair := range [][2]*peer{{a, b}, {b, a}} {
-		step1, step2, err := handshake(pair[0], pair[1])
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(w, "%s sends a step 1 with its state vector (%d bytes), %s answers with a step 2 holding what it lacks (%d bytes)\n", pair[1].name, step1, pair[0].name, step2)
-	}
+	fromB, fromA := handshake(a, b), handshake(b, a)
 	text, err := converge(a, b)
 	if err != nil {
 		return err
 	}
+	fmt.Fprintf(w, "B sends a step 1 with its state vector (%d bytes), A answers with a step 2 holding what it lacks (%d bytes)\n", fromB, a.lastReply.Load())
+	fmt.Fprintf(w, "A sends a step 1 with its state vector (%d bytes), B answers with a step 2 holding what it lacks (%d bytes)\n", fromA, b.lastReply.Load())
 	fmt.Fprintf(w, "synced: %q\n", text)
 
 	// 3. Live: every committed update is forwarded as it happens.
@@ -313,9 +327,7 @@ func run(w io.Writer) error {
 	fmt.Fprintf(w, "live: %q\n", text)
 
 	// 4. A late peer joins: linked to both, then synced with both.
-	if err := join(c, a, b); err != nil {
-		return err
-	}
+	join(c, a, b)
 	if _, err = converge(a, b, c); err != nil {
 		return err
 	}
@@ -337,9 +349,7 @@ func run(w io.Writer) error {
 	if a.text() == b.text() {
 		return errors.New("peer B was not cut off")
 	}
-	if err := join(b, a, c); err != nil {
-		return err
-	}
+	join(b, a, c)
 	if text, err = converge(a, b, c); err != nil {
 		return err
 	}

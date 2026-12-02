@@ -115,6 +115,15 @@ for (const reason of ["", "no access to this document", "ünïcode ✓"]) {
   });
 }
 
+// --- encode: Hocuspocus routing keys (lib0's writeVarString before a message) ---
+for (const key of ["notes", "notes\u0000session-1", "заметки ✓ 𝄞"]) {
+  encodeCase(`routing key ${JSON.stringify(key)}`, {
+    func: "routing-key",
+    key,
+    envelope_hex: hex(enc((e) => { encoding.writeVarString(e, key); encoding.writeVarUint(e, messageQueryAwareness); })),
+  });
+}
+
 // --- handle: readSyncMessage on a responder ---
 const handleCase = (description, { docUpdate, pending, message }) => {
   const responder = new Y.Doc();

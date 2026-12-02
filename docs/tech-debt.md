@@ -539,7 +539,7 @@
 - **What:**
   - Hocuspocus' stateless messages (5 and 6) are read only as a type and the rest of the bytes; there is no reader or writer for their string.
   - The two auth dialects cannot be told apart by their bytes: y-protocols' permission denied reads as a Hocuspocus token message. The caller reads with the dialect of the server at the other end.
-  - A routing key is written as given; one that is not valid UTF-8 is not replaced (a JavaScript peer would read U+FFFD and answer with another key). Other strings are written as JavaScript reads them.
+  - lib0 throws on a string that is not valid UTF-8. A token, reason or scope that is not is written with U+FFFD for each bad byte, so a peer can read it; a routing key that is not is refused (`ErrInvalidKey`), since a replaced key would name another document.
   - `ReadRecord` frames are this package's (a varuint length): neither y-websocket nor Hocuspocus defines a framing for byte streams, so both ends of a stream must use it.
   - A varuint past 2^53 is read whole, where lib0 throws: for a tag that changes only which error, and a length that large is refused as cut short.
 - **When to address:** a stateless reader/writer when someone asks; the rest is by design.

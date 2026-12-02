@@ -1,12 +1,18 @@
 package protocol
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Deln0r/ygo/internal/lib0"
 	"github.com/Deln0r/ygo/internal/utf16"
 )
+
+// ErrInvalidKey is returned by WithRoutingKey for a key that is not valid
+// UTF-8.
+var ErrInvalidKey = errors.New("protocol: routing key is not valid UTF-8")
 
 // WithRoutingKey puts a Hocuspocus routing key before a message of the
 // envelope: every message about a document starts with its key, so one
@@ -14,9 +20,17 @@ import (
 // the name, a NUL and a session ID when a provider opens the same document
 // more than once; answer with the key as it came (DocumentName gives the
 // name). Ping and Pong belong to the connection and take no key.
-func WithRoutingKey(key string, msg []byte) []byte {
+//
+// A key that is not valid UTF-8 is refused with ErrInvalidKey: lib0 throws
+// on it, and a Hocuspocus peer closes the whole connection, every document
+// on it, when a message does not parse. Replacing the bad bytes would name
+// another document, so the key is not changed.
+func WithRoutingKey(key string, msg []byte) ([]byte, error) {
+	if !utf8.ValidString(key) {
+		return nil, ErrInvalidKey
+	}
 	buf := lib0.WriteVarString(make([]byte, 0, len(key)+len(msg)+5), key)
-	return append(buf, msg...)
+	return append(buf, msg...), nil
 }
 
 // ReadRoutingKey reads the routing key at the start of a Hocuspocus

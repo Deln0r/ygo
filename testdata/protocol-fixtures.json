@@ -105,6 +105,27 @@
       "envelope_hex": "02000dc3bc6ec3af636f646520e29c93"
     },
     {
+      "kind": "encode",
+      "description": "routing key \"notes\"",
+      "func": "routing-key",
+      "key": "notes",
+      "envelope_hex": "056e6f74657303"
+    },
+    {
+      "kind": "encode",
+      "description": "routing key \"notes\\u0000session-1\"",
+      "func": "routing-key",
+      "key": "notes\u0000session-1",
+      "envelope_hex": "0f6e6f7465730073657373696f6e2d3103"
+    },
+    {
+      "kind": "encode",
+      "description": "routing key \"заметки ✓ 𝄞\"",
+      "func": "routing-key",
+      "key": "заметки ✓ 𝄞",
+      "envelope_hex": "17d0b7d0b0d0bcd0b5d182d0bad0b820e29c9320f09d849e03"
+    },
+    {
       "kind": "handle",
       "description": "step 1 from an empty document is answered with everything",
       "doc_hex": "020202000401017405776f726c6408010161037d017d027d030301000101017402840101036c6c6f2801016d016b017701760101010002",

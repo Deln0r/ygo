@@ -30,11 +30,20 @@ listed in the core's entries.
   - Hocuspocus routing keys (`WithRoutingKey`, `ReadRoutingKey`, `DocumentName`), CLOSE from a provider and from a server, SyncStatus as the per-update acknowledgement it is, Ping and Pong;
   - `WriteRecord` / `ReadRecord`: a length before each message, for byte streams, with a size limit checked before the record is read.
 
-  Checked against y-protocols 1.0.7: 33 fixture scenarios (the bytes it writes, and what `readSyncMessage` replies, throws, hands its error handler and leaves in the document, including a responder holding pending updates, a V2 update, two updates in one message and sync type 256), the Hocuspocus messages against what the server and client packages write (run against Hocuspocus providers and servers in CI), and a y-protocols peer in Node over stdin and stdout synced both ways with live edits each way (CI requires it in the fixtures job).
+  Checked against y-protocols 1.0.7: 36 fixture scenarios (the bytes it writes, routing keys as lib0 writes them, and what `readSyncMessage` replies, throws, hands its error handler and leaves in the document, including a responder holding pending updates, a V2 update, two updates in one message and sync type 256), the Hocuspocus messages against what the server and client packages write (run against Hocuspocus providers and servers in CI), and a y-protocols peer in Node over stdin and stdout synced both ways with live edits each way (CI requires it in the fixtures job).
+
+### Fixed
+
+- **On 32-bit targets a length past 2^32 was read modulo 2^32.** lib0's readers of length-prefixed byte arrays and strings converted the declared length to `int` before checking it against the bytes left, so on 386 and 32-bit arm (gomobile's Android AAR carries both) a length of 2^32+1 followed by one byte read as that byte, and 2^32 as nothing. Any decoder built on them took such input: an update's strings and buffers, a sync message's payload (a step 1 declared 2^32+1 bytes long was answered with the whole document), awareness, routing keys. The length is now compared before the conversion; JavaScript and 64-bit builds refused the input already. CI runs the core's tests on 386 from now on. Found by the code review of package `protocol`.
 
 ### Changed
 
-- **examples/peer-sync sends y-protocols messages** (package `protocol`) instead of bare state vectors and updates; its transcript shows the message sizes (6 and 31 bytes where it showed 3 and 28).
+- **examples/peer-sync sends y-protocols messages** (package `protocol`) instead of bare state vectors and updates; its transcript shows the message sizes (6 and 31 bytes where it showed 3 and 28). Each message in a peer's inbox carries its sender, and a step 1 is answered to that sender through the receiver's own sender goroutine, so the handshake runs through the peers' receive loops (it used to reach into the other document).
+
+### Tests
+
+- 20 mutation controls each fail a test: 19 on package `protocol` and the example, one bringing back the 32-bit length conversion, run in a linux/386 container.
+- The core's tests pass on linux/386 (run under emulation before this release; in CI from now on).
 
 ## [1.57.1] - 2026-12-02
 

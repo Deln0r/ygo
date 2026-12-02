@@ -110,10 +110,12 @@ func readVarStringBytes(buf []byte) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	end := headerLen + int(length)
-	if end > len(buf) || end < headerLen {
+	// Compared before it becomes an int: on a 32-bit target 2^32+1 would
+	// be 1.
+	if length > uint64(len(buf)-headerLen) {
 		return nil, 0, ErrTruncated
 	}
+	end := headerLen + int(length)
 	return buf[headerLen:end], end, nil
 }
 
@@ -124,10 +126,12 @@ func ReadVarUint8Array(buf []byte) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	end := headerLen + int(length)
-	if end > len(buf) || end < headerLen {
+	// Compared before it becomes an int: on a 32-bit target 2^32+1 would
+	// be 1.
+	if length > uint64(len(buf)-headerLen) {
 		return nil, 0, ErrTruncated
 	}
+	end := headerLen + int(length)
 	return buf[headerLen:end], end, nil
 }
 

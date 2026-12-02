@@ -23,14 +23,24 @@
 //	// A asks: here is what I have.
 //	send(protocol.EncodeSyncMessage(protocol.StartSync(a)))
 //
-//	// B, for each message it receives:
+//	// B, for each message it receives from A:
 //	m, _, err := protocol.Read(msg)
-//	if err == nil && m.Type == protocol.MessageSync {
+//	if err != nil {
+//		return err // not a message: drop the connection
+//	}
+//	if m.Type == protocol.MessageSync {
 //		reply, err := protocol.HandleSync(b, m.Sync, peerA)
+//		if errors.Is(err, protocol.ErrApply) {
+//			log.Print(err) // y-protocols logs these and goes on
+//		} else if err != nil {
+//			return err
+//		}
 //		if reply != nil {
-//			send(protocol.EncodeSyncMessage(reply)) // B's step 2
+//			send(protocol.EncodeSyncMessage(reply)) // B's step 2, to A
 //		}
 //	}
+//
+// Example has this loop as a function that runs.
 //
 // Both sides send a step 1, so each ends up with what the other has; after
 // that, Doc.OnUpdate gives each local change to send as EncodeUpdate.

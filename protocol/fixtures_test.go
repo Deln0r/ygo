@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -22,6 +23,7 @@ type fixture struct {
 	SyncHex        string `json:"sync_hex"`
 	EnvelopeHex    string `json:"envelope_hex"`
 	Reason         string `json:"reason"`
+	Key            string `json:"key"`
 
 	DocHex             string `json:"doc_hex"`
 	PendingHex         string `json:"pending_hex"`
@@ -119,6 +121,16 @@ func TestFixtures_EncodeAsYProtocols(t *testing.T) {
 				}
 				if reason, err := protocol.ReadPermissionDenied(m.Payload); err != nil || reason != f.Reason {
 					t.Errorf("reason %q, %v; want %q", reason, err, f.Reason)
+				}
+			case "routing-key":
+				env, err := protocol.WithRoutingKey(f.Key, protocol.EncodeQueryAwareness())
+				if err != nil {
+					t.Fatal(err)
+				}
+				check("envelope", env, f.EnvelopeHex)
+				key, rest, err := protocol.ReadRoutingKey(unhex(t, f.EnvelopeHex))
+				if err != nil || key != f.Key || protocol.DocumentName(key) != strings.SplitN(f.Key, "\x00", 2)[0] || !bytes.Equal(rest, protocol.EncodeQueryAwareness()) {
+					t.Errorf("read back: %q, rest % x, %v", key, rest, err)
 				}
 			default:
 				t.Fatalf("unknown func %q", f.Func)

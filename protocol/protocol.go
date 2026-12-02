@@ -29,13 +29,18 @@ const (
 
 	// The types below are Hocuspocus'.
 
-	// MessageSyncReply is a sync message a Hocuspocus provider sends in
-	// answer to one; it reads as MessageSync.
+	// MessageSyncReply is a sync message Hocuspocus servers send each
+	// other (extension-redis); a server reads it as MessageSync, and
+	// answers its step 1 without a step 1 of its own. Providers do not
+	// read it: send them MessageSync.
 	MessageSyncReply MessageType = 4
-	// MessageStateless carries an application string to the server.
+	// MessageStateless carries an application string between a provider
+	// and the server, either way.
 	MessageStateless MessageType = 5
-	// MessageBroadcastStateless carries an application string for every
-	// connection to the document.
+	// MessageBroadcastStateless carries an application string between
+	// Hocuspocus servers (extension-redis), for every connection to the
+	// document. A server refuses it from a client: clients send
+	// MessageStateless, and the server decides whether to broadcast.
 	MessageBroadcastStateless MessageType = 6
 	// MessageClose closes one document of a multiplexed connection
 	// (ReadClose).
