@@ -18,9 +18,17 @@ import (
 
 func main() {
 	noAuth := flag.Bool("no-auth", false, "accept keys without a token")
+	contextAuth := flag.Bool("context-auth", false, "check tokens with OnAuthenticateContext (renewals checked again)")
 	flag.Parse()
 	opts := server.Options{}
-	if !*noAuth {
+	if *contextAuth {
+		opts.OnAuthenticateContext = func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			if ai.Token == "bad" {
+				return server.AuthResult{}, errors.New("bad-token")
+			}
+			return server.AuthResult{Context: ai.Token, ReadOnly: ai.Token == "ro"}, nil
+		}
+	} else if !*noAuth {
 		opts.OnAuthenticateRequest = func(_ *http.Request, _ string, token string) (bool, error) {
 			if token == "bad" {
 				return false, errors.New("bad-token")

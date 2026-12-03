@@ -249,7 +249,7 @@ srv := server.New(server.Options{
 })
 ```
 
-`Change.Context` is nil for HTTP sync and server writes; read `Change.Request` (HTTP) or `Change.Origin` (`*server.ServerOrigin`) there. An update an instance received from the Backplane fires neither hook: it fired on the instance its client wrote to.
+A renewed token that `OnAuthenticateContext` refuses closes that document key (PermissionDenied, then CLOSE), and the key's frames are dropped until a token is accepted for it again. `Change.Context` is nil for HTTP sync and server writes; read `Change.Request` (HTTP) or `Change.Origin` (`*server.ServerOrigin`) there. An update an instance received from the Backplane fires neither hook: it fired on the instance its client wrote to.
 
 ### Changing documents from the server
 

@@ -18,8 +18,8 @@ async function waitFor (f, label, timeout = 5000) {
 const packages = { 2: 'hocuspocus-provider-2', 3: 'hocuspocus-provider-3', 4: '@hocuspocus/provider' }
 const clients = []
 const servers = []
-async function start (noAuth = false) {
-  const p = spawn(bin, noAuth ? ['-no-auth'] : [], { stdio: ['ignore', 'pipe', 'inherit'] })
+async function start (noAuth = false, args = []) {
+  const p = spawn(bin, noAuth ? ['-no-auth', ...args] : args, { stdio: ['ignore', 'pipe', 'inherit'] })
   servers.push(p)
   let url = ''
   p.stdout.on('data', data => { url += data.toString() })
@@ -155,6 +155,29 @@ try {
     await waitFor(() => log.includes('listening on'), 'yserve starts')
     const c = await provider(4, `ws://127.0.0.1:${port}${prefix}`, 'mounted')
     await waitFor(() => synced(c) && !c.p.hasUnsyncedChanges, `yserve: provider at ${prefix}`)
+  }
+  // A renewed token the server refuses (OnAuthenticateContext): the
+  // provider gets PermissionDenied and the document's CLOSE, and so drops
+  // its synced state and the others' awareness; another provider on the
+  // document goes on. Providers 3 and 4 renew with sendToken().
+  const ctxBase = await start(false, ['-context-auth'])
+  for (const v of [3, 4]) {
+    const name = `renewal-${v}`
+    const tokens = ['ok', 'bad']
+    const a = await provider(v, ctxBase + '/collab', name, async () => tokens.shift() ?? 'bad')
+    const b = await provider(v, ctxBase + '/collab', name, 'ok')
+    await waitFor(() => synced(a) && synced(b), `hp${v}: both synced before the renewal`)
+    a.p.setAwarenessField('user', 'a')
+    b.p.setAwarenessField('user', 'b')
+    await waitFor(() => a.p.awareness.getStates().get(b.doc.clientID)?.user === 'b', `hp${v}: awareness before the renewal`)
+    await a.p.sendToken()
+    await waitFor(() => a.events.denied.includes('bad-token') && a.events.closes.length > 0, `hp${v}: a refused renewal denies and closes the document`)
+    assert.equal(synced(a), false)
+    assert.equal(a.p.awareness.getStates().has(b.doc.clientID), false)
+    b.map.set('after', 'renewal')
+    const c = await provider(v, ctxBase + '/collab', name, 'ok')
+    await waitFor(() => synced(c) && c.map.get('after') === 'renewal', `hp${v}: the other provider goes on`)
+    console.log(`PASS hp${v}: refused renewal`)
   }
   console.log('All Hocuspocus server checks passed')
 } finally {

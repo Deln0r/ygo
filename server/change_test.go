@@ -239,25 +239,61 @@ func TestChangeFrom_HocuspocusKeys(t *testing.T) {
 		t.Fatalf("viewer refresh reply %+v", f)
 	}
 	x.send(t, k2, syncpkg.EncodeSyncUpdate(hpUpdate(t, "dropped")))
-	// Refused: that key is closed, the other keys of the socket stay.
+	// Refused: PermissionDenied, then the document's CLOSE, as Hocuspocus
+	// closes the connection when onTokenSync throws; the other keys stay.
 	x.send(t, k1, syncpkg.EncodeAuthToken("bad"))
 	if f := readAuth(t, x, k1); f.AuthSub != syncpkg.AuthPermissionDenied {
 		t.Fatalf("refused refresh reply %+v", f)
 	}
-	// The closed key's update is not applied: it waits for a new token.
-	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "after the refusal")))
-	k3 := "doc\x00s3"
-	x.auth(t, k3, "dave", syncpkg.ScopeReadWrite)
-	hpSync(t, x, k3)
-	x.send(t, k3, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from dave")))
+	if f := readFor(t, x, k1, syncpkg.MessageClose); string(f.Payload) != "Unauthorized" {
+		t.Fatalf("close after the refusal %+v", f)
+	}
+	// A write the refused sender had in flight is dropped, also once the
+	// same key is authenticated again, by someone else: it never applies
+	// under the new token.
+	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "in flight")))
+	x.send(t, k1, syncpkg.EncodeAuthToken("frank"))
+	if f := readAuth(t, x, k1); f.AuthSub != syncpkg.AuthAuthenticated {
+		t.Fatalf("re-authentication reply %+v", f)
+	}
+	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from frank")))
 	got = log.wait(t, 4)
-	if len(got) != 4 || got[3].Context != "dave" {
+	if got[3].Context != "frank" || fmt.Sprint(hpValues(t, got[3].Update)) != "[from frank]" {
+		t.Fatalf("after re-authentication: %v %v", got[3].Context, hpValues(t, got[3].Update))
+	}
+	k3 := "doc\x00s3"
+	x.send(t, k3, syncpkg.EncodeAuthToken("dave"))
+	if f := readAuth(t, x, k3); f.AuthSub != syncpkg.AuthAuthenticated {
+		t.Fatalf("sibling auth %+v", f)
+	}
+	x.send(t, k3, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from dave")))
+	got = log.wait(t, 5)
+	time.Sleep(50 * time.Millisecond)
+	got = log.all()
+	if len(got) != 5 || got[4].Context != "dave" {
 		t.Fatalf("changes after the refusal: %v", contexts(got))
+	}
+	for _, c := range got {
+		if fmt.Sprint(hpValues(t, c.Update)) == "[in flight]" {
+			t.Fatalf("the refused sender's write applied, as %v", c.Context)
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if fmt.Sprint(refreshes) != fmt.Sprint([]string{k1 + "=carol", k2 + "=viewer"}) {
 		t.Errorf("refreshes %q", refreshes)
+	}
+}
+
+// readFor reads frames until one of type typ for key, skipping the traffic
+// of the socket's other keys.
+func readFor(t *testing.T, x *hpSocket, key string, typ syncpkg.MessageType) *syncpkg.Frame {
+	t.Helper()
+	for {
+		k, f := x.read(t)
+		if k == key && f.Type == typ {
+			return f
+		}
 	}
 }
 
