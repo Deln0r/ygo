@@ -58,10 +58,12 @@ const attribution = (() => {
   const d = JSON.parse(readFileSync(resolve(root, "testdata/attribution-fixtures.json"), "utf8"));
   return ["scripts", "decode", "updates", "docs", "fingerprints", "projections"].reduce((n, k) => n + d[k].length, 0);
 })();
-// The rendering checks: every rendering, diff and snapshot rendering.
+// The rendering checks: every rendering, diff and snapshot rendering
+// compared with yjs's JSON (not the cases where yjs throws).
 const rendering = (() => {
   const d = JSON.parse(readFileSync(resolve(root, "testdata/attribution-render-fixtures.json"), "utf8"));
-  return d.cases.reduce((n, c) => n + c.renders.length + c.diffs.length + c.snapshots.length, 0);
+  const ok = (xs) => xs.filter((x) => x.err === undefined).length;
+  return d.cases.reduce((n, c) => n + c.renders.length + ok(c.diffs) + ok(c.snapshots), 0);
 })();
 const total = v1Forward + v2Forward + reverse + feature;
 

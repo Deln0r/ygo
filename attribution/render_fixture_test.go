@@ -3,9 +3,12 @@ package attribution_test
 import (
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"reflect"
+	"sort"
+	"sync"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -19,6 +22,7 @@ type renderUpdate struct {
 	Author string  `json:"author"`
 	At     float64 `json:"at"`
 	Hex    string  `json:"hex"`
+	V2     bool    `json:"v2"`
 }
 
 type renderCase struct {
@@ -48,6 +52,74 @@ type renderCase struct {
 	} `json:"snapshots"`
 }
 
+// Where yjs throws, ygo's own output is pinned in
+// testdata/attribution-render-divergent.json (go test -update-divergent
+// rewrites it): a map key with no piece to render is left out.
+var updateDivergent = flag.Bool("update-divergent", false, "rewrite testdata/attribution-render-divergent.json")
+
+var divergent = struct {
+	sync.Mutex
+	loaded bool
+	want   map[string]json.RawMessage
+	got    map[string]json.RawMessage
+}{want: map[string]json.RawMessage{}, got: map[string]json.RawMessage{}}
+
+const divergentPath = "../testdata/attribution-render-divergent.json"
+
+// checkDivergent compares ygo's output for a case yjs throws on with the
+// pinned one, or records it with -update-divergent.
+func checkDivergent(t *testing.T, key string, got any) {
+	t.Helper()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	divergent.Lock()
+	defer divergent.Unlock()
+	if !divergent.loaded {
+		divergent.loaded = true
+		if b, err := os.ReadFile(divergentPath); err == nil {
+			if err := json.Unmarshal(b, &divergent.want); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	divergent.got[key] = raw
+	if *updateDivergent {
+		return
+	}
+	want, ok := divergent.want[key]
+	if !ok {
+		t.Errorf("%s: no pinned output (run with -update-divergent)", key)
+		return
+	}
+	if same, g, w := sameJSON(t, json.RawMessage(raw), want); !same {
+		t.Errorf("%s: output changed:\n now    %s\n pinned %s", key, g, w)
+	}
+}
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	code := m.Run()
+	if *updateDivergent && code == 0 {
+		keys := make([]string, 0, len(divergent.got))
+		for k := range divergent.got {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := map[string]json.RawMessage{}
+		for _, k := range keys {
+			out[k] = divergent.got[k]
+		}
+		b, _ := json.MarshalIndent(out, "", " ")
+		if err := os.WriteFile(divergentPath, append(b, '\n'), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			code = 1
+		}
+	}
+	os.Exit(code)
+}
+
 func loadRenderCases(t *testing.T) []renderCase {
 	t.Helper()
 	raw, err := os.ReadFile("../testdata/attribution-render-fixtures.json")
@@ -68,7 +140,11 @@ func applied(t *testing.T, ups []renderUpdate, gc bool) *ygo.Doc {
 	d := ygo.NewDocWithOptions(ygo.Options{DisableGC: !gc})
 	for _, u := range ups {
 		b, _ := hex.DecodeString(u.Hex)
-		if err := ygo.ApplyUpdate(d, b); err != nil {
+		apply := ygo.ApplyUpdate
+		if u.V2 {
+			apply = ygo.ApplyUpdateV2
+		}
+		if err := apply(d, b); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -82,7 +158,11 @@ func stampedMaps(t *testing.T, ups []renderUpdate) (ins, del *attribution.IdMap)
 	ins, del = attribution.NewIdMap(), attribution.NewIdMap()
 	for _, u := range ups {
 		b, _ := hex.DecodeString(u.Hex)
-		ids, err := attribution.UpdateIdRanges(b)
+		read := attribution.UpdateIdRanges
+		if u.V2 {
+			read = attribution.UpdateIdRangesV2
+		}
+		ids, err := read(b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,8 +223,13 @@ func TestRender_Fixtures(t *testing.T) {
 				opts := attribution.Options{RetainInserts: flag("retainInserts"), RetainDeletes: flag("retainDeletes"), Deep: flag("deep")}
 				switch r.Opts["itemsToRender"] {
 				case "last":
-					b, _ := hex.DecodeString(c.Updates[len(c.Updates)-1].Hex)
-					ids, err := attribution.UpdateIdRanges(b)
+					lastU := c.Updates[len(c.Updates)-1]
+					b, _ := hex.DecodeString(lastU.Hex)
+					read := attribution.UpdateIdRanges
+					if lastU.V2 {
+						read = attribution.UpdateIdRangesV2
+					}
+					ids, err := read(b)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -176,9 +261,8 @@ func TestDiffDocsToDelta_Fixtures(t *testing.T) {
 				if err != nil {
 					t.Fatalf("diff after %d (next gc %v): %v", df.PrevCount, df.NextGC, err)
 				}
-				// Where yjs throws (a map key with no piece to render), ygo
-				// leaves the key out; only that it renders is checked.
 				if df.Err != "" {
+					checkDivergent(t, fmt.Sprintf("%s|diff|%d|%v", c.Name, df.PrevCount, df.NextGC), got)
 					continue
 				}
 				if ok, g, w := sameJSON(t, got, df.JSON); !ok {
@@ -208,6 +292,7 @@ func TestRender_SnapshotFixtures(t *testing.T) {
 					t.Fatalf("snapshot %d: %v", i, err)
 				}
 				if sn.Err != "" {
+					checkDivergent(t, fmt.Sprintf("%s|snapshot|%d", c.Name, i), got)
 					continue
 				}
 				if ok, g, w := sameJSON(t, got, sn.JSON); !ok {

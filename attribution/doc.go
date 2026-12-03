@@ -60,19 +60,33 @@
 //     NoAttributions, Twoset (two IdMaps), StaticDiff (two documents) and
 //     SnapshotDiff (two snapshots); DiffDocsToDelta is yjs's
 //     diffDocsToDelta, what changed between two documents. Checked against
-//     yjs 14.0.0-16's JSON on 69 editing sessions
+//     yjs 14.0.0-16's JSON on 72 editing sessions
 //     (testdata/attribution-render-fixtures.json).
+//
+// A manager renders from several goroutines at once (it sorts its maps
+// when built; do not change them while it is in use). An IdSet or IdMap is
+// not safe for concurrent use, reads included: a read sorts it lazily.
+// Render reads the document under its read lock and returns values, the
+// JSON of nested types and subdocuments included, never references into
+// the document.
 //
 // Where rendering departs from yjs 14.0.0-16:
 //
 //   - Where yjs throws (a map key with no piece to render: a key whose
 //     deleted value the next document collected and the previous never
-//     had, in diffDocsToDelta; a key past a snapshot), Render leaves the
-//     key out.
+//     had, in diffDocsToDelta; a key whose current value is past a
+//     snapshot), Render leaves the key out. For the snapshot that hides the
+//     key's value at the snapshot too, since yjs's renderer looks only at a
+//     key's current item. ygo's output for these cases is pinned in
+//     testdata/attribution-render-divergent.json.
 //   - yjs's rendering can change a document's item content (after a
 //     snapshot rendering, another rendering of the same document repeats
 //     values) and its diff manager can change its own ranges while it
-//     reads; ygo renders without changing anything.
+//     reads; ygo's rendering writes neither.
+//   - A map value held as string content (which yjs's API does not write)
+//     renders its last character; yjs renders its last UTF-16 unit, half a
+//     surrogate pair for a character outside the BMP, which a Go string
+//     cannot hold.
 //   - StaticDiff is computed once; yjs's DiffAttributionManager follows
 //     both documents and supports suggestions (accept, reject), which are
 //     not ported.

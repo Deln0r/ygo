@@ -137,9 +137,13 @@ func emptyToNil(m map[string]any) map[string]any {
 	return m
 }
 
-// Equal is lib0's fun.equalityDeep for the values a delta holds:
+// Equal is lib0's fun.equalityDeep for the values a delta holds: the
+// same object is equal to itself (so a map holding NaN equals itself),
 // maps by keys and values, slices element by element, the rest by ==.
 func Equal(a, b any) bool {
+	if sameObject(a, b) {
+		return true
+	}
 	switch x := a.(type) {
 	case map[string]any:
 		y, ok := b.(map[string]any)
@@ -186,9 +190,35 @@ func attrsEqual(a, b map[string]any) bool {
 	return Equal(a, b)
 }
 
+// sameObject is JavaScript's === for objects and arrays: the same map or
+// the same slice (backing array and length).
+func sameObject(a, b any) bool {
+	switch a.(type) {
+	case map[string]any, []any:
+	default:
+		return false
+	}
+	if reflect.TypeOf(a) != reflect.TypeOf(b) {
+		return false
+	}
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	if va.IsNil() || vb.IsNil() {
+		return false
+	}
+	return va.Pointer() == vb.Pointer() && va.Len() == vb.Len()
+}
+
+// mod is lib0's modDeltaCheck: a delta marked done is read-only.
+func (d *Delta) mod() {
+	if d.done {
+		panic("delta: a delta marked done cannot be modified")
+	}
+}
+
 // InsertText is lib0's insert of a string: it extends the last op when
 // that is a text insert with equal format and attribution.
 func (d *Delta) InsertText(s string, format, attribution map[string]any) {
+	d.mod()
 	f := mergeAttrs(d.UsedAttributes, format)
 	a := mergeAttrs(d.UsedAttribution, attribution)
 	if n := len(d.Children); n > 0 {
@@ -206,6 +236,7 @@ func (d *Delta) InsertText(s string, format, attribution map[string]any) {
 // InsertValues is lib0's insert of an array: it extends the last op when
 // that is an array insert with equal format and attribution.
 func (d *Delta) InsertValues(vs []any, format, attribution map[string]any) {
+	d.mod()
 	f := mergeAttrs(d.UsedAttributes, format)
 	a := mergeAttrs(d.UsedAttribution, attribution)
 	if n := len(d.Children); n > 0 {
@@ -222,6 +253,7 @@ func (d *Delta) InsertValues(vs []any, format, attribution map[string]any) {
 
 // ModifyChild is lib0's modify: always a new op.
 func (d *Delta) ModifyChild(v *Delta, format, attribution map[string]any) {
+	d.mod()
 	f := mergeAttrs(d.UsedAttributes, format)
 	a := mergeAttrs(d.UsedAttribution, attribution)
 	d.Children = append(d.Children, Op{Kind: Modify, Value: v, Format: emptyToNil(f), Attribution: emptyToNil(a)})
@@ -230,6 +262,7 @@ func (d *Delta) ModifyChild(v *Delta, format, attribution map[string]any) {
 // RetainChildren is lib0's retain: it extends the last op when that is a
 // retain with deep-equal format and attribution.
 func (d *Delta) RetainChildren(n uint64, format, attribution map[string]any) {
+	d.mod()
 	f := mergeAttrs(d.UsedAttributes, format)
 	a := mergeAttrs(d.UsedAttribution, attribution)
 	if k := len(d.Children); k > 0 {
@@ -246,6 +279,7 @@ func (d *Delta) RetainChildren(n uint64, format, attribution map[string]any) {
 
 // DeleteChildren is lib0's delete: it extends a last delete.
 func (d *Delta) DeleteChildren(n uint64) {
+	d.mod()
 	if k := len(d.Children); k > 0 && d.Children[k-1].Kind == Delete {
 		d.Children[k-1].Len += n
 		return
@@ -256,6 +290,7 @@ func (d *Delta) DeleteChildren(n uint64) {
 }
 
 func (d *Delta) putAttr(op *AttrOp) {
+	d.mod()
 	if _, ok := d.attrs[op.Key]; !ok {
 		d.attrKeys = append(d.attrKeys, op.Key)
 	}
@@ -279,7 +314,8 @@ func (d *Delta) UpdateAttr(key string, v *Delta) {
 }
 
 // Done is lib0's done: it drops trailing retains without format and
-// attribution and marks the delta done.
+// attribution and marks the delta done; a done delta cannot be changed
+// (its builder methods panic, as lib0's throw).
 func (d *Delta) Done() *Delta {
 	if !d.done {
 		d.done = true
@@ -332,8 +368,12 @@ func (d *Delta) MarshalJSON() ([]byte, error) {
 func (op *AttrOp) write(b *bytes.Buffer) {
 	switch op.Kind {
 	case Set:
-		b.WriteString(`{"type":"insert","value":`)
-		writeJSON(b, op.Value)
+		// JSON.stringify leaves out a member holding undefined.
+		b.WriteString(`{"type":"insert"`)
+		if !isUndefined(op.Value) {
+			b.WriteString(`,"value":`)
+			writeJSON(b, op.Value)
+		}
 	case Unset:
 		b.WriteString(`{"type":"delete"`)
 	case Update:
@@ -346,7 +386,7 @@ func (op *AttrOp) write(b *bytes.Buffer) {
 		b.WriteString(`,"attribution":`)
 		writeJSON(b, op.Attribution)
 	}
-	if op.HasPrev {
+	if op.HasPrev && !isUndefined(op.PrevValue) {
 		b.WriteString(`,"prevValue":`)
 		writeJSON(b, op.PrevValue)
 	}

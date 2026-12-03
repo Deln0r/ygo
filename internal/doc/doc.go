@@ -413,6 +413,15 @@ func (d *Doc) Subdoc(guid string) *Doc {
 	return sub
 }
 
+// LookupSubdoc returns the subdocument registered under guid, without
+// creating one. Safe for concurrent use.
+func (d *Doc) LookupSubdoc(guid string) (*Doc, bool) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	sub, ok := d.subdocs[guid]
+	return sub, ok
+}
+
 // PutSubdoc registers an existing Doc as a subdocument under its GUID,
 // so later Subdoc / GetDoc lookups return the same instance. A no-op if
 // a different instance is already registered for that GUID.

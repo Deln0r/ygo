@@ -31,7 +31,7 @@ const toHex = (u8) => Buffer.from(u8).toString("hex");
 // A session: two documents, every transaction's update recorded with its
 // author and a time, delivered to the other document when sync() is
 // called (or at once with live = true).
-const session = () => {
+const session = (v2 = false) => {
   const docs = { alice: new Y.Doc(), bob: new Y.Doc() };
   docs.alice.clientID = 1;
   docs.bob.clientID = 2;
@@ -39,9 +39,9 @@ const session = () => {
   const pending = { alice: [], bob: [] };
   let clock = 1000;
   for (const [who, d] of Object.entries(docs)) {
-    d.on("update", (u, origin) => {
+    d.on(v2 ? "updateV2" : "update", (u, origin) => {
       if (origin === "sync") return;
-      log.push({ author: who, at: (clock += 10), hex: toHex(u) });
+      log.push(Object.assign({ author: who, at: (clock += 10), hex: toHex(u) }, v2 ? { v2: true } : {}));
       pending[who === "alice" ? "bob" : "alice"].push(u);
     });
   }
@@ -50,7 +50,7 @@ const session = () => {
     log,
     sync () {
       for (const who of ["alice", "bob"]) {
-        for (const u of pending[who]) Y.applyUpdate(docs[who], u, "sync");
+        for (const u of pending[who]) (v2 ? Y.applyUpdateV2 : Y.applyUpdate)(docs[who], u, "sync");
         pending[who] = [];
       }
     },
@@ -60,7 +60,7 @@ const session = () => {
 
 const fresh = (log, n, gc) => {
   const d = new Y.Doc({ gc });
-  for (const u of log.slice(0, n)) Y.applyUpdate(d, Buffer.from(u.hex, "hex"));
+  for (const u of log.slice(0, n)) (u.v2 ? Y.applyUpdateV2 : Y.applyUpdate)(d, Buffer.from(u.hex, "hex"));
   return d;
 };
 
@@ -68,7 +68,7 @@ const maps = (log) => {
   let inserts = I.createIdMap();
   let deletes = I.createIdMap();
   for (const u of log) {
-    const ids = I.readUpdateIdRanges(Buffer.from(u.hex, "hex"));
+    const ids = (u.v2 ? I.readUpdateIdRangesV2 : I.readUpdateIdRanges)(Buffer.from(u.hex, "hex"));
     inserts = I.mergeIdMaps([inserts, I.createIdMapFromIdSet(ids.inserts, [I.createAttributionItem("insert", u.author), I.createAttributionItem("insertedAt", u.at)])]);
     deletes = I.mergeIdMaps([deletes, I.createIdMapFromIdSet(ids.deletes, [I.createAttributionItem("delete", u.author), I.createAttributionItem("deletedAt", u.at)])]);
   }
@@ -99,7 +99,8 @@ const record = (name, s, roots, diffAt = []) => {
       // rest retained with their attributions (formats among them).
       {
         const d = fresh(s.log, s.log.length, gc);
-        const ids = I.readUpdateIdRanges(Buffer.from(s.log[s.log.length - 1].hex, "hex"));
+        const lastU = s.log[s.log.length - 1];
+        const ids = (lastU.v2 ? I.readUpdateIdRangesV2 : I.readUpdateIdRanges)(Buffer.from(lastU.hex, "hex"));
         const am = new I.TwosetAttributionManager(inserts, deletes);
         renders.push({ gc, root, type, am: "twoset", opts: { itemsToRender: "last" }, json: json(getRoot(d, root, type).getContent(am, { itemsToRender: I.mergeIdSets([ids.inserts, ids.deletes]) })) });
       }
@@ -288,6 +289,54 @@ const record = (name, s, roots, diffAt = []) => {
   bel.get(0).insert(5, " world");
   s.sync();
   record("xml: an element's attribute and text", s, [["x", "xmlFragment"]], [1]);
+}
+// 7b. Undefined map values set, replaced and deleted; a subdocument set,
+// overwritten and deleted.
+{
+  const s = session();
+  const a = s.docs.alice.getMap("m");
+  const b = s.docs.bob.getMap("m");
+  a.set("u", undefined);
+  a.set("v", 1);
+  a.set("d", new Y.Doc());
+  s.sync();
+  b.set("u", 2);
+  b.set("v", undefined);
+  b.set("d", new Y.Doc());
+  s.sync();
+  a.delete("v");
+  a.delete("d");
+  s.sync();
+  record("map: undefined values and subdocuments", s, [["m", "map"]], [1, 2]);
+}
+// 7c. XML: a numeric attribute from a peer, a hook, an element without a
+// name, shallow and deep.
+{
+  const s = session();
+  const f = s.docs.alice.getXmlFragment("x");
+  const el = new Y.XmlElement("P");
+  f.insert(0, [el]);
+  el.setAttribute("n", 1);
+  el.setAttribute("ok", true);
+  const hook = new Y.XmlHook("embed");
+  f.insert(1, [hook]);
+  hook.set("count", 1);
+  f.insert(2, [new Y.XmlElement("")]);
+  s.sync();
+  s.docs.bob.getXmlFragment("x").get(0).setAttribute("n", 2);
+  s.sync();
+  record("xml: non-string attributes, a hook, an element without a name", s, [["x", "xmlFragment"]], [1]);
+}
+// 7d. A format value holding NaN (V2 updates: V1 writes NaN as null): the
+// text around a deletion still merges, as the format object is the same.
+{
+  const s = session(true);
+  const a = s.docs.alice.getText("t");
+  a.insert(0, "axb", { x: NaN });
+  s.sync();
+  s.docs.bob.getText("t").delete(1, 1);
+  s.sync();
+  record("text: a NaN format value around a deletion (V2)", s, [["t", "text"]], [1]);
 }
 // 8. More than 50 pieces: typed one character at a time, every other one
 // formatted by the other author.

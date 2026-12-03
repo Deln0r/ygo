@@ -5,14 +5,16 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/attribution/delta"
+	"github.com/Deln0r/ygo/internal/anyval"
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/encoding"
 	"github.com/Deln0r/ygo/internal/store"
-	"github.com/Deln0r/ygo/internal/types"
 	"github.com/Deln0r/ygo/internal/utf16"
 )
 
@@ -30,11 +32,11 @@ type piece struct {
 	branch *block.Branch
 	n      uint64 // KindDeleted
 	key    string // KindFormat
+	guid   string // KindDoc
 }
 
 func pieceOf(c block.Content) piece {
-	p := piece{kind: c.Kind, str: c.Str, anys: c.Anys, bytes: c.Bytes, branch: c.Branch, n: c.DeletedLen, key: c.FormatKey}
-	return p
+	return piece{kind: c.Kind, str: c.Str, anys: c.Anys, bytes: c.Bytes, branch: c.Branch, n: c.DeletedLen, key: c.FormatKey, guid: c.DocGuid}
 }
 
 // length is the content's getLength: UTF-16 units of a string, values of
@@ -67,63 +69,83 @@ func (p piece) splice(offset uint64) (left, right piece) {
 	return left, right
 }
 
-// values is the content's getContent for the list renderer.
-func (p piece) values() []any {
+// renderer renders one call's types: the document whose lock is held
+// and the manager for this call.
+type renderer struct {
+	doc *ygo.Doc
+	am  Manager
+}
+
+// values is the content's getContent. A shared type or a subdocument is
+// given with its JSON computed now, while the document is locked.
+func (r *renderer) values(p piece) []any {
 	switch p.kind {
 	case block.KindAny:
 		return p.anys
 	case block.KindEmbed:
+		if len(p.anys) == 0 {
+			return []any{nil}
+		}
 		return []any{p.anys[0]}
 	case block.KindBinary:
 		return []any{p.bytes}
 	case block.KindType:
-		return []any{typeValue{p.branch}}
+		if p.branch == nil {
+			return []any{nil}
+		}
+		return []any{typeValue{p.branch, r.typeJSON(p.branch)}}
+	case block.KindDoc:
+		return []any{typeValue{nil, r.docJSON(p.guid)}}
 	case block.KindString:
+		// yjs splits by UTF-16 units; a Go string cannot hold half of a
+		// surrogate pair, so a character outside the BMP stays whole
+		// (docs/tech-debt.md).
 		out := make([]any, 0, len(p.str))
-		for _, r := range p.str {
-			out = append(out, string(r))
+		for _, c := range p.str {
+			out = append(out, string(c))
 		}
 		return out
 	}
 	return nil
 }
 
-// last is array.last(content.getContent()), and false where that is
+// last is array.last(content.getContent()), false where that is
 // undefined (no content).
-func (p piece) last() (any, bool) {
-	vs := p.values()
+func (r *renderer) last(p piece) (any, bool) {
+	vs := r.values(p)
 	if len(vs) == 0 {
 		return nil, false
 	}
 	return vs[len(vs)-1], true
 }
 
-// typeValue is a shared type inserted without rendering it deeply: its
-// JSON is the type's toJSON.
-type typeValue struct{ b *block.Branch }
+// typeValue is a shared type (or a subdocument) given by value: its JSON
+// is the type's toJSON, computed when it was read; b is kept for deep
+// rendering.
+type typeValue struct {
+	b    *block.Branch
+	json any
+}
 
-func (t typeValue) ToJSON() any { return typeJSON(t.b) }
+func (t typeValue) ToJSON() any { return t.json }
 
-// typeJSON is yjs's toJSON of a shared type: a text's string, an array of
-// its values, a map's live entries, an XML node's string.
-func typeJSON(b *block.Branch) any {
+// typeJSON is yjs 14's toJSON of a shared type, read without changing
+// anything: a text's string, an array of its values, a map's (or an XML
+// hook's) live entries, an XML node's string.
+func (r *renderer) typeJSON(b *block.Branch) any {
 	switch b.TypeRef {
-	case block.TypeRefText:
-		return types.NewText(b).String()
-	case block.TypeRefXmlText:
-		return types.NewXmlText(b).ToString()
-	case block.TypeRefXmlElement:
-		return types.NewXmlElement(b).ToString()
-	case block.TypeRefXmlFragment:
-		return types.NewXmlFragment(b).ToString()
-	case block.TypeRefMap:
+	case block.TypeRefText, block.TypeRefXmlText:
+		return textString(b)
+	case block.TypeRefXmlElement, block.TypeRefXmlFragment:
+		return r.xmlString(b)
+	case block.TypeRefMap, block.TypeRefXmlHook:
 		out := map[string]any{}
 		for _, k := range b.MapKeys() {
 			it := b.Map[k]
 			if it == nil || it.IsDeleted() {
 				continue
 			}
-			if v, ok := pieceOf(it.Content).last(); ok {
+			if v, ok := r.last(pieceOf(it.Content)); ok {
 				out[k] = jsonOf(v)
 			}
 		}
@@ -134,16 +156,139 @@ func typeJSON(b *block.Branch) any {
 		if it.IsDeleted() || !it.Content.IsCountable() {
 			continue
 		}
-		for _, v := range pieceOf(it.Content).values() {
+		for _, v := range r.values(pieceOf(it.Content)) {
 			out = append(out, jsonOf(v))
 		}
 	}
 	return out
 }
 
+// textString is yjs 14's YText.toString (an XmlText's too): the strings,
+// formatting left out.
+func textString(b *block.Branch) string {
+	var sb strings.Builder
+	for it := b.Start; it != nil; it = it.Right {
+		if !it.IsDeleted() && it.Content.IsCountable() && it.Content.Kind == block.KindString {
+			sb.WriteString(it.Content.Str)
+		}
+	}
+	return sb.String()
+}
+
+// xmlString is yjs 14's toString of an XML element (its node name in
+// lower case, every attribute by sorted name as JavaScript turns its value
+// into a string, its children) or fragment (its children).
+func (r *renderer) xmlString(b *block.Branch) string {
+	var sb strings.Builder
+	children := func() {
+		for it := b.Start; it != nil; it = it.Right {
+			if it.IsDeleted() || !it.Content.IsCountable() {
+				continue
+			}
+			for _, v := range r.values(pieceOf(it.Content)) {
+				if tv, ok := v.(typeValue); ok && tv.b != nil {
+					if tv.b.TypeRef == block.TypeRefXmlElement || tv.b.TypeRef == block.TypeRefXmlFragment {
+						sb.WriteString(r.xmlString(tv.b))
+						continue
+					}
+					if tv.b.TypeRef == block.TypeRefXmlText || tv.b.TypeRef == block.TypeRefText {
+						sb.WriteString(textString(tv.b))
+						continue
+					}
+				}
+				sb.WriteString(jsString(jsonOf(v)))
+			}
+		}
+	}
+	if b.TypeRef != block.TypeRefXmlElement {
+		children()
+		return sb.String()
+	}
+	name := strings.ToLower(b.Name)
+	sb.WriteString("<" + name)
+	keys := []string{}
+	for _, k := range b.MapKeys() {
+		if it := b.Map[k]; it != nil && !it.IsDeleted() {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		v, _ := r.last(pieceOf(b.Map[k].Content))
+		sb.WriteString(" " + k + `="` + jsString(jsonOf(v)) + `"`)
+	}
+	sb.WriteString(">")
+	children()
+	sb.WriteString("</" + name + ">")
+	return sb.String()
+}
+
+// jsString is String(v) in JavaScript, as a template literal turns an
+// attribute value into text.
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case block.Undefined:
+		return "undefined"
+	case string:
+		return x
+	case bool:
+		return strconv.FormatBool(x)
+	case block.BigInt:
+		return strconv.FormatInt(int64(x), 10)
+	case []byte:
+		parts := make([]string, len(x))
+		for i, c := range x {
+			parts[i] = strconv.Itoa(int(c))
+		}
+		return strings.Join(parts, ",")
+	case []any:
+		parts := make([]string, len(x))
+		for i, el := range x {
+			if !isNullish(el) {
+				parts[i] = jsString(el)
+			}
+		}
+		return strings.Join(parts, ",")
+	case map[string]any:
+		return "[object Object]"
+	}
+	if f, ok := number(v); ok {
+		switch {
+		case math.IsNaN(f):
+			return "NaN"
+		case math.IsInf(f, 1):
+			return "Infinity"
+		case math.IsInf(f, -1):
+			return "-Infinity"
+		}
+		return string(anyval.AppendStringify(nil, f))
+	}
+	return fmt.Sprint(v)
+}
+
+// docJSON is yjs's Doc.toJSON of the subdocument with guid: its root
+// types' JSON, read under its own lock; {} for one this process does not
+// hold (yjs's for a subdocument not loaded).
+func (r *renderer) docJSON(guid string) any {
+	out := map[string]any{}
+	sub, ok := r.doc.LookupSubdoc(guid)
+	if !ok || sub == r.doc {
+		return out
+	}
+	txn := sub.ReadTxn()
+	defer txn.Close()
+	sr := &renderer{doc: sub, am: r.am}
+	for name, b := range txn.RootBranches() {
+		out[name] = sr.typeJSON(b)
+	}
+	return out
+}
+
 func jsonOf(v any) any {
 	if t, ok := v.(typeValue); ok {
-		return t.ToJSON()
+		return t.json
 	}
 	return v
 }
@@ -196,8 +341,15 @@ type twoset struct{ inserts, deletes *IdMap }
 
 // Twoset is yjs's TwosetAttributionManager: inserted content attributed
 // by inserts, deleted content by deletes.
+//
+// It sorts the maps' ranges now (a read sorts them lazily), so that it
+// can then render from several goroutines at once; do not change the
+// maps while it is in use.
 func Twoset(inserts, deletes *IdMap) Manager {
-	return twoset{orEmptyMap(inserts), orEmptyMap(deletes)}
+	m := twoset{orEmptyMap(inserts), orEmptyMap(deletes)}
+	m.inserts.freeze()
+	m.deletes.freeze()
+	return m
 }
 
 func (m twoset) readContent(out []attributed, client, clock uint64, deleted bool, c piece, mode int) ([]attributed, error) {
@@ -223,7 +375,7 @@ func (m twoset) readContent(out []attributed, client, clock uint64, deleted bool
 type staticDiff struct {
 	inserts, deletes *IdMap
 	prev             *ygo.Doc
-	prevStore        *store.BlockStore // set while rendering, under prev's read lock
+	prevStore        *store.BlockStore // set on a render's own copy, under prev's read lock
 }
 
 // StaticDiff attributes what next has and prev does not: the IDs next
@@ -237,7 +389,10 @@ type staticDiff struct {
 func StaticDiff(prev, next *ygo.Doc) Manager {
 	ins := DiffIdSet(InsertSet(next, false), InsertSet(prev, false))
 	del := DiffIdSet(DeleteSet(next), DeleteSet(prev))
-	return &staticDiff{inserts: IdMapFromIdSet(ins, nil), deletes: IdMapFromIdSet(del, nil), prev: prev}
+	m := &staticDiff{inserts: IdMapFromIdSet(ins, nil), deletes: IdMapFromIdSet(del, nil), prev: prev}
+	m.inserts.freeze()
+	m.deletes.freeze()
+	return m
 }
 
 func (m *staticDiff) readContent(out []attributed, client, clock uint64, deleted bool, c piece, mode int) ([]attributed, error) {
@@ -337,35 +492,42 @@ type Shared interface{ Branch() *block.Branch }
 // Render is yjs 14's getContent(am, opts) of a shared type of d: its
 // content as a delta, with each insert and delete marked by its
 // attribution.
+//
+// Its ItemsToRender and DeletedItems are sorted first (a read of a set
+// sorts it lazily): a set must not be used by another goroutine meanwhile.
+// The delta holds values, not references into the document.
 func Render(d *ygo.Doc, t Shared, am Manager, opts Options) (*delta.Delta, error) {
+	opts.ItemsToRender.freeze()
+	opts.DeletedItems.freeze()
 	txn := d.ReadTxn()
 	defer txn.Close()
-	release, err := lockFor(am, d)
-	if err != nil {
-		return nil, err
-	}
+	am, release := forRender(am, d, txn)
 	defer release()
-	return renderBranch(t.Branch(), am, opts)
+	r := &renderer{doc: d, am: am}
+	return r.renderBranch(t.Branch(), opts)
 }
 
-// lockFor holds the previous document's read lock for a StaticDiff while
-// rendering next.
-func lockFor(am Manager, next *ygo.Doc) (func(), error) {
+// forRender gives a StaticDiff a copy of its own for this call, holding
+// the previous document's store under its read lock (or next's, already
+// held, when they are one document).
+func forRender(am Manager, next *ygo.Doc, nextTxn *doc.Transaction) (Manager, func()) {
 	m, ok := am.(*staticDiff)
 	if !ok {
-		return func() {}, nil
+		return am, func() {}
 	}
+	c := *m
 	if m.prev == next {
-		return nil, fmt.Errorf("attribution: StaticDiff of a document with itself")
+		c.prevStore = nextTxn.Store()
+		return &c, func() {}
 	}
 	txn := m.prev.ReadTxn()
-	m.prevStore = txn.Store()
-	return func() { m.prevStore = nil; txn.Close() }, nil
+	c.prevStore = txn.Store()
+	return &c, txn.Close
 }
 
-func renderBranch(b *block.Branch, am Manager, opts Options) (*delta.Delta, error) {
+func (r *renderer) renderBranch(b *block.Branch, opts Options) (*delta.Delta, error) {
 	var name *string
-	if b.TypeRef == block.TypeRefXmlElement {
+	if b.TypeRef == block.TypeRefXmlElement && b.Name != "" {
 		n := b.Name
 		name = &n
 	}
@@ -382,11 +544,11 @@ func renderBranch(b *block.Branch, am Manager, opts Options) (*delta.Delta, erro
 	if opts.modified != nil {
 		optsAll.modified = nil
 	}
-	if err := renderMap(d, b, renderAttrs, am, opts, optsAll); err != nil {
+	if err := r.renderMap(d, b, renderAttrs, opts, optsAll); err != nil {
 		return nil, err
 	}
 	if renderChildren {
-		if err := renderList(d, b, am, opts, optsAll); err != nil {
+		if err := r.renderList(d, b, opts, optsAll); err != nil {
 			return nil, err
 		}
 	}
@@ -394,9 +556,9 @@ func renderBranch(b *block.Branch, am Manager, opts Options) (*delta.Delta, erro
 }
 
 // renderMap is yjs 14's typeMapGetDelta.
-func renderMap(d *delta.Delta, b *block.Branch, keys *keySet, am Manager, opts, optsAll Options) error {
+func (r *renderer) renderMap(d *delta.Delta, b *block.Branch, keys *keySet, opts, optsAll Options) error {
 	one := func(it *block.Item, key string) error {
-		cs, err := am.readContent(nil, it.ID.Client, it.ID.Clock, it.IsDeleted(), pieceOf(it.Content), 1)
+		cs, err := r.am.readContent(nil, it.ID.Client, it.ID.Clock, it.IsDeleted(), pieceOf(it.Content), 1)
 		if err != nil {
 			return err
 		}
@@ -405,15 +567,15 @@ func renderMap(d *delta.Delta, b *block.Branch, keys *keySet, am Manager, opts, 
 		}
 		last := cs[len(cs)-1]
 		attribution := Attribution(last.attrs, last.deleted)
-		c, hasC := last.content.last()
+		c, hasC := r.last(last.content)
 		if last.deleted {
 			if opts.ItemsToRender == nil || opts.ItemsToRender.Has(it.LastID().Client, it.LastID().Clock) {
 				d.UnsetAttr(key, attribution, c, hasC)
 			}
 			return nil
 		}
-		if tv, ok := c.(typeValue); ok && opts.Deep && opts.modified != nil && opts.modified[tv.b] != nil {
-			sub, err := renderBranch(tv.b, am, opts)
+		if tv, ok := c.(typeValue); ok && tv.b != nil && opts.Deep && opts.modified != nil && opts.modified[tv.b] != nil {
+			sub, err := r.renderBranch(tv.b, opts)
 			if err != nil {
 				return err
 			}
@@ -427,10 +589,10 @@ func renderMap(d *delta.Delta, b *block.Branch, keys *keySet, am Manager, opts, 
 		var prev any
 		hasPrev := false
 		if prevItem != it && opts.ItemsToRender != nil && opts.ItemsToRender.Has(prevItem.LastID().Client, prevItem.LastID().Clock) {
-			prev, hasPrev = pieceOf(prevItem.Content).last()
+			prev, hasPrev = r.last(pieceOf(prevItem.Content))
 		}
-		if tv, ok := c.(typeValue); ok && opts.Deep {
-			sub, err := renderBranch(tv.b, am, optsAll)
+		if tv, ok := c.(typeValue); ok && tv.b != nil && opts.Deep {
+			sub, err := r.renderBranch(tv.b, optsAll)
 			if err != nil {
 				return err
 			}
@@ -463,7 +625,7 @@ func renderMap(d *delta.Delta, b *block.Branch, keys *keySet, am Manager, opts, 
 }
 
 // renderList is the list part of yjs 14's getContent.
-func renderList(d *delta.Delta, b *block.Branch, am Manager, opts, optsAll Options) error {
+func (r *renderer) renderList(d *delta.Delta, b *block.Branch, opts, optsAll Options) error {
 	currentAttributes := map[string]any{}
 	usingCurrent := false
 	changedAttributes := map[string]any{}
@@ -477,20 +639,20 @@ func renderList(d *delta.Delta, b *block.Branch, am Manager, opts, optsAll Optio
 		if opts.ItemsToRender != nil {
 			rslice := opts.ItemsToRender.Slice(it.ID.Client, it.ID.Clock, it.Len)
 			content := pieceOf(it.Content)
-			for ir, r := range rslice {
+			for ir, rg := range rslice {
 				cur := content
 				if ir != len(rslice)-1 {
-					cur, content = cur.splice(r.Len)
+					cur, content = cur.splice(rg.Len)
 				}
 				mode := 0
-				if r.Exists {
+				if rg.Exists {
 					mode = 2
 				}
-				if cs, err = am.readContent(cs, it.ID.Client, r.Clock, it.IsDeleted(), cur, mode); err != nil {
+				if cs, err = r.am.readContent(cs, it.ID.Client, rg.Clock, it.IsDeleted(), cur, mode); err != nil {
 					return err
 				}
 			}
-		} else if cs, err = am.readContent(cs, it.ID.Client, it.ID.Clock, it.IsDeleted(), pieceOf(it.Content), 1); err != nil {
+		} else if cs, err = r.am.readContent(cs, it.ID.Client, it.ID.Clock, it.IsDeleted(), pieceOf(it.Content), 1); err != nil {
 			return err
 		}
 		for _, c := range cs {
@@ -531,19 +693,19 @@ func renderList(d *delta.Delta, b *block.Branch, am Manager, opts, optsAll Optio
 					if (c.deleted && opts.RetainDeletes) || (!c.deleted && opts.RetainInserts) {
 						d.RetainChildren(c.content.length(), nil, orEmpty(attribution))
 					} else if opts.Deep && c.content.kind == block.KindType {
-						sub, err := renderBranch(c.content.branch, am, optsAll)
+						sub, err := r.renderBranch(c.content.branch, optsAll)
 						if err != nil {
 							return err
 						}
 						d.InsertValues([]any{sub}, nil, attribution)
 					} else {
-						d.InsertValues(c.content.values(), nil, attribution)
+						d.InsertValues(r.values(c.content), nil, attribution)
 					}
 				case renderDelete:
 					d.DeleteChildren(1)
 				case retainContent:
 					if c.content.kind == block.KindType && opts.modified != nil && opts.modified[c.content.branch] != nil {
-						sub, err := renderBranch(c.content.branch, am, opts)
+						sub, err := r.renderBranch(c.content.branch, opts)
 						if err != nil {
 							return err
 						}
@@ -838,13 +1000,13 @@ func DiffDocsToDelta(prev, next *ygo.Doc, am Manager) (*delta.Delta, error) {
 	deletesOnly := DiffIdSet(deleteDiff, insertDiff)
 	itemsToRender := MergeIdSets(insertsOnly, deleteDiff)
 
+	itemsToRender.freeze()
+	deletesOnly.freeze()
 	txn := next.ReadTxn()
 	defer txn.Close()
-	release, err := lockFor(am, next)
-	if err != nil {
-		return nil, err
-	}
+	am, release := forRender(am, next, txn)
 	defer release()
+	r := &renderer{doc: next, am: am}
 
 	changed := map[*block.Branch]*keySet{}
 	forEachItem(txn, itemsToRender, func(it *block.Item) {
@@ -877,7 +1039,7 @@ func DiffDocsToDelta(prev, next *ygo.Doc, am Manager) (*delta.Delta, error) {
 		if changed[b] == nil {
 			continue
 		}
-		sub, err := renderBranch(b, am, Options{ItemsToRender: itemsToRender, RetainDeletes: true, DeletedItems: deletesOnly, Deep: true, modified: changed})
+		sub, err := r.renderBranch(b, Options{ItemsToRender: itemsToRender, RetainDeletes: true, DeletedItems: deletesOnly, Deep: true, modified: changed})
 		if err != nil {
 			return nil, err
 		}
@@ -945,7 +1107,10 @@ func SnapshotDiff(prev, next ygo.Snapshot) Manager {
 	for c, k := range next.SV {
 		sv[c] = k
 	}
-	return &snapshotManager{nextSV: sv, nextDS: nextDS, attrs: MergeIdMaps(DiffIdMap(inserts, prevDS), deletes)}
+	m := &snapshotManager{nextSV: sv, nextDS: nextDS, attrs: MergeIdMaps(DiffIdMap(inserts, prevDS), deletes)}
+	m.nextDS.freeze()
+	m.attrs.freeze()
+	return m
 }
 
 // snapshotSet is a snapshot's delete set as an IdSet.

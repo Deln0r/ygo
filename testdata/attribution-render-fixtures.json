@@ -9032,6 +9032,2366 @@
    ]
   },
   {
+   "name": "map: undefined values and subdocuments",
+   "updates": [
+    {
+     "author": "alice",
+     "at": 1010,
+     "hex": "010101002801016d0175017f00"
+    },
+    {
+     "author": "alice",
+     "at": 1020,
+     "hex": "010101012801016d0176017d0100"
+    },
+    {
+     "author": "alice",
+     "at": 1030,
+     "hex": "010101022901016d01642464386430633936642d323063662d343538382d393132662d356239316663623236623961760000"
+    },
+    {
+     "author": "bob",
+     "at": 1040,
+     "hex": "01010200a80100017d020101010001"
+    },
+    {
+     "author": "bob",
+     "at": 1050,
+     "hex": "01010201a80101017f0101010101"
+    },
+    {
+     "author": "bob",
+     "at": 1060,
+     "hex": "01010202a901022465313231333032632d346539332d346161342d613339642d36353738353439636165306476000101010201"
+    },
+    {
+     "author": "alice",
+     "at": 1070,
+     "hex": "000102010101"
+    },
+    {
+     "author": "alice",
+     "at": 1080,
+     "hex": "000102010201"
+    }
+   ],
+   "renders": [
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2
+       },
+       "v": {
+        "type": "delete"
+       },
+       "d": {
+        "type": "delete",
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": false,
+     "root": "m",
+     "type": "map",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete"
+       },
+       "d": {
+        "type": "delete",
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        }
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        }
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        }
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1070
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        }
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2
+       },
+       "v": {
+        "type": "delete"
+       },
+       "d": {
+        "type": "delete"
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": [
+          "alice"
+         ],
+         "deletedAt": 1080
+        }
+       }
+      }
+     }
+    },
+    {
+     "gc": true,
+     "root": "m",
+     "type": "map",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": [
+          "bob"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       "v": {
+        "type": "delete"
+       },
+       "d": {
+        "type": "delete"
+       }
+      }
+     }
+    }
+   ],
+   "diffs": [
+    {
+     "prevCount": 1,
+     "nextGC": false,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "m": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "attrs": {
+          "u": {
+           "type": "insert",
+           "value": 2,
+           "attribution": {
+            "insert": []
+           }
+          },
+          "v": {
+           "type": "delete",
+           "attribution": {
+            "delete": []
+           }
+          },
+          "d": {
+           "type": "delete",
+           "attribution": {
+            "delete": []
+           },
+           "prevValue": {}
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 1,
+     "nextGC": true,
+     "err": "Cannot destructure property 'deleted' of 'cs[(cs.length - 1)]' as it is undefined."
+    },
+    {
+     "prevCount": 2,
+     "nextGC": false,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "m": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "attrs": {
+          "u": {
+           "type": "insert",
+           "value": 2,
+           "attribution": {
+            "insert": []
+           }
+          },
+          "v": {
+           "type": "delete",
+           "attribution": {
+            "delete": []
+           }
+          },
+          "d": {
+           "type": "delete",
+           "attribution": {
+            "delete": []
+           },
+           "prevValue": {}
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 2,
+     "nextGC": true,
+     "err": "Cannot destructure property 'deleted' of 'cs[(cs.length - 1)]' as it is undefined."
+    }
+   ],
+   "snapshots": [
+    {
+     "prevCount": 1,
+     "root": "m",
+     "type": "map",
+     "both": true,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": []
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": []
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": []
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 1,
+     "root": "m",
+     "type": "map",
+     "both": false,
+     "err": "Cannot destructure property 'deleted' of 'cs[(cs.length - 1)]' as it is undefined."
+    },
+    {
+     "prevCount": 2,
+     "root": "m",
+     "type": "map",
+     "both": true,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "u": {
+        "type": "insert",
+        "value": 2,
+        "attribution": {
+         "insert": []
+        }
+       },
+       "v": {
+        "type": "delete",
+        "attribution": {
+         "delete": []
+        }
+       },
+       "d": {
+        "type": "delete",
+        "attribution": {
+         "delete": []
+        },
+        "prevValue": {}
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 2,
+     "root": "m",
+     "type": "map",
+     "both": false,
+     "err": "Cannot destructure property 'deleted' of 'cs[(cs.length - 1)]' as it is undefined."
+    }
+   ]
+  },
+  {
+   "name": "xml: non-string attributes, a hook, an element without a name",
+   "updates": [
+    {
+     "author": "alice",
+     "at": 1010,
+     "hex": "010101000701017803015000"
+    },
+    {
+     "author": "alice",
+     "at": 1020,
+     "hex": "0101010128000100016e017d0100"
+    },
+    {
+     "author": "alice",
+     "at": 1030,
+     "hex": "0101010228000100026f6b017800"
+    },
+    {
+     "author": "alice",
+     "at": 1040,
+     "hex": "010101038701000505656d62656400"
+    },
+    {
+     "author": "alice",
+     "at": 1050,
+     "hex": "010101042800010305636f756e74017d0100"
+    },
+    {
+     "author": "alice",
+     "at": 1060,
+     "hex": "01010105870103030000"
+    },
+    {
+     "author": "bob",
+     "at": 1070,
+     "hex": "01010200a80101017d020101010101"
+    }
+   ],
+   "renders": [
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "count": 1
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         "<></>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "count": 1
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         "<></>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta",
+          "name": "P",
+          "attrs": {
+           "n": {
+            "type": "insert",
+            "value": 2,
+            "attribution": {
+             "insert": [
+              "bob"
+             ],
+             "insertedAt": 1070
+            }
+           },
+           "ok": {
+            "type": "insert",
+            "value": true,
+            "attribution": {
+             "insert": [
+              "alice"
+             ],
+             "insertedAt": 1030
+            }
+           }
+          }
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta",
+          "attrs": {
+           "count": {
+            "type": "insert",
+            "value": 1,
+            "attribution": {
+             "insert": [
+              "alice"
+             ],
+             "insertedAt": 1050
+            }
+           }
+          }
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta"
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>",
+         {
+          "count": 1
+         },
+         "<></>"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta"
+     }
+    },
+    {
+     "gc": false,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta"
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "count": 1
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         "<></>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "count": 1
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         "<></>"
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta",
+          "name": "P",
+          "attrs": {
+           "n": {
+            "type": "insert",
+            "value": 2,
+            "attribution": {
+             "insert": [
+              "bob"
+             ],
+             "insertedAt": 1070
+            }
+           },
+           "ok": {
+            "type": "insert",
+            "value": true,
+            "attribution": {
+             "insert": [
+              "alice"
+             ],
+             "insertedAt": 1030
+            }
+           }
+          }
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta",
+          "attrs": {
+           "count": {
+            "type": "insert",
+            "value": 1,
+            "attribution": {
+             "insert": [
+              "alice"
+             ],
+             "insertedAt": 1050
+            }
+           }
+          }
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1040
+        }
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "type": "delta"
+         }
+        ],
+        "attribution": {
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1060
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>",
+         {
+          "count": 1
+         },
+         "<></>"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta"
+     }
+    },
+    {
+     "gc": true,
+     "root": "x",
+     "type": "xmlFragment",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta"
+     }
+    }
+   ],
+   "diffs": [
+    {
+     "prevCount": 1,
+     "nextGC": false,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "x": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "children": [
+          {
+           "type": "modify",
+           "value": {
+            "type": "delta",
+            "name": "P",
+            "attrs": {
+             "n": {
+              "type": "insert",
+              "value": 2,
+              "attribution": {
+               "insert": []
+              }
+             },
+             "ok": {
+              "type": "insert",
+              "value": true,
+              "attribution": {
+               "insert": []
+              }
+             }
+            }
+           }
+          },
+          {
+           "type": "insert",
+           "insert": [
+            {
+             "type": "delta",
+             "attrs": {
+              "count": {
+               "type": "insert",
+               "value": 1,
+               "attribution": {
+                "insert": []
+               }
+              }
+             }
+            },
+            {
+             "type": "delta"
+            }
+           ],
+           "attribution": {
+            "insert": []
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 1,
+     "nextGC": true,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "x": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "children": [
+          {
+           "type": "modify",
+           "value": {
+            "type": "delta",
+            "name": "P",
+            "attrs": {
+             "n": {
+              "type": "insert",
+              "value": 2,
+              "attribution": {
+               "insert": []
+              }
+             },
+             "ok": {
+              "type": "insert",
+              "value": true,
+              "attribution": {
+               "insert": []
+              }
+             }
+            }
+           }
+          },
+          {
+           "type": "insert",
+           "insert": [
+            {
+             "type": "delta",
+             "attrs": {
+              "count": {
+               "type": "insert",
+               "value": 1,
+               "attribution": {
+                "insert": []
+               }
+              }
+             }
+            },
+            {
+             "type": "delta"
+            }
+           ],
+           "attribution": {
+            "insert": []
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "snapshots": [
+    {
+     "prevCount": 1,
+     "root": "x",
+     "type": "xmlFragment",
+     "both": true,
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ]
+       },
+       {
+        "type": "insert",
+        "insert": [
+         {
+          "count": 1
+         },
+         "<></>"
+        ],
+        "attribution": {
+         "insert": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "prevCount": 1,
+     "root": "x",
+     "type": "xmlFragment",
+     "both": false,
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": [
+         "<p n=\"2\" ok=\"true\"></p>"
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "text: a NaN format value around a deletion (V2)",
+   "updates": [
+    {
+     "author": "alice",
+     "at": 1010,
+     "hex": "00020002024101020006000506008400860b0674786178627841000301010100000103007b7ff80000000000007e00",
+     "v2": true
+    },
+    {
+     "author": "bob",
+     "at": 1020,
+     "hex": "0000000000000100000000000101010200",
+     "v2": true
+    }
+   ],
+   "renders": [
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "x",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "delete": [
+          "bob"
+         ],
+         "deletedAt": 1020
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "x",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "delete": [
+          "bob"
+         ],
+         "deletedAt": 1020
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "delete": [
+          "bob"
+         ],
+         "deletedAt": 1020
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "x",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "delete": [
+          "bob"
+         ],
+         "deletedAt": 1020
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "ab",
+        "format": {
+         "x": null
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "x",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "delete": [
+          "bob"
+         ],
+         "deletedAt": 1020
+        }
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": false,
+     "root": "t",
+     "type": "text",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "retainInserts": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "retainDeletes": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "deep": true
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010,
+         "insert": [
+          "alice"
+         ],
+         "insertedAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "none",
+     "opts": {},
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "ab",
+        "format": {
+         "x": null
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twoset",
+     "opts": {
+      "itemsToRender": "last"
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       }
+      ]
+     }
+    },
+    {
+     "gc": true,
+     "root": "t",
+     "type": "text",
+     "am": "twosetInsertsOnly",
+     "opts": {
+      "itemsToRender": "deleteSet"
+     },
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       },
+       {
+        "delete": 1
+       },
+       {
+        "type": "retain",
+        "retain": 1,
+        "attribution": {
+         "format": {
+          "x": [
+           "alice"
+          ]
+         },
+         "formatAt": 1010
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "diffs": [
+    {
+     "prevCount": 1,
+     "nextGC": false,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "t": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "children": [
+          {
+           "type": "retain",
+           "retain": 1
+          },
+          {
+           "type": "retain",
+           "retain": 1,
+           "format": {
+            "x": null
+           },
+           "attribution": {
+            "delete": []
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "prevCount": 1,
+     "nextGC": true,
+     "json": {
+      "type": "delta",
+      "attrs": {
+       "t": {
+        "type": "modify",
+        "value": {
+         "type": "delta",
+         "children": [
+          {
+           "type": "retain",
+           "retain": 1
+          },
+          {
+           "type": "retain",
+           "retain": 1,
+           "format": {
+            "x": null
+           },
+           "attribution": {
+            "delete": []
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "snapshots": [
+    {
+     "prevCount": 1,
+     "root": "t",
+     "type": "text",
+     "both": true,
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "a",
+        "format": {
+         "x": null
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "x",
+        "format": {
+         "x": null
+        },
+        "attribution": {
+         "delete": []
+        }
+       },
+       {
+        "type": "insert",
+        "insert": "b",
+        "format": {
+         "x": null
+        }
+       }
+      ]
+     }
+    },
+    {
+     "prevCount": 1,
+     "root": "t",
+     "type": "text",
+     "both": false,
+     "json": {
+      "type": "delta",
+      "children": [
+       {
+        "type": "insert",
+        "insert": "axb",
+        "format": {
+         "x": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "name": "text: more than 50 pieces",
    "updates": [
     {

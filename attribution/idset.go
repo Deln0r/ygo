@@ -96,6 +96,17 @@ func (s *IdSet) remove(client uint64) {
 	s.order = slices.DeleteFunc(s.order, func(c uint64) bool { return c == client })
 }
 
+// freeze sorts and merges every client's ranges, so that later reads do
+// not (a read sorts lazily, which is a write).
+func (s *IdSet) freeze() {
+	if s == nil {
+		return
+	}
+	for _, r := range s.clients {
+		r.get()
+	}
+}
+
 // IsEmpty reports whether the set has no client.
 func (s *IdSet) IsEmpty() bool { return s == nil || len(s.clients) == 0 }
 

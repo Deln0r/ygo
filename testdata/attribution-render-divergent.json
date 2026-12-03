@@ -1,0 +1,203 @@
+{
+ "map: set, overwrite, delete, nested|diff|1|true": {
+  "type": "delta",
+  "attrs": {
+   "m": {
+    "type": "modify",
+    "value": {
+     "type": "delta",
+     "attrs": {
+      "a": {
+       "type": "insert",
+       "value": 3,
+       "attribution": {
+        "insert": []
+       }
+      },
+      "c": {
+       "type": "modify",
+       "value": {
+        "type": "delta",
+        "children": [
+         {
+          "type": "insert",
+          "insert": [
+           "x",
+           "y"
+          ],
+          "attribution": {
+           "insert": []
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "map: set, overwrite, delete, nested|snapshot|1": {
+  "type": "delta"
+ },
+ "map: set, overwrite, delete, nested|snapshot|3": {
+  "type": "delta",
+  "attrs": {
+   "b": {
+    "type": "insert",
+    "value": "two"
+   }
+  }
+ },
+ "map: set, overwrite, delete, nested|snapshot|5": {
+  "type": "delta",
+  "attrs": {
+   "a": {
+    "type": "insert",
+    "value": 3
+   },
+   "b": {
+    "type": "insert",
+    "value": "two"
+   }
+  }
+ },
+ "map: undefined values and subdocuments|diff|1|true": {
+  "type": "delta",
+  "attrs": {
+   "m": {
+    "type": "modify",
+    "value": {
+     "type": "delta",
+     "attrs": {
+      "u": {
+       "type": "insert",
+       "value": 2,
+       "attribution": {
+        "insert": []
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "map: undefined values and subdocuments|diff|2|true": {
+  "type": "delta",
+  "attrs": {
+   "m": {
+    "type": "modify",
+    "value": {
+     "type": "delta",
+     "attrs": {
+      "u": {
+       "type": "insert",
+       "value": 2,
+       "attribution": {
+        "insert": []
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "map: undefined values and subdocuments|snapshot|1": {
+  "type": "delta"
+ },
+ "map: undefined values and subdocuments|snapshot|3": {
+  "type": "delta"
+ },
+ "random map session 1|diff|0|true": {
+  "type": "delta",
+  "attrs": {
+   "m": {
+    "type": "modify",
+    "value": {
+     "type": "delta",
+     "attrs": {
+      "k1": {
+       "type": "insert",
+       "value": 41,
+       "attribution": {
+        "insert": []
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "random map session 1|snapshot|1": {
+  "type": "delta"
+ },
+ "random map session 2|snapshot|1": {
+  "type": "delta"
+ },
+ "random map session 3|snapshot|1": {
+  "type": "delta",
+  "attrs": {
+   "k3": {
+    "type": "insert",
+    "value": 53
+   }
+  }
+ },
+ "random map session 4|snapshot|1": {
+  "type": "delta"
+ },
+ "random map session 6|snapshot|1": {
+  "type": "delta"
+ },
+ "random map session 7|diff|0|true": {
+  "type": "delta",
+  "attrs": {
+   "m": {
+    "type": "modify",
+    "value": {
+     "type": "delta",
+     "attrs": {
+      "k1": {
+       "type": "insert",
+       "value": 11,
+       "attribution": {
+        "insert": []
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "random map session 7|snapshot|1": {
+  "type": "delta"
+ },
+ "random map session 8|snapshot|1": {
+  "type": "delta",
+  "attrs": {
+   "k3": {
+    "type": "insert",
+    "value": 36
+   },
+   "k1": {
+    "type": "delete",
+    "prevValue": 19
+   },
+   "k0": {
+    "type": "insert",
+    "value": [
+     2
+    ]
+   }
+  }
+ },
+ "random map session 9|snapshot|1": {
+  "type": "delta",
+  "attrs": {
+   "k1": {
+    "type": "insert",
+    "value": 96
+   }
+  }
+ }
+}

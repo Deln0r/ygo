@@ -245,6 +245,17 @@ func (m *IdMap) set(client uint64, r *attrRanges) {
 	m.clients[client] = r
 }
 
+// freeze sorts, splits and merges every client's ranges, so that later
+// reads do not (a read does it lazily, which is a write).
+func (m *IdMap) freeze() {
+	if m == nil {
+		return
+	}
+	for _, r := range m.clients {
+		r.get()
+	}
+}
+
 // IsEmpty reports whether the map has no client.
 func (m *IdMap) IsEmpty() bool { return m == nil || len(m.clients) == 0 }
 
