@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.58.1] - 2026-12-03
+
 ### Fixed
 
 - **A panic in a callback of a commit left the document locked for good.** `Commit` released the document's write lock with a plain statement at its end, so a panic from an observer, an after-transaction handler, an `OnUpdate` / `OnUpdateV2` / `OnSubdocs` handler or the work an UndoManager queues left the lock held: every later transaction, read and encode on that document blocked forever. On a server that is the document and every connection to it. The lock is now released on every exit, a panic from ygo itself included, and opening a transaction whose queued work panics releases it too.
@@ -2901,6 +2903,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.58.1]: https://github.com/Deln0r/ygo/releases/tag/v1.58.1
 [1.58.0]: https://github.com/Deln0r/ygo/releases/tag/v1.58.0
 [1.57.1]: https://github.com/Deln0r/ygo/releases/tag/v1.57.1
 [1.57.0]: https://github.com/Deln0r/ygo/releases/tag/v1.57.0

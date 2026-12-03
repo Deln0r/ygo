@@ -537,7 +537,8 @@
 
 - **Where:** `TransactionMut.Commit`, `Doc.OnAfterTransaction`, `Doc.OnUpdate`, `Doc.OnUpdateV2`, `Doc.OnSubdocs`.
 - **What:** yjs calls observers with `callAll` (every one runs, the last exception goes on), and so does ygo. Document events in yjs (`afterTransaction`, `update`, `updateV2`, `subdocs`) go through lib0's `Observable.emit`, which stops at the first throwing listener; a throwing `update` listener also skips the rest of yjs's cleanup and leaves the document unable to clean up later transactions. ygo runs every handler of those events, finishes the commit and its follow-ups, releases the lock and then re-raises the last panic. Only the handlers' behaviour after a panic differs; the bytes, the order and the format cleanup decision are yjs's.
-- **When to address:** not planned: stopping at the first handler would lose updates for persistence and relays registered after it.
+- **Also:** `runtime.Goexit` in a callback (a test helper's `t.FailNow`, say) cannot be stopped: the goroutine ends and the lock is released, but the rest of that commit (the other callbacks, the update handlers, the follow-ups) does not run, and a server path that applied the update does not forward it.
+- **When to address:** not planned: stopping at the first handler would lose updates for persistence and relays registered after it; Goexit is the goroutine's own decision.
 
 ### MergeUpdates follows yjs where yjs hides text
 
