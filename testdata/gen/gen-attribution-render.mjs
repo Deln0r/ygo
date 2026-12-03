@@ -298,11 +298,11 @@ const record = (name, s, roots, diffAt = []) => {
   const b = s.docs.bob.getMap("m");
   a.set("u", undefined);
   a.set("v", 1);
-  a.set("d", new Y.Doc());
+  a.set("d", new Y.Doc({ guid: "subdoc-a" })); // fixed GUIDs: the file stays the same
   s.sync();
   b.set("u", 2);
   b.set("v", undefined);
-  b.set("d", new Y.Doc());
+  b.set("d", new Y.Doc({ guid: "subdoc-b" }));
   s.sync();
   a.delete("v");
   a.delete("d");
