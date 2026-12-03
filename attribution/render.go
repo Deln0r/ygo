@@ -33,6 +33,10 @@ type piece struct {
 	n      uint64 // KindDeleted
 	key    string // KindFormat
 	guid   string // KindDoc
+	// owner is the document a KindDoc piece's GUID is registered with:
+	// nil for the rendered document, prev for content StaticDiff read
+	// back from it.
+	owner *ygo.Doc
 }
 
 func pieceOf(c block.Content) piece {
@@ -74,6 +78,70 @@ func (p piece) splice(offset uint64) (left, right piece) {
 type renderer struct {
 	doc *ygo.Doc
 	am  Manager
+	// docs are the subdocuments met, read once the document's lock is
+	// released (fillDocs): holding a parent's lock while taking a child's
+	// can deadlock against a child transaction that updates the parent.
+	docs []*docCell
+}
+
+// docCell is a subdocument's JSON, filled after the render.
+type docCell struct {
+	owner *ygo.Doc
+	guid  string
+	json  any
+}
+
+func (c *docCell) ToJSON() any { return c.json }
+
+// fillDocs reads each subdocument met, under its own lock and no other,
+// and the subdocuments those hold in turn.
+func (r *renderer) fillDocs() {
+	seen := map[*ygo.Doc]bool{r.doc: true}
+	for i := 0; i < len(r.docs); i++ {
+		c := r.docs[i]
+		out := map[string]any{}
+		c.json = out
+		sub, ok := c.owner.LookupSubdoc(c.guid)
+		if !ok || seen[sub] {
+			continue
+		}
+		seen[sub] = true
+		txn := sub.ReadTxn()
+		sr := &renderer{doc: sub, am: r.am}
+		for name, b := range txn.RootBranches() {
+			if v, ok := sr.rootJSON(b); ok {
+				out[name] = v
+			}
+		}
+		txn.Close()
+		r.docs = append(r.docs, sr.docs...)
+	}
+}
+
+// rootJSON is a subdocument root's toJSON. ygo does not record which kind
+// of type an application asked a root to be (yjs renders a root nobody
+// asked for as nothing), so the kind comes from the content: a text's
+// string when it holds strings, a map's entries when it holds keys only,
+// an array otherwise; an empty root is left out.
+func (r *renderer) rootJSON(b *block.Branch) (any, bool) {
+	switch b.TypeRef {
+	case block.TypeRefText, block.TypeRefXmlText, block.TypeRefXmlElement, block.TypeRefXmlFragment, block.TypeRefXmlHook:
+		return r.typeJSON(b), true
+	}
+	if b.Start == nil && len(b.MapKeys()) == 0 {
+		return nil, false
+	}
+	if b.Start == nil {
+		m := *b
+		m.TypeRef = block.TypeRefMap
+		return r.typeJSON(&m), true
+	}
+	for it := b.Start; it != nil; it = it.Right {
+		if it.Content.Kind == block.KindString {
+			return textString(b), true
+		}
+	}
+	return r.typeJSON(b), true
 }
 
 // values is the content's getContent. A shared type or a subdocument is
@@ -95,7 +163,13 @@ func (r *renderer) values(p piece) []any {
 		}
 		return []any{typeValue{p.branch, r.typeJSON(p.branch)}}
 	case block.KindDoc:
-		return []any{typeValue{nil, r.docJSON(p.guid)}}
+		owner := p.owner
+		if owner == nil {
+			owner = r.doc
+		}
+		c := &docCell{owner: owner, guid: p.guid}
+		r.docs = append(r.docs, c)
+		return []any{typeValue{nil, c}}
 	case block.KindString:
 		// yjs splits by UTF-16 units; a Go string cannot hold half of a
 		// surrogate pair, so a character outside the BMP stays whole
@@ -186,17 +260,7 @@ func (r *renderer) xmlString(b *block.Branch) string {
 				continue
 			}
 			for _, v := range r.values(pieceOf(it.Content)) {
-				if tv, ok := v.(typeValue); ok && tv.b != nil {
-					if tv.b.TypeRef == block.TypeRefXmlElement || tv.b.TypeRef == block.TypeRefXmlFragment {
-						sb.WriteString(r.xmlString(tv.b))
-						continue
-					}
-					if tv.b.TypeRef == block.TypeRefXmlText || tv.b.TypeRef == block.TypeRefText {
-						sb.WriteString(textString(tv.b))
-						continue
-					}
-				}
-				sb.WriteString(jsString(jsonOf(v)))
+				sb.WriteString(valueString(v))
 			}
 		}
 	}
@@ -215,7 +279,7 @@ func (r *renderer) xmlString(b *block.Branch) string {
 	slices.Sort(keys)
 	for _, k := range keys {
 		v, _ := r.last(pieceOf(b.Map[k].Content))
-		sb.WriteString(" " + k + `="` + jsString(jsonOf(v)) + `"`)
+		sb.WriteString(" " + k + `="` + valueString(v) + `"`)
 	}
 	sb.WriteString(">")
 	children()
@@ -223,8 +287,26 @@ func (r *renderer) xmlString(b *block.Branch) string {
 	return sb.String()
 }
 
-// jsString is String(v) in JavaScript, as a template literal turns an
-// attribute value into text.
+// valueString is a template literal's String(v) of a value read from a
+// document: a text or an XML node by its toString (computed already, as
+// its JSON), any other shared type or subdocument "[object Object]" (yjs
+// gives them no toString), a plain value by jsString.
+func valueString(v any) string {
+	if tv, ok := v.(typeValue); ok {
+		if tv.b != nil {
+			switch tv.b.TypeRef {
+			case block.TypeRefText, block.TypeRefXmlText, block.TypeRefXmlElement, block.TypeRefXmlFragment:
+				if str, ok := tv.json.(string); ok {
+					return str
+				}
+			}
+		}
+		return "[object Object]"
+	}
+	return jsString(v)
+}
+
+// jsString is String(v) in JavaScript for a plain value.
 func jsString(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -266,24 +348,6 @@ func jsString(v any) string {
 		return string(anyval.AppendStringify(nil, f))
 	}
 	return fmt.Sprint(v)
-}
-
-// docJSON is yjs's Doc.toJSON of the subdocument with guid: its root
-// types' JSON, read under its own lock; {} for one this process does not
-// hold (yjs's for a subdocument not loaded).
-func (r *renderer) docJSON(guid string) any {
-	out := map[string]any{}
-	sub, ok := r.doc.LookupSubdoc(guid)
-	if !ok || sub == r.doc {
-		return out
-	}
-	txn := sub.ReadTxn()
-	defer txn.Close()
-	sr := &renderer{doc: sub, am: r.am}
-	for name, b := range txn.RootBranches() {
-		out[name] = sr.typeJSON(b)
-	}
-	return out
 }
 
 func jsonOf(v any) any {
@@ -448,6 +512,7 @@ func (m *staticDiff) prevContent(client, clock uint64) (piece, error) {
 		return piece{}, fmt.Errorf("attribution: the previous document no longer holds the deleted content at (%d, %d) (garbage collected)", client, clock)
 	}
 	p := pieceOf(cell.Item.Content)
+	p.owner = m.prev
 	if d := clock - cell.Item.ID.Clock; d > 0 {
 		_, p = p.splice(d)
 	}
@@ -499,12 +564,20 @@ type Shared interface{ Branch() *block.Branch }
 func Render(d *ygo.Doc, t Shared, am Manager, opts Options) (*delta.Delta, error) {
 	opts.ItemsToRender.freeze()
 	opts.DeletedItems.freeze()
-	txn := d.ReadTxn()
-	defer txn.Close()
-	am, release := forRender(am, d, txn)
-	defer release()
-	r := &renderer{doc: d, am: am}
-	return r.renderBranch(t.Branch(), opts)
+	var r *renderer
+	out, err := func() (*delta.Delta, error) {
+		txn := d.ReadTxn()
+		defer txn.Close()
+		m, release := forRender(am, d, txn)
+		defer release()
+		r = &renderer{doc: d, am: m}
+		return r.renderBranch(t.Branch(), opts)
+	}()
+	if err != nil {
+		return nil, err
+	}
+	r.fillDocs()
+	return out, nil
 }
 
 // forRender gives a StaticDiff a copy of its own for this call, holding
@@ -1002,11 +1075,24 @@ func DiffDocsToDelta(prev, next *ygo.Doc, am Manager) (*delta.Delta, error) {
 
 	itemsToRender.freeze()
 	deletesOnly.freeze()
-	txn := next.ReadTxn()
-	defer txn.Close()
-	am, release := forRender(am, next, txn)
-	defer release()
-	r := &renderer{doc: next, am: am}
+	var r *renderer
+	out, err := func() (*delta.Delta, error) {
+		txn := next.ReadTxn()
+		defer txn.Close()
+		m, release := forRender(am, next, txn)
+		defer release()
+		r = &renderer{doc: next, am: m}
+		return r.diff(txn, itemsToRender, deletesOnly)
+	}()
+	if err != nil {
+		return nil, err
+	}
+	r.fillDocs()
+	return out, nil
+}
+
+// diff is DiffDocsToDelta's work under next's read lock.
+func (r *renderer) diff(txn *doc.Transaction, itemsToRender, deletesOnly *IdSet) (*delta.Delta, error) {
 
 	changed := map[*block.Branch]*keySet{}
 	forEachItem(txn, itemsToRender, func(it *block.Item) {

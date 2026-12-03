@@ -66,9 +66,15 @@
 // A manager renders from several goroutines at once (it sorts its maps
 // when built; do not change them while it is in use). An IdSet or IdMap is
 // not safe for concurrent use, reads included: a read sorts it lazily.
-// Render reads the document under its read lock and returns values, the
-// JSON of nested types and subdocuments included, never references into
-// the document.
+// Render reads the document under its read lock and gives nested types by
+// their JSON, computed then. Plain values (maps, slices, binary) are the
+// document's own, as values read elsewhere in ygo are: do not change them.
+// Subdocuments are read after the document's lock is released, each under
+// its own lock alone, so a render never holds two documents' locks. A
+// subdocument's roots are rendered by their content (a text when they hold
+// strings, a map when they hold keys only, an array otherwise; an empty
+// one left out): ygo does not record which kind an application asked a
+// root to be, and yjs renders a root nobody asked for as nothing.
 //
 // Where rendering departs from yjs 14.0.0-16:
 //
