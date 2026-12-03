@@ -251,6 +251,40 @@ srv := server.New(server.Options{
 
 A renewed token that `OnAuthenticateContext` refuses closes that document key (PermissionDenied, then CLOSE). Frames that arrive for the key afterwards are dropped until the key is admitted again (a token accepted and `OnConnectContext` passed) or the client closes it. The provider keeps its document, so once it is authenticated again its sync sends the edits it made before the refusal, under the new token. `Change.Context` is nil for HTTP sync and server writes; read `Change.Request` (HTTP) or `Change.Origin` (`*server.ServerOrigin`) there. An update an instance received from the Backplane fires neither hook: it fired on the instance its client wrote to.
 
+### Who wrote what (package attribution, Experimental)
+
+Package [`attribution`](../attribution) (since 1.60.0) keeps, beside a document, which user inserted and deleted each item, in yjs 14's format (`IdMap`, here a `ContentMap` of inserts and deletes). With `OnChangeFrom` the server can stamp each change with its sender as it arrives. It follows the yjs 14 beta (14.0.0-16) and may change when yjs 14 is final; see the package documentation.
+
+```go
+type record struct {
+    mu   sync.Mutex
+    seen attribution.ContentMap // load the saved one (DecodeContentMap) on first use
+}
+var records sync.Map // document name -> *record
+
+OnChangeFrom: func(c server.Change) {
+    user, ok := c.Context.(*User)
+    if !ok {
+        return // an HTTP sync POST or a server write: attribute it as you see fit
+    }
+    now := float64(time.Now().UnixMilli()) // a JavaScript timestamp
+    ins := []*attribution.Attribute{attribution.MustAttribute("insert", user.ID), attribution.MustAttribute("insertedAt", now)}
+    del := []*attribution.Attribute{attribution.MustAttribute("delete", user.ID), attribution.MustAttribute("deletedAt", now)}
+    v, _ := records.LoadOrStore(c.DocName, &record{})
+    r := v.(*record)
+    r.mu.Lock() // OnChangeFrom runs on each connection's goroutine
+    defer r.mu.Unlock()
+    stamp, err := attribution.Stamp(r.seen, c.Update, ins, del)
+    if err != nil || (stamp.Inserts.IsEmpty() && stamp.Deletes.IsEmpty()) {
+        return
+    }
+    r.seen = attribution.MergeContentMaps(r.seen, stamp)
+    saveAttribution(c.DocName, attribution.EncodeContentMap(r.seen))
+},
+```
+
+`Stamp` attributes only the IDs the record has not seen: a client that reconnects sends items others made while it was away, and those keep their first sender; an update delivered twice stamps nothing. So the record says who sent each item first, which is its author for a live edit. Two changes of one document that arrive at once are stamped in the order `OnChangeFrom` runs for them. The record and the update are stored separately, not in one write: a crash between the two loses the stamp of that change. A renderer reads a range's attributes with `IdMap.Slice` and turns them into yjs's JSON form with `attribution.Attribution`.
+
 ### Changing documents from the server
 
 Since 1.52.0 server code can change a document the way a client does. The

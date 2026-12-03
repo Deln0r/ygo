@@ -36,6 +36,10 @@ type rawUpdate struct {
 type rawDeleteSet struct {
 	clients []uint64
 	ranges  map[uint64][]Range
+	// lastFrom holds, for a client read in more than one section, where
+	// its last section starts in ranges: yjs 14's readIdSet keeps only
+	// that section (lastSection). Allocated on the first repeat.
+	lastFrom map[uint64]int
 }
 
 func newRawDeleteSet() *rawDeleteSet { return &rawDeleteSet{ranges: map[uint64][]Range{}} }
@@ -44,10 +48,20 @@ func (d *rawDeleteSet) add(client uint64, rs []Range) {
 	if len(rs) == 0 {
 		return
 	}
-	if _, ok := d.ranges[client]; !ok {
+	if prev, ok := d.ranges[client]; !ok {
 		d.clients = append(d.clients, client)
+	} else {
+		if d.lastFrom == nil {
+			d.lastFrom = map[uint64]int{}
+		}
+		d.lastFrom[client] = len(prev)
 	}
 	d.ranges[client] = append(d.ranges[client], rs...)
+}
+
+// lastSection is the ranges of the last nonempty section read for client.
+func (d *rawDeleteSet) lastSection(client uint64) []Range {
+	return d.ranges[client][d.lastFrom[client]:]
 }
 
 // decodeRawDeleteSet reads a V1 delete set as written, with DecodeIdSet's

@@ -21,6 +21,21 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Package `attribution` (Experimental): who inserted and deleted what, in yjs 14's format.** It follows yjs 14.0.0-16, the published beta, byte for byte, and is outside the v1 promise until yjs 14 is final (`doc.go` says so):
+  - `IdSet` and `IdMap` with yjs's operations (`MergeIdSets`, `InsertIntoIdSet`, `DiffIdSet`, `IntersectIdSets`, `IdMapFromIdSet`, `MergeIdMaps`, `InsertIntoIdMap`, `DiffIdMap`, `IntersectIdMaps`, `Slice`, `Delete`), each with yjs's quirks: ranges sorted and merged when read, an `Insert` into a new client taking the source's ranges as held, an intersection concatenating both attribute lists, a diff sharing its source's attributes. `FilterIdMap` is not in yjs (reearth/ygo has it).
+  - `Attribute`, compared by pointer and registered once per fact by yjs's 128-bit Rabin fingerprint (lib0's, ported), with values written as lib0 writes the JavaScript value (3.0 is 3; a decoded object keeps its key order).
+  - Encodings: `IdSet.EncodeV1` / `EncodeV2`, `EncodeIdMap` (yjs's `encodeIdMap`), with decoders bounded against the bytes left; `ContentIds` and `ContentMap`, the insert and delete halves as yjs's main branch pairs them (not in a published yjs).
+  - `UpdateIdRanges(V2)` (yjs's `readUpdateIdRanges`): what an update inserts and deletes, read without a document; `InsertSet` and `DeleteSet` of a document.
+  - `Stamp`: attributes for the IDs an update adds to a record, the rest left with their first sender; with `OnChangeFrom` a server stamps each change (`docs/yserve.md`, "Who wrote what").
+  - `Attribution`: yjs's JSON form of an attributed range.
+  - From the comparison with reearth/ygo, which has the primitives against the same beta. Rendering with attributions (yjs 14's attribution managers and `diffDocsToDelta`) comes next.
+
+### Tests
+
+- 376 attribution fixture scenarios from yjs 14.0.0-16 (`testdata/gen/gen-attribution.mjs`, counted apart from the 926 of yjs 13.6.33): 309 operation scripts yjs and Go both run, 300 of them random, compared at every check by the V1 and V2 IdSet bytes, `encodeIdMap` and the ranges; canonical and hand-written encodings decoded and written back (repeated clients and definitions, a client without ranges, trailing bytes, truncation, an object value's key order, a float32 tag holding an integer); `readUpdateIdRanges` of V1 and V2 updates with GC structs, Item-GC-Item, Skips first, between and last, repeated delete sections and zero-length ranges; documents' insert and delete sets; attribute fingerprints of every value class; projections. Fuzz targets for both decoders and the update reader; `Stamp` on real documents (a reconnect does not take others' items, a replay stamps nothing, a delete is its sender's). The random scripts found one place where ygo wrote other bytes than yjs before release: ranges held unsorted (an insert into a new client takes them as held) give a negative V2 clock difference, which lib0 writes as one byte, `BITS7 & num`.
+
 ## [1.59.0] - 2026-12-03
 
 ### Added

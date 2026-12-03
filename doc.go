@@ -7,8 +7,11 @@
 //
 // The public API is stable for the v1.x line: new functionality lands as a
 // minor release and breaking changes are deferred to a future major, per
-// semantic versioning. The wire formats are validated bidirectionally against
-// yjs on every push.
+// semantic versioning. The exception is a package whose documentation says
+// Experimental (since 1.60.0, package attribution, which follows the yjs 14
+// beta): it tracks a pre-release upstream format and may change in a minor
+// release when that format changes. The wire formats are validated
+// bidirectionally against yjs on every push.
 //
 // # Strings and values
 //

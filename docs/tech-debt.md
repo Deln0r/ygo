@@ -533,6 +533,19 @@
 - **What:** the WebSocket and Hocuspocus endpoints on the same URLs take no token (yserve has never authenticated them), so the token protects HTTP sync alone; yserve warns at start. `-origins` defaults to any origin for WebSocket, as before.
 - **When to address:** a yserve flag for WebSocket authentication (a token checked in `OnConnect`/`OnAuthenticate`), then one token for both.
 
+### Package attribution: where it departs from the yjs 14 beta (1.60.0)
+
+- **Where:** package `attribution`.
+- **What:**
+  - A decoded IdMap whose attribute or name ID skips ahead is an error; yjs reads it into a list with an undefined entry and throws when it writes the map.
+  - `InsertIntoIdSet(s, s)` (a set into itself) doubles its ranges once; in yjs it pushes onto the array it reads until the array is too long.
+  - yjs's IdRanges share mutable range objects with an IdSet they were inserted into, so a later add to one can lengthen a range of the other; ygo copies ranges, and does not reproduce that.
+  - A client whose ranges were all zero-length (an IdSet decoded from V1) has none once read; adding to it works in ygo, while yjs's IdRanges.add throws on the empty list.
+  - A Go map in an attribute value goes out in JavaScript enumeration order of its keys (index keys, then the rest sorted), as the core writes maps; a JavaScript object keeps insertion order, so an object built in another order there fingerprints and encodes differently. A decoded value keeps its order.
+  - `ContentIds` and `ContentMap` follow yjs main's composition; no published yjs has them to compare with.
+  - Rendering with attributions (attribution managers, `diffDocsToDelta`) is not ported.
+- **When to address:** when yjs 14 is final, re-check every format against it (regenerate the fixtures with the final version) and port the rendering.
+
 ### The sender of a change: what OnChangeFrom does not say (1.59.0)
 
 - **Where:** `Options.OnChangeFrom`, `OnConnectContext`, `OnAuthenticateContext`.

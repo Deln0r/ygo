@@ -603,6 +603,9 @@ jobs:
       - name: regenerate differential fuzzer corpus fixtures
         working-directory: testdata/gen
         run: node gen-difffuzz.mjs
+      - name: regenerate attribution fixtures (yjs 14.0.0-16)
+        working-directory: testdata/gen
+        run: node gen-attribution.mjs
       - name: regenerate reverse (Go encodes → JS decodes) fixtures
         run: go run ./cmd/gen-go-fixtures
       - name: verify no diff
@@ -629,6 +632,7 @@ jobs:
           go test . -run TestUpdateEvents_Fixtures
           go test . -run TestInvalidUTF8_Fixtures
           go test . -run 'TestAnyValues_'
+          go test ./attribution/ -run TestFixtures
       - name: package protocol against y-protocols (fixtures, and a Node peer over stdio)
         # REQUIRE makes a missing node or testdata/gen/node_modules a failure
         # here; elsewhere the peer test skips.
