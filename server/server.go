@@ -198,9 +198,11 @@ type Options struct {
 	// token sent again on an admitted key (a provider renewing it) calls it
 	// once more with Refresh set: accepted, its result replaces the key's
 	// context and permission together (Options.ReadOnly still applies);
-	// refused, the key gets PermissionDenied and is closed, the socket's
-	// other keys untouched. With the older hooks a renewed token is only
-	// acknowledged and the key keeps its permission.
+	// refused, the key gets PermissionDenied and the document's CLOSE, the
+	// socket's other keys untouched, and the key's frames are dropped until
+	// it is admitted again (a token accepted and OnConnectContext or
+	// OnConnect passed) or the client closes it. With the older hooks a
+	// renewed token is only acknowledged and the key keeps its permission.
 	OnAuthenticateContext func(AuthenticateInfo) (AuthResult, error)
 
 	// OnLoadDocument, when set, is called the first time a document is

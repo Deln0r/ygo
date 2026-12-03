@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -267,7 +269,7 @@ func TestChangeFrom_HocuspocusKeys(t *testing.T) {
 		t.Fatalf("sibling auth %+v", f)
 	}
 	x.send(t, k3, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from dave")))
-	got = log.wait(t, 5)
+	log.wait(t, 5)
 	time.Sleep(50 * time.Millisecond)
 	got = log.all()
 	if len(got) != 5 || got[4].Context != "dave" {
@@ -282,6 +284,114 @@ func TestChangeFrom_HocuspocusKeys(t *testing.T) {
 	defer mu.Unlock()
 	if fmt.Sprint(refreshes) != fmt.Sprint([]string{k1 + "=carol", k2 + "=viewer"}) {
 		t.Errorf("refreshes %q", refreshes)
+	}
+}
+
+// TestChangeFrom_RefusedReadmission: a revoked key whose next token is
+// accepted but whose connection hook refuses it stays revoked, so a frame
+// the refused sender had in flight is dropped, not queued for the token
+// that is accepted after it.
+func TestChangeFrom_RefusedReadmission(t *testing.T) {
+	var log changeLog
+	var refuseConnect atomic.Bool
+	url, _ := startTestServer(t, server.Options{
+		OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			if ai.Token == "bad" {
+				return server.AuthResult{}, errors.New("refused")
+			}
+			return server.AuthResult{Context: ai.Token}, nil
+		},
+		OnConnectContext: func(server.ConnectInfo) (any, error) {
+			if refuseConnect.Load() {
+				return nil, errors.New("not now")
+			}
+			return nil, nil
+		},
+		OnChangeFrom: log.add,
+	})
+	x := hpDial(t, url)
+	x.auth(t, "doc", "alice", syncpkg.ScopeReadWrite)
+	hpSync(t, x, "doc")
+	x.send(t, "doc", syncpkg.EncodeAuthToken("bad"))
+	if f := readAuth(t, x, "doc"); f.AuthSub != syncpkg.AuthPermissionDenied {
+		t.Fatalf("refused refresh reply %+v", f)
+	}
+	readFor(t, x, "doc", syncpkg.MessageClose)
+	// The next token passes, the connection hook refuses the key.
+	refuseConnect.Store(true)
+	x.send(t, "doc", syncpkg.EncodeAuthToken("alice"))
+	if f := readAuth(t, x, "doc"); f.AuthSub != syncpkg.AuthPermissionDenied || string(f.Payload) != "not now" {
+		t.Fatalf("refused readmission reply %+v", f)
+	}
+	x.send(t, "doc", syncpkg.EncodeSyncUpdate(hpUpdate(t, "in flight")))
+	refuseConnect.Store(false)
+	x.send(t, "doc", syncpkg.EncodeAuthToken("bob"))
+	if f := readAuth(t, x, "doc"); f.AuthSub != syncpkg.AuthAuthenticated {
+		t.Fatalf("readmission reply %+v", f)
+	}
+	x.send(t, "doc", syncpkg.EncodeSyncUpdate(hpUpdate(t, "from bob")))
+	log.wait(t, 1)
+	time.Sleep(50 * time.Millisecond)
+	got := log.all()
+	if len(got) != 1 || got[0].Context != "bob" || fmt.Sprint(hpValues(t, got[0].Update)) != "[from bob]" {
+		for _, c := range got {
+			t.Logf("change %v as %v", hpValues(t, c.Update), c.Context)
+		}
+		t.Fatalf("%d changes, want only bob's", len(got))
+	}
+}
+
+// TestChangeFrom_LargeRevokedKeys: keys of 1 MiB admitted and revoked one
+// after another on one socket, one connection per document: each
+// revocation frees the slot for the next key, every revoked key's frames
+// stay dropped, and the session keeps a fixed-size fingerprint of each,
+// not the key (the heap after a GC grows by far less than the keys).
+func TestChangeFrom_LargeRevokedKeys(t *testing.T) {
+	var log changeLog
+	url, _ := startTestServer(t, server.Options{
+		MaxConnsPerDoc: 1,
+		OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			if ai.Token == "bad" {
+				return server.AuthResult{}, errors.New("refused")
+			}
+			return server.AuthResult{Context: ai.Token}, nil
+		},
+		OnChangeFrom: log.add,
+	})
+	const n, size = 16, 1 << 20
+	key := func(i int) string { return "doc\x00" + strings.Repeat(string(rune('a'+i)), size) }
+	x := hpDial(t, url)
+	x.ws.SetReadLimit(4 * size)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := 0; i < n; i++ {
+		k := key(i)
+		x.auth(t, k, "alice", syncpkg.ScopeReadWrite)
+		x.send(t, k, syncpkg.EncodeAuthToken("bad"))
+		if f := readAuth(t, x, k); f.AuthSub != syncpkg.AuthPermissionDenied {
+			t.Fatalf("key %d: refused refresh reply %+v", i, f)
+		}
+		readFor(t, x, k, syncpkg.MessageClose)
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > n*size/2 {
+		t.Fatalf("the heap grew by %d bytes over %d revoked keys of %d bytes", grown, n, size)
+	}
+	for i := 0; i < n; i++ {
+		x.send(t, key(i), syncpkg.EncodeSyncUpdate(hpUpdate(t, "dropped")))
+	}
+	k := key(0)
+	x.auth(t, k, "bob", syncpkg.ScopeReadWrite)
+	x.send(t, k, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from bob")))
+	// The update's SyncStatus carries the 1 MiB key and goes out before the
+	// hooks run (Hocuspocus's order); read it, as a provider does.
+	readFor(t, x, k, syncpkg.MessageSyncStatus)
+	log.wait(t, 1)
+	time.Sleep(50 * time.Millisecond)
+	if got := log.all(); len(got) != 1 || got[0].Context != "bob" || fmt.Sprint(hpValues(t, got[0].Update)) != "[from bob]" {
+		t.Fatalf("changes %v, want only bob's", contexts(got))
 	}
 }
 

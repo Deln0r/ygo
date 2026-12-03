@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -67,11 +68,13 @@ type hocuspocusSession struct {
 	keys                          map[string]*conn
 	pending                       map[string][][]byte
 	pendingBytes, pendingMessages int
-	// revoked holds the keys whose renewed token was refused: their frames
-	// are dropped, not queued, until a token is accepted for them again, so
-	// a write the refused sender had in flight never applies under the next
-	// token.
-	revoked     map[string]bool
+	// revoked holds a fingerprint of each key whose renewed token was
+	// refused: its frames are dropped, not queued, until the key is
+	// admitted again (a token accepted and the connection hooks passed) or
+	// the client closes it, so a frame the refused sender had in flight is
+	// never applied under the next token. A fingerprint, not the key: a key
+	// can be as long as ReadLimit, and up to maxPendingKeys are kept.
+	revoked     map[[sha256.Size]byte]struct{}
 	onAdmission func()
 }
 
@@ -121,7 +124,7 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 	session := &hocuspocusSession{
 		server: s, transport: t, request: r,
 		keys: make(map[string]*conn), pending: make(map[string][][]byte),
-		revoked: make(map[string]bool),
+		revoked: make(map[[sha256.Size]byte]struct{}),
 	}
 	defer session.releaseAll()
 
@@ -185,6 +188,22 @@ func (s *hocuspocusSession) reply(key string, envelope []byte) error {
 	return s.transport.reply(append(syncpkg.EncodeRoute(key), envelope...))
 }
 
+func revokedID(key string) [sha256.Size]byte { return sha256.Sum256([]byte(key)) }
+
+func (s *hocuspocusSession) isRevoked(key string) bool {
+	if len(s.revoked) == 0 {
+		return false
+	}
+	_, ok := s.revoked[revokedID(key)]
+	return ok
+}
+
+func (s *hocuspocusSession) unrevoke(key string) {
+	if len(s.revoked) > 0 {
+		delete(s.revoked, revokedID(key))
+	}
+}
+
 func (s *hocuspocusSession) dropPending(key string) [][]byte {
 	frames := s.pending[key]
 	delete(s.pending, key)
@@ -216,7 +235,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 	}
 	if frame.Type == syncpkg.MessageClose {
 		s.dropPending(key)
-		delete(s.revoked, key)
+		s.unrevoke(key)
 		if s.keys[key] != nil {
 			s.releaseKey(key, "closed by the client")
 			return s.reply(key, syncpkg.EncodeClose("provider_initiated")) == nil
@@ -228,8 +247,8 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		return true
 	}
 	c := s.keys[key]
-	if c == nil && s.revoked[key] && !isToken {
-		return true // dropped until a token is accepted for the key again
+	if c == nil && !isToken && s.isRevoked(key) {
+		return true // dropped until the key is admitted again
 	}
 	if c == nil {
 		opts := s.server.opts
@@ -274,7 +293,6 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 				}
 				return s.reply(key, syncpkg.EncodeAuthPermissionDenied(reason)) == nil
 			}
-			delete(s.revoked, key)
 		}
 		if s.transport.queue.terminalCause() != causeNone {
 			return false
@@ -317,6 +335,9 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			}
 			c.accepted = true
 		}
+		// Admitted: a revoked key's frames are taken again only now, after
+		// every gate passed, so none queued under a refused readmission.
+		s.unrevoke(key)
 		// The token's context, when one was given, is the key's: the more
 		// specific identity.
 		if authCtxSet {
@@ -366,23 +387,24 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		})
 		if err != nil {
 			// A renewed token refused: this key goes, the socket's other
-			// keys stay. Its frames are dropped from here until a token is
-			// accepted for it again.
-			if !s.revoked[key] && len(s.revoked) >= maxPendingKeys {
+			// keys stay. Its frames are dropped from here until the key is
+			// admitted again or the client closes it.
+			if len(s.revoked) >= maxPendingKeys {
 				s.closeSocket(4205, "too many revoked documents")
 				return false
 			}
 			s.server.logUnauthorized(transportHocuspocus, c.state.name, slog.String("conn", c.idForLog), slog.String("socket", s.transport.idForLog))
 			s.releaseKey(key, "token refused")
-			s.revoked[key] = true
+			s.revoked[revokedID(key)] = struct{}{}
 			reason := err.Error()
 			if reason == "" {
 				reason = "permission-denied"
 			}
 			// PermissionDenied, then the document's CLOSE, as Hocuspocus
 			// closes the connection when onTokenSync throws: the provider
-			// then drops its synced state, others' awareness and its
-			// buffered edits.
+			// then drops its synced state, others' awareness and the updates
+			// it had batched. It keeps its document: once authenticated
+			// again, its sync sends what the document holds.
 			if err := s.reply(key, syncpkg.EncodeAuthPermissionDenied(reason)); err != nil {
 				return false
 			}

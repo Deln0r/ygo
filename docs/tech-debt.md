@@ -540,6 +540,7 @@
   - The sender of the bytes, not the author of the items: a reconnecting client's SyncStep2 carries others' items; an update that changed nothing still fires (as `OnChange` does).
   - A context replaces the previous one whole. Hocuspocus merges the objects its `onConnect` and `onAuthenticate` return; here the token's context wins over OnConnectContext's on a Hocuspocus key.
   - `AuthenticateInfo` has no `ConnID`: a key's connection is created when it is admitted, after its token is accepted.
+  - A refused renewal drops the frames that reach the server afterwards; it cannot take back the provider's document. A provider that authenticates again (or a new token on the same socket) syncs what that document holds, edits made under the refused token included, and they are attributed to the new token, as a reconnecting client's are.
   - An update received from the Backplane fires neither hook (Hocuspocus fires `onChange` for Redis-relayed changes too); a token renewed with the older auth hooks is still only acknowledged.
 - **When to address:** the merge and a ConnID before admission when asked; the rest is by design.
 
