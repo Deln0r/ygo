@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-03
+
 ### Added
 
 - **Who sent a change: `Options.OnChangeFrom`.** `OnChange` gets only the document name and the update; `OnChangeFrom` gets a `server.Change` with what is known of the sender, as Hocuspocus's `onChange` gets its `context` and `socketId`:
@@ -2916,6 +2918,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.59.0]: https://github.com/Deln0r/ygo/releases/tag/v1.59.0
 [1.58.1]: https://github.com/Deln0r/ygo/releases/tag/v1.58.1
 [1.58.0]: https://github.com/Deln0r/ygo/releases/tag/v1.58.0
 [1.57.1]: https://github.com/Deln0r/ygo/releases/tag/v1.57.1
