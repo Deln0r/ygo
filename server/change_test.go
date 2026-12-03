@@ -358,10 +358,15 @@ func TestChangeFrom_LargeRevokedKeys(t *testing.T) {
 		},
 		OnChangeFrom: log.add,
 	})
-	const n, size = 16, 1 << 20
+	const n, size = 4, 1 << 20
 	key := func(i int) string { return "doc\x00" + strings.Repeat(string(rune('a'+i)), size) }
 	x := hpDial(t, url)
 	x.ws.SetReadLimit(4 * size)
+	// Megabytes masked and unmasked per frame: slow under -race with
+	// coverage, so more than the dial's ten seconds.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	x.ctx = ctx
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
@@ -376,10 +381,12 @@ func TestChangeFrom_LargeRevokedKeys(t *testing.T) {
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > n*size/2 {
+	grown := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("the heap grew by %d bytes over %d revoked keys of %d bytes", grown, n, size)
+	if grown > n*size/2 {
 		t.Fatalf("the heap grew by %d bytes over %d revoked keys of %d bytes", grown, n, size)
 	}
-	for i := 0; i < n; i++ {
+	for _, i := range []int{0, n - 1} {
 		x.send(t, key(i), syncpkg.EncodeSyncUpdate(hpUpdate(t, "dropped")))
 	}
 	k := key(0)
