@@ -716,6 +716,23 @@ func ApplyUpdate(d *doc.Doc, raw []byte) error {
 // ApplyUpdateWithOrigin is ApplyUpdate with origin as the transaction's
 // Origin, which observers, update handlers and UndoManager origin
 // filters see (yjs applyUpdate's transactionOrigin).
+// ApplyUpdateHolding applies raw as ApplyUpdateWithOrigin does and holds
+// back a panic raised by a callback of its commit (an observer or handler
+// the application registered): the update is applied and the document free
+// when it returns, and rethrow re-raises that panic. A caller that forwards
+// what it applied (a server: peers, Store, backplane) forwards first and
+// calls rethrow after, so a failing callback does not keep the update from
+// them. rethrow does nothing when nothing panicked.
+func ApplyUpdateHolding(d *doc.Doc, raw []byte, origin any) (rethrow func(), err error) {
+	rethrow = func() {}
+	defer func() {
+		if r := recover(); r != nil {
+			rethrow = func() { panic(r) }
+		}
+	}()
+	return rethrow, ApplyUpdateWithOrigin(d, raw, origin)
+}
+
 func ApplyUpdateWithOrigin(d *doc.Doc, raw []byte, origin any) error {
 	upd, _, err := DecodeUpdate(raw)
 	if err != nil {

@@ -327,14 +327,17 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 	panicked := false
 	func() {
 		defer unsub()
-		txn := st.doc.WriteTxn()
-		txn.Origin = origin
-		defer txn.Commit()
+		// Registered before the commit's defer, so it also catches a panic
+		// from a callback of the commit: the commit has finished and the
+		// update is captured, and it is still sent below.
 		defer func() {
 			if r := recover(); r != nil {
 				fnPanic, panicked = r, true
 			}
 		}()
+		txn := st.doc.WriteTxn()
+		txn.Origin = origin
+		defer txn.Commit()
 		fnErr = fn(txn)
 	}()
 	var storeErr error
@@ -391,9 +394,15 @@ func (d *Document) applyUpdate(update []byte, origin any) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidUpdate, err)
 	}
-	if err := encoding.ApplyUpdateWithOrigin(st.doc, update, origin); err != nil {
+	// A callback of the commit that panics does not keep the applied update
+	// from the connections, the Store and the backplane: sent first, then
+	// the panic goes on.
+	rethrow, err := encoding.ApplyUpdateHolding(st.doc, update, origin)
+	if err != nil {
+		rethrow()
 		return fmt.Errorf("%w: %w", ErrInvalidUpdate, err)
 	}
+	defer rethrow()
 	if err := s.sendUpdate(st, append([]byte(nil), update...), !nothing); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStored, err)
 	}

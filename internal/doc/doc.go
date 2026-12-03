@@ -156,10 +156,12 @@ type AfterTransactionHandler func(*TransactionMut)
 // Registration order is preserved; handlers fire in registration
 // order. A handler may register or unsubscribe handlers, itself
 // included, or close an UndoManager, from inside the call; the change
-// applies from the next transaction. Panics in a handler propagate
-// and are NOT caught — they leave the doc write lock held by the
-// panicking goroutine, which is the same behaviour as any other panic
-// during Commit.
+// applies from the next transaction. A handler that panics does not stop
+// the others: every handler, the rest of the commit and its follow-ups
+// run, the lock is released, and Commit then re-raises the panic (the
+// last one, if several). yjs stops at the first throwing listener of a
+// document event; ygo goes on so that an UndoManager or a sync client
+// registered after a failing handler still sees the transaction.
 func (d *Doc) OnAfterTransaction(fn AfterTransactionHandler) func() {
 	h := &registeredAfterTxn{fn: fn}
 	d.handlersMu.Lock()
@@ -192,7 +194,7 @@ func (d *Doc) fireAfterTransactionHandlers(mut *TransactionMut) {
 		// the commit or from an earlier handler, runs first, as if it had
 		// run when it was queued.
 		d.runQueued(mut)
-		h.fn(mut)
+		RunCallback(mut, func() { h.fn(mut) })
 	}
 }
 
@@ -230,6 +232,12 @@ var UpdateEncoder func(t *TransactionMut, v2 bool) []byte
 // cleanup yjs runs after it (see TransactionMut.Commit).
 // Local edits, applied updates and UndoManager steps all emit one; a
 // transaction that changed nothing emits none.
+//
+// A handler that panics does not stop the other handlers or the rest of
+// the commit; Commit re-raises the panic once the lock is released (see
+// TransactionMut.Commit). yjs stops at a throwing 'update' listener; ygo
+// goes on so that persistence or a relay registered after it still gets
+// the update.
 //
 // fn runs at the end of Commit, after observers, after-transaction
 // handlers and garbage collection, with the write lock still held, so
@@ -294,7 +302,7 @@ func (d *Doc) fireUpdateHandlers(t *TransactionMut) {
 			return // the transaction changed nothing, in either version
 		}
 		for _, h := range handlers {
-			h.fn(update, t.Origin)
+			RunCallback(t, func() { h.fn(update, t.Origin) })
 		}
 	}
 }
@@ -317,13 +325,26 @@ func QueueUnderLock(d *Doc, fn func(*TransactionMut)) {
 	d.handlersMu.Unlock()
 }
 
-// runQueued runs and forgets the functions queued with QueueUnderLock.
+// runQueued runs and forgets the functions queued with QueueUnderLock
+// when it starts, one at a time: one queued while they run waits for the
+// next call, and one that panics leaves those after it queued.
 func (d *Doc) runQueued(t *TransactionMut) {
 	d.handlersMu.Lock()
-	fns := d.queued
-	d.queued = nil
+	n := len(d.queued)
 	d.handlersMu.Unlock()
-	for _, fn := range fns {
+	for ; n > 0; n-- {
+		d.handlersMu.Lock()
+		if len(d.queued) == 0 {
+			d.handlersMu.Unlock()
+			return
+		}
+		fn := d.queued[0]
+		d.queued[0] = nil
+		d.queued = d.queued[1:]
+		if len(d.queued) == 0 {
+			d.queued = nil
+		}
+		d.handlersMu.Unlock()
 		fn(t)
 	}
 }
@@ -467,7 +488,7 @@ func (d *Doc) fireSubdocsHandlers(t *TransactionMut) {
 	d.handlersMu.Unlock()
 	ev := SubdocsEvent{Added: t.subdocsAdded, Removed: t.subdocsRemoved, Loaded: t.subdocsLoaded}
 	for _, h := range handlers {
-		h.fn(ev)
+		RunCallback(t, func() { h.fn(ev) })
 	}
 }
 

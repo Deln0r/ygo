@@ -533,6 +533,18 @@
 - **What:** the WebSocket and Hocuspocus endpoints on the same URLs take no token (yserve has never authenticated them), so the token protects HTTP sync alone; yserve warns at start. `-origins` defaults to any origin for WebSocket, as before.
 - **When to address:** a yserve flag for WebSocket authentication (a token checked in `OnConnect`/`OnAuthenticate`), then one token for both.
 
+### A panicking callback: where ygo departs from yjs (1.58.1)
+
+- **Where:** `TransactionMut.Commit`, `Doc.OnAfterTransaction`, `Doc.OnUpdate`, `Doc.OnUpdateV2`, `Doc.OnSubdocs`.
+- **What:** yjs calls observers with `callAll` (every one runs, the last exception goes on), and so does ygo. Document events in yjs (`afterTransaction`, `update`, `updateV2`, `subdocs`) go through lib0's `Observable.emit`, which stops at the first throwing listener; a throwing `update` listener also skips the rest of yjs's cleanup and leaves the document unable to clean up later transactions. ygo runs every handler of those events, finishes the commit and its follow-ups, releases the lock and then re-raises the last panic. Only the handlers' behaviour after a panic differs; the bytes, the order and the format cleanup decision are yjs's.
+- **When to address:** not planned: stopping at the first handler would lose updates for persistence and relays registered after it.
+
+### MergeUpdates follows yjs where yjs hides text
+
+- **Where:** `MergeUpdates`, `MergeUpdatesV2`.
+- **What:** where an update's struct waits on a struct no update carries and starts before other structs on the same clocks (for example a long struct of a client next to that client's per-keystroke updates), yjs's `mergeUpdates` keeps the waiting struct on those clocks, and on reading, the text after it waits too: 20 keystrokes merge into 3 or 4 characters until the missing struct arrives. ygo writes yjs's bytes. `persist.MergeUpdates`, which compacts a Store's log, is not affected (it integrates the updates into a document and refuses a log with unmet dependencies), nor is `EncodeStateAsUpdate` of a document holding such a struct (its bytes and text match yjs's). reearth/ygo departs from yjs here (their 1.57.2).
+- **When to address:** check whether a backplane lane's coalescing (`MergeUpdates` of a queued run) can meet this shape; report it to yjs if it is a yjs bug.
+
 ### Package protocol: what it does not do (1.58.0)
 
 - **Where:** `protocol/`.

@@ -73,6 +73,13 @@ type TransactionMut struct {
 	// delivered is set on a transaction opened by WriteTxn when its Commit
 	// has run it and every follow-up (Delivering).
 	delivered atomic.Bool
+	// panics, on a transaction opened by WriteTxn while its Commit runs,
+	// records the callback panics of it and its follow-ups (RunCallback).
+	panics *callbackPanics
+	// formatCleanup is set when a changed formatted text requested the
+	// cleanup after a remote transaction: its shallow observers returned,
+	// as yjs YText._callObserver sets _needFormattingCleanup.
+	formatCleanup bool
 
 	// Origin is an opaque caller-supplied value attached to this
 	// transaction. Mirrors yrs Origin (transaction.rs:1210-1288).
@@ -161,7 +168,9 @@ type TransactionMut struct {
 
 // WriteTxn acquires the doc's write lock and returns a TransactionMut.
 // The caller MUST call Commit (typically via defer) to release the
-// lock and run the commit lifecycle.
+// lock and run the commit lifecycle. With defer, a panic in the
+// transaction's body (a Range callback, a value's MarshalJSON) still
+// commits what was done and releases the lock.
 //
 // WriteTxn blocks until all concurrent ReadTxn / WriteTxn close.
 // Calling WriteTxn while already holding a write lock on this Doc
@@ -170,19 +179,25 @@ type TransactionMut struct {
 // "this will hang forever" comment).
 func (d *Doc) WriteTxn() *TransactionMut {
 	d.mu.Lock()
-	return d.newLockedTxn()
+	opened := false
+	defer func() {
+		// Work queued while no transaction ran panicked: the transaction
+		// never opened, so nothing will commit it.
+		if !opened {
+			d.store.RecordSplitsInto(nil)
+			d.mu.Unlock()
+		}
+	}()
+	t := d.newLockedTxn()
+	opened = true
+	return t
 }
 
 // newLockedTxn opens a local transaction while the caller holds the
 // write lock: WriteTxn, and the format cleanup Commit runs inside a
 // remote transaction's lock.
 func (d *Doc) newLockedTxn() *TransactionMut {
-	t := &TransactionMut{
-		doc:         d,
-		Local:       true,
-		beforeState: d.store.GetStateVector(),
-	}
-	d.store.RecordSplitsInto(&t.mergeStructs)
+	t := d.newLockedTxnNoQueue()
 	// Work queued while no transaction ran (QueueUnderLock), such as an
 	// UndoManager releasing what a cleared step kept, runs before this
 	// transaction can keep or delete anything.
@@ -190,8 +205,27 @@ func (d *Doc) newLockedTxn() *TransactionMut {
 	return t
 }
 
+func (d *Doc) newLockedTxnNoQueue() *TransactionMut {
+	t := &TransactionMut{
+		doc:         d,
+		Local:       true,
+		beforeState: d.store.GetStateVector(),
+	}
+	d.store.RecordSplitsInto(&t.mergeStructs)
+	return t
+}
+
 // Commit runs the post-commit lifecycle and releases the write lock.
 // Safe to call more than once; subsequent calls are no-ops.
+//
+// A callback that panics (an observer, an after-transaction, update or
+// subdocs handler) does not cut the lifecycle short: the other callbacks,
+// the rest of the steps and the follow-ups run, the lock is released, and
+// Commit then panics with that value (the last one, if several), as yjs
+// runs every observer with callAll and lets the last exception through. A
+// text whose own observer panicked does not ask for the format cleanup,
+// as in yjs. A panic from ygo itself goes on at once; the lock is released
+// all the same.
 //
 // Lifecycle, in order, all with the write lock held, as yjs
 // cleanupTransactions runs it:
@@ -227,6 +261,29 @@ func (t *TransactionMut) Commit() {
 	if t.closed || t.opener != nil {
 		return
 	}
+	t.panics = &callbackPanics{}
+	func() {
+		// On every exit, a panic from ygo itself included, the follow-up
+		// queue closes and the lock is released.
+		defer t.finishCommit()
+		t.runCommit()
+	}()
+	// A callback's panic goes on once everything is delivered and the
+	// document is free again: the last one, as lib0's callAll lets it.
+	if t.panics.ok {
+		panic(t.panics.v)
+	}
+}
+
+// RequestFormatCleanup records that a changed formatted text of t, a
+// remote transaction, asks for the format cleanup that follows it (see
+// Commit): set when the text's shallow observers have returned, as yjs
+// YText._callObserver sets _needFormattingCleanup after calling them. A
+// request stays made whatever panics after it.
+func (t *TransactionMut) RequestFormatCleanup() { t.formatCleanup = true }
+
+// runCommit runs t's lifecycle and then its follow-ups' (see Commit).
+func (t *TransactionMut) runCommit() {
 	d := t.doc
 	t.commitLocked()
 	// The follow-ups, in the order they were opened, as yjs cleans up
@@ -252,6 +309,21 @@ func (t *TransactionMut) Commit() {
 		d.runQueued(f)
 		f.commitLocked()
 	}
+}
+
+// finishCommit closes the follow-up queue and releases the lock, after
+// runCommit returned or panicked. A follow-up still queued means a panic
+// from ygo itself cut the commit short: it is dropped, and any later
+// OpenFollowUp is refused.
+func (t *TransactionMut) finishCommit() {
+	d := t.doc
+	d.followMu.Lock()
+	for _, f := range d.followUps {
+		f.closed = true
+	}
+	d.followUps = nil
+	t.delivered.Store(true)
+	d.followMu.Unlock()
 	// No transaction is open now: the store records splits into none, so it
 	// keeps no committed transaction alive (an update handler's encoding
 	// took the last one's Store again).
@@ -275,13 +347,16 @@ func OpenFollowUp(t *TransactionMut) *TransactionMut {
 	}
 	d := t.doc
 	d.followMu.Lock()
-	defer d.followMu.Unlock()
 	if root.delivered.Load() {
+		d.followMu.Unlock()
 		return nil
 	}
-	f := d.newLockedTxn()
+	f := d.newLockedTxnNoQueue()
 	f.opener = root
 	d.followUps = append(d.followUps, f)
+	d.followMu.Unlock()
+	// Queued work runs outside followMu, so it may open a follow-up too.
+	d.runQueued(f)
 	return f
 }
 
@@ -337,7 +412,7 @@ func (t *TransactionMut) commitLocked() {
 	t.doc.runQueued(t)
 	// The format cleanup after a remote transaction, before GC and the
 	// merges change what was deleted and where (see Commit).
-	if !t.Local && FormatCleanupHook != nil {
+	if !t.Local && t.formatCleanup && FormatCleanupHook != nil {
 		if run := FormatCleanupHook(t); run != nil {
 			run(OpenFollowUp(t))
 		}

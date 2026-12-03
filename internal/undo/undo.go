@@ -487,7 +487,7 @@ func (um *UndoManager) Redo() bool {
 // wholly before the undo (as the step undone, or grouped into it) or
 // wholly after it (a new step that drops the redo history), never in
 // between.
-func (um *UndoManager) popUntilChange(stack *[]*StackItem, active *bool) bool {
+func (um *UndoManager) popUntilChange(stack *[]*StackItem, active *bool) (changed bool) {
 	um.mu.Lock()
 	empty := um.closed || len(*stack) == 0
 	um.mu.Unlock()
@@ -499,7 +499,17 @@ func (um *UndoManager) popUntilChange(stack *[]*StackItem, active *bool) bool {
 	um.mu.Lock()
 	*active = true
 	um.mu.Unlock()
-	changed := false
+	// The commit and the flag's reset happen however this ends, as yjs
+	// resets undoing / redoing in a finally: a panic from a callback of the
+	// commit must not leave the manager routing later steps as an undo.
+	defer func() {
+		defer func() {
+			um.mu.Lock()
+			*active = false
+			um.mu.Unlock()
+		}()
+		txn.Commit()
+	}()
 	for !changed {
 		um.mu.Lock()
 		if um.closed || len(*stack) == 0 {
@@ -511,10 +521,6 @@ func (um *UndoManager) popUntilChange(stack *[]*StackItem, active *bool) bool {
 		um.mu.Unlock()
 		changed = um.applyStackItem(txn, si)
 	}
-	txn.Commit()
-	um.mu.Lock()
-	*active = false
-	um.mu.Unlock()
 	return changed
 }
 

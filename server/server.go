@@ -2033,10 +2033,15 @@ func (s *Server) applyBackplaneMessage(state *docState, msg []byte, logf logFunc
 // concurrent client edits, and the re-broadcast reuses the ordinary per-conn
 // write path.
 func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc) {
-	if err := encoding.ApplyUpdate(state.doc, update); err != nil {
+	rethrow, err := encoding.ApplyUpdateHolding(state.doc, update, nil)
+	if err != nil {
 		logf(evBackplaneApply, slog.LevelWarn, "backplane update not applied", docAttr(state.name), errAttrDoc(state.name, err))
+		rethrow()
 		return
 	}
+	// A panicking callback of the commit goes on after the local
+	// connections have the update.
+	defer rethrow()
 	state.revision.Add(1)
 	envelope := syncpkg.EncodeSyncUpdate(update)
 	for _, peer := range state.snapshotConns() {

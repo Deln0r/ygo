@@ -320,9 +320,14 @@ func (c *Conn) handleSync(frame *Frame) error {
 		// broadcast as a SyncUpdate to all peers including self.
 		// Self-echo is safe because V1 updates are idempotent — see
 		// port-note gotcha 6.
-		if err := encoding.ApplyUpdate(c.Doc, frame.Payload); err != nil {
+		// A panicking callback of the commit goes on after the broadcast:
+		// the update is applied, so peers and persistence get it.
+		rethrow, err := encoding.ApplyUpdateHolding(c.Doc, frame.Payload, nil)
+		if err != nil {
+			rethrow()
 			return fmt.Errorf("apply Sync%s update: %w", subTypeName(frame.SyncSub), err)
 		}
+		defer rethrow()
 		// Re-encode as SyncUpdate (regardless of inbound sub-type)
 		// because the fan-out semantics on receivers are identical
 		// and using a single sub-type simplifies their dispatcher.
@@ -348,13 +353,16 @@ func (c *Conn) handleHocuspocusContent(frame *Frame) error {
 		}
 		return c.Send(EncodeSyncStatus(ok))
 	}
-	if err := encoding.ApplyUpdate(c.Doc, frame.Payload); err != nil {
+	rethrow, err := encoding.ApplyUpdateHolding(c.Doc, frame.Payload, nil)
+	if err != nil {
+		rethrow()
 		if c.OnDiscard != nil {
 			c.OnDiscard(err)
 		}
 		return c.Send(EncodeSyncStatus(true))
 	}
-	err := c.Send(EncodeSyncStatus(true))
+	defer rethrow()
+	err = c.Send(EncodeSyncStatus(true))
 	// The update is already applied. Even if its acknowledgement fails,
 	// peers and persistence must receive it before this connection leaves.
 	c.Broadcast(EncodeSyncUpdate(frame.Payload))

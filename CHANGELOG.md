@@ -21,6 +21,19 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A panic in a callback of a commit left the document locked for good.** `Commit` released the document's write lock with a plain statement at its end, so a panic from an observer, an after-transaction handler, an `OnUpdate` / `OnUpdateV2` / `OnSubdocs` handler or the work an UndoManager queues left the lock held: every later transaction, read and encode on that document blocked forever. On a server that is the document and every connection to it. The lock is now released on every exit, a panic from ygo itself included, and opening a transaction whose queued work panics releases it too.
+- **A panicking observer stopped the rest of the commit.** The first panic skipped the other observers of the type, the other types' observers, deep observers, after-transaction handlers, garbage collection and merges, the update handlers (so the update never reached a Store, a relay or the peers) and the follow-up transactions. Callbacks now run as yjs runs observers with `callAll`: every one is called, the commit and its follow-ups finish, and `Commit` then panics with the callback's value, unwrapped (the last, if several, as in yjs). A text whose own observer panicked does not ask for the format cleanup after a remote update, as in yjs; one whose deep observer or an after-transaction handler panicked still does (checked against yjs 13.6.33 with throwing observers).
+  - Deliberately unlike yjs, after-transaction, update and subdocs handlers also all run when one panics: yjs's event emitter stops at the first throwing listener and leaves its document unable to clean up later transactions. Here an UndoManager or a client registered after a failing handler still sees the transaction.
+  - An UndoManager whose undo or redo commit panicked no longer keeps routing its next steps as that undo or redo: the flag is reset as yjs resets it, in a `finally`.
+  - The server forwards what it applied before the panic goes on: a client's update (y-websocket and Hocuspocus), `Document.Apply`, `Document.ApplyUpdate`, HTTP sync and a relayed update reach the connections, the Store and the backplane even when an observer the application registered on the server's document panics.
+  - Found by comparing with reearth/ygo, which fixed the same in its 1.57.0.
+
+### Tests
+
+- `TestPanic_*` (every callback kind, local and remote; the others still run, with the same update and state as without the panic; the format cleanup as yjs decides it; an UndoManager after a panicking handler; undo then redo; a released pending update; a second `Commit`), `TestWriteTxn_QueuedWorkPanic`, `TestCommit_QueueClosedAfterACallbackPanic`, `TestCommit_InternalPanicReleasesTheLock`, and on the server `TestServer_PanickingObserverStillForwards` and `TestServer_ServerWritesForwardDespiteAPanic`. 12 mutation controls each fail one.
+
 ## [1.58.0] - 2026-12-02
 
 ### Added

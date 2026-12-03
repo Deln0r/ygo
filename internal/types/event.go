@@ -134,6 +134,9 @@ func dispatchEvents(t *doc.TransactionMut) {
 			}
 		}
 		if build == nil {
+			if !t.Local && br.FormattedText {
+				t.RequestFormatCleanup()
+			}
 			continue
 		}
 		var ev any
@@ -149,7 +152,18 @@ func dispatchEvents(t *doc.TransactionMut) {
 			}
 			under[anc] = append(under[anc], get)
 		}
-		br.CallObserversWith(get)
+		// Every type's observers run even when another type's panicked,
+		// as yjs calls each changed type's in its own callAll slot; a
+		// formatted text asks for the cleanup only once its own observers
+		// returned.
+		returned := false
+		doc.RunCallback(t, func() {
+			br.CallObserversWith(get)
+			returned = true
+		})
+		if returned && !t.Local && br.FormattedText {
+			t.RequestFormatCleanup()
+		}
 	}
 
 	// Deep observers run after every shallow one, each once, with the
@@ -191,7 +205,9 @@ func dispatchEvents(t *doc.TransactionMut) {
 		for i, p := range batch {
 			events[i] = p.ev
 		}
-		anc.CallDeepObservers(events)
+		// Each deep-observed type in its own slot, as yjs queues one
+		// function per type: a panic in one does not stop the next.
+		doc.RunCallback(t, func() { anc.CallDeepObservers(events) })
 	}
 }
 

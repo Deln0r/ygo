@@ -1,0 +1,121 @@
+package server_test
+
+import (
+	"context"
+	"io"
+	"log"
+	"testing"
+
+	"github.com/Deln0r/ygo"
+	ygodoc "github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/memstore"
+	"github.com/Deln0r/ygo/internal/types"
+	"github.com/Deln0r/ygo/server"
+)
+
+// TestServer_PanickingObserverStillForwards: an application registered an
+// observer on the server's copy of a document that panics on every change.
+// A client's update still reaches the other client and the Store, and the
+// next update goes through as well: the panic neither keeps the applied
+// update from them nor leaves the document locked (Б21, Б22).
+func TestServer_PanickingObserverStillForwards(t *testing.T) {
+	prev := log.Writer()
+	log.SetOutput(io.Discard) // net/http logs the recovered handler panic
+	t.Cleanup(func() { log.SetOutput(prev) })
+	store := memstore.New()
+	wsURL, s := startTestServer(t, server.Options{Store: store})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Apply(ctx, func(txn *ygodoc.TransactionMut) error {
+		ygo.ArrayIn(txn, "items").Observe(func(*types.ArrayEvent) { panic("server observer") })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sender := dialClient(t, wsURL, "room", 1)
+	defer sender.close()
+	syncClient(t, sender)
+	receiver := dialClient(t, wsURL, "room", 2)
+	defer receiver.close()
+	syncClient(t, receiver)
+
+	sender.write(t, pushEnvelope(sender, "first"))
+	readUntilItems(t, "receiver", receiver, 1)
+
+	// The sender's connection ended with the panic; another client's update
+	// still goes through the same document.
+	again := dialClient(t, wsURL, "room", 3)
+	defer again.close()
+	syncClient(t, again)
+	again.write(t, pushEnvelope(again, "second"))
+	readUntilItems(t, "receiver", receiver, 2)
+
+	updates, err := store.GetUpdates(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) < 2 {
+		t.Fatalf("the Store holds %d updates, want both", len(updates))
+	}
+}
+
+// TestServer_ServerWritesForwardDespiteAPanic: Document.Apply and
+// Document.ApplyUpdate on a document whose observer panics re-raise the
+// panic after the update reached the connections and the Store.
+func TestServer_ServerWritesForwardDespiteAPanic(t *testing.T) {
+	store := memstore.New()
+	wsURL, s := startTestServer(t, server.Options{Store: store})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Apply(ctx, func(txn *ygodoc.TransactionMut) error {
+		ygo.ArrayIn(txn, "items").Observe(func(*types.ArrayEvent) { panic("server observer") })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	receiver := dialClient(t, wsURL, "room", 2)
+	defer receiver.close()
+	syncClient(t, receiver)
+
+	catch := func(f func()) (v any) {
+		defer func() { v = recover() }()
+		f()
+		return nil
+	}
+	if got := catch(func() {
+		_, _ = d.Apply(ctx, func(txn *ygodoc.TransactionMut) error {
+			ygo.ArrayIn(txn, "items").Push(txn, "from Apply")
+			return nil
+		})
+	}); got != "server observer" {
+		t.Fatalf("Apply: recovered %v", got)
+	}
+	readUntilItems(t, "receiver", receiver, 1)
+
+	src := ygo.NewDocWithOptions(ygo.Options{ClientID: 9})
+	items := ygo.NewArray(src, "items") // before the transaction: it takes the lock
+	txn := src.WriteTxn()
+	items.Push(txn, "from ApplyUpdate")
+	txn.Commit()
+	if got := catch(func() { _ = d.ApplyUpdate(ctx, ygo.EncodeStateAsUpdate(src)) }); got != "server observer" {
+		t.Fatalf("ApplyUpdate: recovered %v", got)
+	}
+	readUntilItems(t, "receiver", receiver, 2)
+
+	updates, err := store.GetUpdates(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) < 2 {
+		t.Fatalf("the Store holds %d updates, want both", len(updates))
+	}
+}
