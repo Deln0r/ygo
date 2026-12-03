@@ -93,7 +93,7 @@ func attributionCases() []attributionCase {
 	addMap("overlapping ranges split and joined, an equal attribute built twice", over)
 
 	x := attribution.NewIdMap()
-	x.Add(1, 0, 3, []*attribution.Attribute{at("insert", "carol"), at("insertedAt", 1700000000000)})
+	x.Add(1, 0, 3, []*attribution.Attribute{at("insert", "carol"), at("insertedAt", int64(1700000000000))})
 	y := attribution.NewIdMap()
 	y.Add(1, 3, 3, []*attribution.Attribute{at("insert", "carol"), at("insertedAt", 1700000000000.0)})
 	addMap("merged maps with equal facts from each", attribution.MergeIdMaps(x, y))

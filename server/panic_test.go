@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"testing"
+	"time"
 
 	"github.com/Deln0r/ygo"
 	ygodoc "github.com/Deln0r/ygo/internal/doc"
@@ -55,12 +56,27 @@ func TestServer_PanickingObserverStillForwards(t *testing.T) {
 	again.write(t, pushEnvelope(again, "second"))
 	readUntilItems(t, "receiver", receiver, 2)
 
-	updates, err := store.GetUpdates(ctx, "room")
-	if err != nil {
-		t.Fatal(err)
+	// A client's update is broadcast before it is stored.
+	if n := waitStored(t, store, "room", 2); n < 2 {
+		t.Fatalf("the Store holds %d updates, want both", n)
 	}
-	if len(updates) < 2 {
-		t.Fatalf("the Store holds %d updates, want both", len(updates))
+}
+
+// waitStored waits up to five seconds for the Store to hold at least want
+// updates of doc (a client's update is broadcast before it is stored) and
+// returns how many it holds.
+func waitStored(t *testing.T, store *memstore.Store, doc string, want int) int {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		updates, err := store.GetUpdates(context.Background(), doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(updates) >= want || time.Now().After(deadline) {
+			return len(updates)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -164,11 +180,11 @@ func TestServer_AcquisitionPanicForwardsNothing(t *testing.T) {
 	if got := types.NewArray(receiver.doc.Branch("items")).ToSlice(); len(got) != 1 || got[0] != "next" {
 		t.Fatalf("receiver holds %v, want only the next update", got)
 	}
-	updates, err := store.GetUpdates(ctx, "room")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(updates) != 1 {
-		t.Fatalf("the Store holds %d updates, want only the next one", len(updates))
+	// The next update is stored after it is broadcast; wait for it, then a
+	// moment more, and require it alone.
+	waitStored(t, store, "room", 1)
+	time.Sleep(50 * time.Millisecond)
+	if n := waitStored(t, store, "room", 1); n != 1 {
+		t.Fatalf("the Store holds %d updates, want only the next one", n)
 	}
 }
