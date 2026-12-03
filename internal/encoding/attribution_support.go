@@ -75,9 +75,14 @@ func DecodeAnyKeepOrder(buf []byte) (any, *block.KeyOrder, []byte, error) {
 	return decodeAnyOrdered(buf, strictStrings, &t, 0)
 }
 
-// jsNumbers returns v with each float that JavaScript holds as an integer
-// within 31 bits turned into an int64, copying only the containers on the
-// way to a changed number.
+// JSNumbers returns v with its numbers as JavaScript holds them, in the
+// form a lib0 Any decoder gives them back: an integer within 31 bits
+// (lib0's BITS31 test, -0 excepted) as an int64, any other number as a
+// float64 (a float32 widened, an integer past 31 bits rounded to the
+// nearest double). Only the containers on the way to a changed number are
+// copied.
+func JSNumbers(v any) any { return jsNumbers(v) }
+
 func jsNumbers(v any) any {
 	n, _ := jsNumbersChanged(v)
 	return n
@@ -89,6 +94,12 @@ func jsNumbersChanged(v any) (any, bool) {
 		return jsNumber(x)
 	case float32:
 		return jsNumber(float64(x))
+	case int:
+		return jsInt(int64(x))
+	case int32:
+		return int64(x), true
+	case int64:
+		return jsInt(x)
 	case []any:
 		var out []any
 		for i, el := range x {
@@ -136,6 +147,14 @@ func jsNumbersMap(m map[string]any) (map[string]any, bool) {
 		return m, false
 	}
 	return out, true
+}
+
+// jsInt is x as JavaScript holds it: past 31 bits a double, rounded.
+func jsInt(x int64) (any, bool) {
+	if x >= -0x7FFFFFFF && x <= 0x7FFFFFFF {
+		return x, true
+	}
+	return float64(x), true
 }
 
 // jsNumber is f as lib0 classifies the JavaScript number: an integer

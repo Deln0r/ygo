@@ -1,0 +1,344 @@
+{
+  "cases": [
+    {
+      "name": "attribute values of every kind, built in Go",
+      "kind": "map",
+      "hex": "01010200000a000001737709c3bce282acf09f9880010101697d07020201667c402000000303036633327c3dcccccd04040577686f6c657d030505036269677c53800000060604687567657c5a0000000707076e65677a65726f7d4008080162780909036e696c7e0000070a0a056279746573740200ff0b0b0361727275037d0177016175017c402000000c0c036f626a76040132770374776f023130770374656e016175017801627d010d0d05756e6465667f0e0e06626967696e747afffffffffffffffb0f0f0077001010075f68696464656e770178",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 1,
+            "attrs": [
+              {
+                "name": "s",
+                "value": "7709c3bce282acf09f9880"
+              },
+              {
+                "name": "i",
+                "value": "7d07"
+              },
+              {
+                "name": "f",
+                "value": "7c40200000"
+              },
+              {
+                "name": "f32",
+                "value": "7c3dcccccd"
+              },
+              {
+                "name": "whole",
+                "value": "7d03"
+              },
+              {
+                "name": "big",
+                "value": "7c53800000"
+              },
+              {
+                "name": "huge",
+                "value": "7c5a000000"
+              },
+              {
+                "name": "negzero",
+                "value": "7d40"
+              },
+              {
+                "name": "b",
+                "value": "78"
+              },
+              {
+                "name": "nil",
+                "value": "7e"
+              }
+            ]
+          },
+          {
+            "client": 1,
+            "clock": 1,
+            "len": 1,
+            "attrs": [
+              {
+                "name": "bytes",
+                "value": "740200ff"
+              },
+              {
+                "name": "arr",
+                "value": "75037d0177016175017c40200000"
+              },
+              {
+                "name": "obj",
+                "value": "76040132770374776f023130770374656e016175017801627d01"
+              },
+              {
+                "name": "undef",
+                "value": "7f"
+              },
+              {
+                "name": "bigint",
+                "value": "7afffffffffffffffb"
+              },
+              {
+                "name": "",
+                "value": "7700"
+              },
+              {
+                "name": "_hidden",
+                "value": "770178"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "overlapping ranges split and joined, an equal attribute built twice",
+      "kind": "map",
+      "hex": "020301000300fdffffffff1f02000702000006696e736572747703626f6201007705616c69636500060101",
+      "ranges": [
+        [
+          {
+            "client": 3,
+            "clock": 0,
+            "len": 4,
+            "attrs": []
+          },
+          {
+            "client": 1099511627776,
+            "clock": 0,
+            "len": 8,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "7703626f62"
+              },
+              {
+                "name": "insert",
+                "value": "7705616c696365"
+              }
+            ]
+          },
+          {
+            "client": 1099511627776,
+            "clock": 8,
+            "len": 7,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "7705616c696365"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "merged maps with equal facts from each",
+      "kind": "map",
+      "hex": "010101000502000006696e7365727477056361726f6c01010a696e73657274656441747b4278bcfe56800000",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 6,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "77056361726f6c"
+              },
+              {
+                "name": "insertedAt",
+                "value": "7b4278bcfe56800000"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "an intersection that doubles the lists",
+      "kind": "map",
+      "hex": "010101000204000006696e7365727477056361726f6c01010a696e73657274656441747b4278bcfe568000000001",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 3,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "77056361726f6c"
+              },
+              {
+                "name": "insertedAt",
+                "value": "7b4278bcfe56800000"
+              },
+              {
+                "name": "insert",
+                "value": "77056361726f6c"
+              },
+              {
+                "name": "insertedAt",
+                "value": "7b4278bcfe56800000"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "a record stamped from two documents",
+      "kind": "contentMap",
+      "hex": "020101000401000006696e736572747705616c696365010100000101007703626f6201010100010100000664656c6574657703626f62",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 5,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "7705616c696365"
+              }
+            ]
+          },
+          {
+            "client": 2,
+            "clock": 0,
+            "len": 1,
+            "attrs": [
+              {
+                "name": "insert",
+                "value": "7703626f62"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 2,
+            "attrs": [
+              {
+                "name": "delete",
+                "value": "7703626f62"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "an IdSet of several clients",
+      "kind": "setV1",
+      "hex": "04808080808020018080808020050701040402010001010200030a02",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 3,
+            "attrs": []
+          },
+          {
+            "client": 1,
+            "clock": 10,
+            "len": 2,
+            "attrs": []
+          },
+          {
+            "client": 2,
+            "clock": 0,
+            "len": 1,
+            "attrs": []
+          },
+          {
+            "client": 7,
+            "clock": 4,
+            "len": 4,
+            "attrs": []
+          },
+          {
+            "client": 1099511627776,
+            "clock": 8589934592,
+            "len": 5,
+            "attrs": []
+          }
+        ]
+      ]
+    },
+    {
+      "name": "an IdSet of several clients",
+      "kind": "setV2",
+      "hex": "04808080808020018080808020040701040302010000010200020701",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 3,
+            "attrs": []
+          },
+          {
+            "client": 1,
+            "clock": 10,
+            "len": 2,
+            "attrs": []
+          },
+          {
+            "client": 2,
+            "clock": 0,
+            "len": 1,
+            "attrs": []
+          },
+          {
+            "client": 7,
+            "clock": 4,
+            "len": 4,
+            "attrs": []
+          },
+          {
+            "client": 1099511627776,
+            "clock": 8589934592,
+            "len": 5,
+            "attrs": []
+          }
+        ]
+      ]
+    },
+    {
+      "name": "the IDs of the record",
+      "kind": "contentIds",
+      "hex": "0202010000010100040101010001",
+      "ranges": [
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 5,
+            "attrs": []
+          },
+          {
+            "client": 2,
+            "clock": 0,
+            "len": 1,
+            "attrs": []
+          }
+        ],
+        [
+          {
+            "client": 1,
+            "clock": 0,
+            "len": 2,
+            "attrs": []
+          }
+        ]
+      ]
+    }
+  ],
+  "generator": "ygo package attribution"
+}

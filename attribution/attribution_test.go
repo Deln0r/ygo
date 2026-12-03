@@ -2,8 +2,10 @@ package attribution_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -218,5 +220,85 @@ func TestIdSet_ZeroValue(t *testing.T) {
 	m.Add(1, 0, 2, []*attribution.Attribute{attribution.MustAttribute("a", 1)})
 	if !m.Has(1, 1) || len(m.Attributes()) != 1 {
 		t.Error("zero IdMap lost an add")
+	}
+}
+
+// TestDecode_SafeIntegers: yjs holds IDs as JavaScript numbers, so a
+// number, a clock or the end of a range past 2^53-1 is refused rather
+// than wrapped or rounded.
+func TestDecode_SafeIntegers(t *testing.T) {
+	v1 := func(clock, length uint64) []byte {
+		s := attribution.NewIdSet()
+		s.Add(1, clock, length)
+		return s.EncodeV1()
+	}
+	const safe = 1<<53 - 1
+	if _, err := attribution.DecodeIdSetV1(v1(safe-1, 1)); err != nil {
+		t.Errorf("a range ending at 2^53-1: %v", err)
+	}
+	for name, b := range map[string][]byte{
+		"clock 2^64-1":       {1, 1, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 1},
+		"end past 2^53-1":    v1(safe, 1),
+		"clock past 2^53-1":  v1(safe+1, 1),
+		"V2 end past 2^53-1": {1, 1, 1, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0f, 1},
+		"client past 2^53-1": {1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0},
+	} {
+		dec := attribution.DecodeIdSetV1
+		if strings.HasPrefix(name, "V2") {
+			dec = attribution.DecodeIdSetV2
+		}
+		if _, err := dec(b); !errors.Is(err, attribution.ErrMalformed) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	m := attribution.NewIdMap()
+	m.Add(1, safe-1, 1, nil)
+	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); err != nil {
+		t.Errorf("an IdMap range ending at 2^53-1: %v", err)
+	}
+	m.Add(1, safe, 1, nil)
+	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); !errors.Is(err, attribution.ErrMalformed) {
+		t.Errorf("an IdMap range past 2^53-1: %v", err)
+	}
+}
+
+// TestAttribute_DeepAndPersisted: a value is refused where its strings
+// could not be fixed, and reads the same after it is encoded and decoded
+// (a float32 is the double JavaScript holds, an integer past 31 bits the
+// double it rounds to).
+func TestAttribute_DeepAndPersisted(t *testing.T) {
+	deep := func(n int) any {
+		v := any("\xff")
+		for i := 0; i < n; i++ {
+			v = []any{v}
+		}
+		return v
+	}
+	if _, err := attribution.NewAttribute("x", deep(1001)); err == nil {
+		t.Error("a string below 1000 levels accepted unfixed")
+	}
+	a, err := attribution.NewAttribute("x", deep(999))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := attribution.NewIdMap()
+	m.Add(1, 0, 1, []*attribution.Attribute{a})
+	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); err != nil {
+		t.Fatalf("a deep value written as its decoder refuses: %v", err)
+	}
+	for _, v := range []any{float32(0.1), int64(1<<53 + 1), 3.0, int32(-7), map[string]any{"n": float32(2.5), "m": []any{int64(1 << 40)}}} {
+		built := attribution.MustAttribute("v", v)
+		m := attribution.NewIdMap()
+		m.Add(1, 0, 1, []*attribution.Attribute{built})
+		back, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		read := back.Ranges(1)[0].Attrs[0]
+		bj, _ := json.Marshal(attribution.Attribution([]*attribution.Attribute{built}, false))
+		rj, _ := json.Marshal(attribution.Attribution([]*attribution.Attribute{read}, false))
+		if string(bj) != string(rj) || !reflect.DeepEqual(built.Value, read.Value) {
+			t.Errorf("%T %v: built %s %#v, read back %s %#v", v, v, bj, built.Value, rj, read.Value)
+		}
 	}
 }

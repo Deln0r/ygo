@@ -55,6 +55,7 @@ type idsResult struct {
 type updateCase struct {
 	Name    string    `json:"name"`
 	V2      bool      `json:"v2"`
+	GoErr   bool      `json:"goErr"`
 	Update  string    `json:"update"`
 	Err     string    `json:"err"`
 	Inserts idsResult `json:"inserts"`
@@ -493,7 +494,8 @@ func TestFixtures_Decode(t *testing.T) {
 
 func clientRanges(s *IdSet) []any { return setRanges(s) }
 
-// TestFixtures_UpdateIdRanges: readUpdateIdRanges(V2) of each update.
+// TestFixtures_UpdateIdRanges: readUpdateIdRanges(V2) of each update, or
+// an error where yjs throws or ygo refuses the update's content.
 func TestFixtures_UpdateIdRanges(t *testing.T) {
 	for _, c := range loadFixtures(t).Updates {
 		t.Run(c.Name, func(t *testing.T) {
@@ -502,7 +504,9 @@ func TestFixtures_UpdateIdRanges(t *testing.T) {
 				read = UpdateIdRangesV2
 			}
 			got, err := read(unhex(t, c.Update))
-			if c.Err != "" {
+			// ygo refuses legacy ContentJSON and a V2 string cut inside a
+			// surrogate pair, as its update utilities do; yjs reads them.
+			if c.GoErr || c.Err != "" {
 				if err == nil {
 					t.Fatalf("read, yjs: %q", c.Err)
 				}

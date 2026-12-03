@@ -539,4 +539,12 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("wrote %d V2 scenarios to %s\n", len(v2), v2Path)
+
+	attrPath := filepath.Join(root, "testdata", "go-attribution-fixtures.json")
+	n, err := writeAttributionFixture(attrPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "write attribution:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("wrote %d attribution cases to %s\n", n, attrPath)
 }

@@ -130508,6 +130508,99 @@
    "v2": false,
    "update": "01010300040101740171",
    "err": "Unexpected end of array"
+  },
+  {
+   "name": "legacy ContentJSON (yjs reads it, ygo refuses)",
+   "v2": false,
+   "goErr": true,
+   "update": "010101000201016101013000",
+   "inserts": {
+    "v1": "0101010001",
+    "clients": [
+     [
+      1,
+      [
+       [
+        0,
+        1
+       ]
+      ]
+     ]
+    ]
+   },
+   "deletes": {
+    "v1": "00",
+    "clients": []
+   }
+  },
+  {
+   "name": "a V2 string column cut inside a surrogate pair (yjs reads it, ygo refuses)",
+   "v2": true,
+   "goErr": true,
+   "update": "00000105000001040704f09f988041000101000001010000",
+   "inserts": {
+    "v1": "0105010001",
+    "clients": [
+     [
+      5,
+      [
+       [
+        0,
+        1
+       ]
+      ]
+     ]
+    ]
+   },
+   "deletes": {
+    "v1": "00",
+    "clients": []
+   }
+  },
+  {
+   "name": "V2 written directly: repeated delete sections, the last empty",
+   "v2": true,
+   "update": "0000000000000100000000000501020001030002010300010209010900030101000100",
+   "inserts": {
+    "v1": "00",
+    "clients": []
+   },
+   "deletes": {
+    "v1": "030301010102010301010209021401",
+    "clients": [
+     [
+      1,
+      [
+       [
+        9,
+        2
+       ],
+       [
+        20,
+        1
+       ]
+      ]
+     ],
+     [
+      2,
+      [
+       [
+        3,
+        1
+       ]
+      ]
+     ],
+     [
+      3,
+      [
+       [
+        1,
+        1
+       ]
+      ]
+     ]
+    ]
+   }
   }
  ],
  "docs": [

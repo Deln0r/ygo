@@ -11,7 +11,27 @@
 // published at all. When yjs 14 is final this package changes to match
 // it, in a minor release of ygo: the v1 compatibility promise does not
 // cover it. The wire formats are checked byte for byte against yjs
-// 14.0.0-16 (testdata/attribution-fixtures.json).
+// 14.0.0-16 in both directions (testdata/attribution-fixtures.json, and
+// testdata/go-attribution-fixtures.json read by yjs).
+//
+// Where it departs from yjs 14.0.0-16:
+//
+//   - IDs are JavaScript numbers in yjs: the decoders refuse a client, a
+//     clock or a range end past 2^53-1, and operations on such IDs are not
+//     yjs's (yjs rounds them).
+//   - UpdateIdRanges refuses legacy ContentJSON and a V2 string cut inside
+//     a surrogate pair, as ygo's other update utilities do; yjs reads them.
+//   - A "__proto__" key in a decoded object value stays a key; yjs makes it
+//     the object's prototype and drops it, so such a value fingerprints and
+//     encodes differently.
+//   - A decoded IdMap whose attribute or name ID skips ahead is an error;
+//     yjs reads an undefined entry.
+//
+// Decoding is bounded by its input (counts against the bytes left, each
+// name hashed once). The first read of a decoded map sorts and joins its
+// ranges as yjs does, which for many overlapping ranges with different
+// attributes takes time and memory quadratic in their number: decode only
+// maps from a source you trust, or bound their size.
 //
 // # What is here
 //
@@ -29,6 +49,9 @@
 //     document.
 //   - Stamp: attributes for what an update adds to a record, for a server
 //     that stamps each change with its sender (server.Options.OnChangeFrom).
+//   - Attribute values are held as JavaScript holds them (an integer within
+//     31 bits as an int64, any other number as a float64), so a value reads
+//     the same before and after it is encoded.
 //   - Attribution: the JSON form a renderer gives an attributed range.
 //
 // Rendering a document with attributions (yjs 14's attribution managers
@@ -38,9 +61,11 @@
 //
 // An update carries items its sender did not make: a client that
 // reconnects sends what others wrote while it was away. Stamp attributes
-// only the IDs a record has not seen, so the record says who sent each
-// item first, which is the author for a live edit and not for a client
-// syncing old state. Deleted items keep their IDs after garbage
+// only the IDs a record has not seen, so the record says whose change
+// carrying each item was stamped first. For a live edit that is its
+// author; but the server calls OnChangeFrom after it stores an update, so
+// if one connection's store is slow, another connection's change carrying
+// the same items can be stamped first. Deleted items keep their IDs after garbage
 // collection, but not their content: to show deleted text with its author
 // later, keep the updates or use a document without GC.
 package attribution

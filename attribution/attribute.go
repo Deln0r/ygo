@@ -37,13 +37,20 @@ type Attribute struct {
 // value must be of the lib0 Any domain: nil, bool, int, int32, int64,
 // float32, float64, string, []byte, []any, map[string]any, ygo.Undefined
 // or ygo.BigInt, nested. Strings and keys that are not valid UTF-8 are
-// fixed as the rest of ygo fixes them. A number is held as JavaScript
-// holds it: 3.0 and 3 are the same value.
+// fixed as the rest of ygo fixes them.
+//
+// The value is held as JavaScript holds it, so that it reads the same
+// before and after it is encoded: a number that is an integer within 31
+// bits as an int64, any other number as a float64 (a float32 widened, an
+// integer past 31 bits rounded as JavaScript rounds it): 3.0 and 3 are the
+// same value. A value nested
+// deeper than 1000 levels is refused: below that depth strings could not
+// be fixed.
 func NewAttribute(name string, value any) (*Attribute, error) {
 	if err := checkValue(value, 0); err != nil {
 		return nil, fmt.Errorf("attribution: attribute %q: %w", name, err)
 	}
-	return &Attribute{Name: utf16.ValidString(name), Value: anyval.Valid(value)}, nil
+	return &Attribute{Name: utf16.ValidString(name), Value: encoding.JSNumbers(anyval.Valid(value))}, nil
 }
 
 // MustAttribute is NewAttribute that panics on a value outside the Any
@@ -57,8 +64,8 @@ func MustAttribute(name string, value any) *Attribute {
 }
 
 func checkValue(v any, depth int) error {
-	if depth > anyval.MaxNesting {
-		return encoding.ErrAnyTooDeep
+	if depth > anyval.MaxTreeDepth {
+		return fmt.Errorf("value nested deeper than %d levels", anyval.MaxTreeDepth)
 	}
 	switch x := v.(type) {
 	case nil, bool, int, int32, int64, float32, float64, string, []byte, block.Undefined, block.BigInt:
@@ -93,8 +100,20 @@ func (a *Attribute) appendValue(buf []byte) []byte {
 // same fingerprint are the same fact to an IdMap.
 func (a *Attribute) Fingerprint() [16]byte {
 	a.once.Do(func() {
-		buf := lib0.WriteVarString(nil, a.Name)
-		a.fp = fingerprint128(a.appendValue(buf))
+		var s rabinState
+		s.write(lib0.WriteVarString(nil, a.Name))
+		s.write(a.appendValue(nil))
+		a.fp = s.sum()
 	})
 	return a.fp
+}
+
+// fingerprintFrom sets the fingerprint from the state after the name,
+// which a decoder keeps for each name it read: the name is fed once, not
+// once for every attribute that refers to it.
+func (a *Attribute) fingerprintFrom(name rabinState) {
+	a.once.Do(func() {
+		name.write(a.appendValue(nil))
+		a.fp = name.sum()
+	})
 }

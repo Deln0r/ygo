@@ -112,14 +112,42 @@ func bubbleByClock(arr []AttrRange, i int) {
 // hasAttr is yjs's idmapAttrsHas: by identity.
 func hasAttr(attrs []*Attribute, a *Attribute) bool { return slices.Contains(attrs, a) }
 
+// attrSet is a membership test over a list: a scan for a short one, a set
+// for a long one, so that comparing and joining long lists (which decoded
+// bytes can hold) stays linear. The answers are hasAttr's.
+type attrSet struct {
+	list []*Attribute
+	set  map[*Attribute]struct{}
+}
+
+func newAttrSet(list []*Attribute) attrSet {
+	s := attrSet{list: list}
+	if len(list) > 16 {
+		s.set = make(map[*Attribute]struct{}, len(list))
+		for _, a := range list {
+			s.set[a] = struct{}{}
+		}
+	}
+	return s
+}
+
+func (s attrSet) has(a *Attribute) bool {
+	if s.set != nil {
+		_, ok := s.set[a]
+		return ok
+	}
+	return hasAttr(s.list, a)
+}
+
 // attrsEqual is yjs's idmapAttrsEqual: the same length and every one of a
 // in b (so [x, x] equals [x, y]).
 func attrsEqual(a, b []*Attribute) bool {
 	if len(a) != len(b) {
 		return false
 	}
+	in := newAttrSet(b)
 	for _, x := range a {
-		if !hasAttr(b, x) {
+		if !in.has(x) {
 			return false
 		}
 	}
@@ -132,8 +160,9 @@ func joinAttrs(a, b []*Attribute) []*Attribute {
 	if out == nil {
 		out = []*Attribute{}
 	}
+	in := newAttrSet(a)
 	for _, x := range b {
-		if !hasAttr(a, x) {
+		if !in.has(x) {
 			out = append(out, x)
 		}
 	}
@@ -348,8 +377,10 @@ func IdMapFromIdSet(set *IdSet, attrs []*Attribute) *IdMap {
 	m := NewIdMap()
 	attrs = m.reg.ensure(attrs)
 	checked := []*Attribute{}
+	seen := map[*Attribute]bool{}
 	for _, a := range attrs {
-		if !hasAttr(checked, a) {
+		if !seen[a] {
+			seen[a] = true
 			checked = append(checked, a)
 		}
 	}

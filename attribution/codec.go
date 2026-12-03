@@ -3,7 +3,6 @@ package attribution
 import (
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/Deln0r/ygo/internal/encoding"
@@ -65,13 +64,29 @@ type dsReader struct {
 
 func (r *dsReader) reset() { r.cur = 0 }
 
+// maxSafe is JavaScript's Number.MAX_SAFE_INTEGER: yjs holds clients,
+// clocks and lengths as JavaScript numbers, which past it are rounded, so
+// the decoders refuse a number, a clock or the end of a range past it.
+const maxSafe = 1<<53 - 1
+
 func (r *dsReader) uint() (uint64, error) {
 	v, n, err := lib0.ReadVarUint(r.buf)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
+	if v > maxSafe {
+		return 0, fmt.Errorf("%w: %d is past 2^53-1", ErrMalformed, v)
+	}
 	r.buf = r.buf[n:]
 	return v, nil
+}
+
+// span checks that a range read ends within maxSafe.
+func span(clock, length uint64) error {
+	if length > maxSafe-clock {
+		return fmt.Errorf("%w: range [%d, +%d) ends past 2^53-1", ErrMalformed, clock, length)
+	}
+	return nil
 }
 
 // count reads a count of elements that each take at least one byte.
@@ -91,8 +106,8 @@ func (r *dsReader) clock() (uint64, error) {
 	if err != nil || !r.v2 {
 		return v, err
 	}
-	if v > math.MaxUint64-r.cur {
-		return 0, fmt.Errorf("%w: clock overflows", ErrMalformed)
+	if v > maxSafe-r.cur {
+		return 0, fmt.Errorf("%w: clock past 2^53-1", ErrMalformed)
 	}
 	r.cur += v
 	return r.cur, nil
@@ -103,8 +118,8 @@ func (r *dsReader) length() (uint64, error) {
 	if err != nil || !r.v2 {
 		return v, err
 	}
-	if v == math.MaxUint64 || v+1 > math.MaxUint64-r.cur {
-		return 0, fmt.Errorf("%w: range overflows", ErrMalformed)
+	if v+1 > maxSafe-r.cur {
+		return 0, fmt.Errorf("%w: range ends past 2^53-1", ErrMalformed)
 	}
 	r.cur += v + 1
 	return v + 1, nil
@@ -177,6 +192,9 @@ func readIdSet(r *dsReader) (*IdSet, error) {
 			}
 			l, err := r.length()
 			if err != nil {
+				return nil, err
+			}
+			if err := span(clock, l); err != nil {
 				return nil, err
 			}
 			ranges[j] = Range{clock, l}
@@ -269,6 +287,9 @@ func readIdMap(r *dsReader) (*IdMap, error) {
 	}
 	var attrs []*Attribute
 	var names []string
+	// The fingerprint state after each name, fed once per name: a name
+	// referred to by many attributes is not hashed again for each.
+	var nameStates []rabinState
 	var last uint64
 	for i := uint64(0); i < n; i++ {
 		r.reset()
@@ -276,8 +297,8 @@ func readIdMap(r *dsReader) (*IdMap, error) {
 		if err != nil {
 			return nil, err
 		}
-		if d > math.MaxUint64-last {
-			return nil, fmt.Errorf("%w: client overflows", ErrMalformed)
+		if d > maxSafe-last {
+			return nil, fmt.Errorf("%w: client past 2^53-1", ErrMalformed)
 		}
 		c := last + d
 		last = c
@@ -293,6 +314,9 @@ func readIdMap(r *dsReader) (*IdMap, error) {
 			}
 			l, err := r.length()
 			if err != nil {
+				return nil, err
+			}
+			if err := span(clock, l); err != nil {
 				return nil, err
 			}
 			na, err := r.count("attribute")
@@ -322,13 +346,18 @@ func readIdMap(r *dsReader) (*IdMap, error) {
 							return nil, err
 						}
 						names = append(names, s)
+						var st rabinState
+						st.write(lib0.WriteVarString(nil, s))
+						nameStates = append(nameStates, st)
 					}
 					v, order, rest, err := encoding.DecodeAnyKeepOrder(r.buf)
 					if err != nil {
 						return nil, fmt.Errorf("%w: attribute value: %w", ErrMalformed, err)
 					}
 					r.buf = rest
-					attrs = append(attrs, &Attribute{Name: names[nid], Value: v, order: order})
+					a := &Attribute{Name: names[nid], Value: encoding.JSNumbers(v), order: order}
+					a.fingerprintFrom(nameStates[nid])
+					attrs = append(attrs, a)
 				}
 				list = append(list, attrs[id])
 			}

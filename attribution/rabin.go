@@ -1,6 +1,9 @@
 package attribution
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+)
 
 // rabin128 is lib0's StandardIrreducible128 (lib0/hash/rabin.js), the
 // polynomial yjs 14 fingerprints an attribute with.
@@ -42,23 +45,36 @@ func shiftBitsLeft(bs [17]byte, n int) [17]byte {
 	return bs
 }
 
-// fingerprint128 is lib0's rabin.fingerprint(StandardIrreducible128, data).
-func fingerprint128(data []byte) [16]byte {
+// rabinState is lib0's RabinEncoder for rabin128: a fingerprint fed in
+// pieces, so that the state after an attribute's name can be reused for
+// each attribute of that name.
+type rabinState struct {
+	bs  [17]byte
+	pos int
+}
+
+// fingerprinted counts the bytes fed to fingerprints, for the tests that
+// bound a decoder's work.
+var fingerprinted atomic.Int64
+
+func (s *rabinState) write(data []byte) {
 	const n = len(rabin128)
+	fingerprinted.Add(int64(len(data)))
 	cache := rabinTable()
-	var bs [n]byte
-	pos := 0
 	for _, b := range data {
-		bs[pos] = b
-		pos = (pos + 1) % n
-		msb := int(bs[pos])
+		s.bs[s.pos] = b
+		s.pos = (s.pos + 1) % n
+		msb := int(s.bs[s.pos])
 		for i := 0; i < n; i++ {
-			bs[(pos+i)%n] ^= cache[msb*n+i]
+			s.bs[(s.pos+i)%n] ^= cache[msb*n+i]
 		}
 	}
+}
+
+func (s *rabinState) sum() [16]byte {
 	var out [16]byte
 	for i := range out {
-		out[i] = bs[(pos+i+1)%n]
+		out[i] = s.bs[(s.pos+i+1)%len(s.bs)]
 	}
 	return out
 }

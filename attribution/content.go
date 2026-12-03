@@ -164,8 +164,9 @@ func mapOrNil(m *IdMap) Ids {
 // An update names the IDs it carries, not who made them: a client that
 // reconnects sends items others made while it was away, and a replayed
 // update sends them all again. Stamping only what is not stamped yet makes
-// the record "first received from", and stamping the same update twice
-// changes nothing.
+// the record "first stamped", and stamping the same update twice changes
+// nothing. Which change is stamped first is the order of the calls (see
+// the package documentation on the server's order).
 func Stamp(seen ContentMap, update []byte, insertAttrs, deleteAttrs []*Attribute) (ContentMap, error) {
 	ids, err := UpdateIdRanges(update)
 	if err != nil {

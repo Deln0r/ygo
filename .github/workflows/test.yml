@@ -642,6 +642,9 @@ jobs:
       - name: validate reverse fixtures (JS applies Go-encoded bytes)
         working-directory: testdata/gen
         run: node validate-go-fixtures.mjs
+      - name: validate reverse attribution fixtures (yjs 14 reads Go-encoded maps)
+        working-directory: testdata/gen
+        run: node validate-go-attribution.mjs
       - name: differential fuzzer against yjs (300 seeds)
         # Seeded scenarios replayed in ygo and in yjs (internal/difffuzz,
         # testdata/gen/difffuzz-oracle.mjs), compared step by step. REQUIRE

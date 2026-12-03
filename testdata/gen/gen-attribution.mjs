@@ -572,6 +572,38 @@ updateCase("no delete set (truncated)", w((e) => {
   encoding.writeVarUint(e, 1); encoding.writeVarUint(e, 1); encoding.writeVarUint(e, 3); encoding.writeVarUint(e, 0); strItem(e, "q");
 }));
 
+// Updates ygo refuses where yjs reads them (as the core's update utilities
+// do): legacy ContentJSON, and a V2 string column cut inside a surrogate
+// pair. yjs's result is recorded; the Go test requires an error.
+updates.push({ name: "legacy ContentJSON (yjs reads it, ygo refuses)", v2: false, goErr: true, update: "010101000201016101013000", ...attempt(() => idsOf(I.readUpdateIdRanges(fromHex("010101000201016101013000")))) });
+{
+  const d = new Y.Doc();
+  d.clientID = 5;
+  d.get("\ud83d", Y.Text).insert(0, "\ude00");
+  const u = Y.encodeStateAsUpdateV2(d);
+  updates.push({ name: "a V2 string column cut inside a surrogate pair (yjs reads it, ygo refuses)", v2: true, goErr: true, update: toHex(u), ...attempt(() => idsOf(I.readUpdateIdRangesV2(u))) });
+}
+// A V2 update written directly, not converted from V1 (a conversion
+// already merges a client's sections): a client's delete sections
+// repeated, the last one empty.
+{
+  const e = new I.UpdateEncoderV2();
+  encoding.writeVarUint(e.restEncoder, 0);
+  const sections = [[1, [[0, 2], [5, 1]]], [2, [[3, 1]]], [1, [[9, 2], [20, 1]]], [3, [[1, 1]]], [1, []]];
+  encoding.writeVarUint(e.restEncoder, sections.length);
+  for (const [c, ranges] of sections) {
+    e.resetIdSetCurVal();
+    encoding.writeVarUint(e.restEncoder, c);
+    encoding.writeVarUint(e.restEncoder, ranges.length);
+    for (const [k, n] of ranges) {
+      e.writeIdSetClock(k);
+      e.writeIdSetLen(n);
+    }
+  }
+  const u = e.toUint8Array();
+  updates.push({ name: "V2 written directly: repeated delete sections, the last empty", v2: true, update: toHex(u), ...attempt(() => idsOf(I.readUpdateIdRangesV2(u))) });
+}
+
 // Document ID sets.
 const docs = [];
 {
