@@ -455,9 +455,9 @@ func TestChangeFrom_HocuspocusGate(t *testing.T) {
 		t.Fatalf("applied before any token: %v", contexts(got))
 	}
 	x.send(t, "doc", syncpkg.EncodeAuthToken("erin"))
-	got := log.wait(t, 1)
+	log.wait(t, 1)
 	time.Sleep(50 * time.Millisecond)
-	if got = log.all(); len(got) != 1 || got[0].Context != "erin" || got[0].DocName != "doc" {
+	if got := log.all(); len(got) != 1 || got[0].Context != "erin" || got[0].DocName != "doc" {
 		t.Fatalf("changes %v", contexts(got))
 	}
 }
