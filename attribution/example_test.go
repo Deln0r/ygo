@@ -36,3 +36,31 @@ func Example() {
 	}
 	// Output: clocks [0,2): {"insert":["alice"]}
 }
+
+// A text rendered with who inserted and deleted what.
+func ExampleRender() {
+	d := ygo.NewDocWithOptions(ygo.Options{ClientID: 1, DisableGC: true})
+	text := ygo.NewText(d, "t")
+	var updates [][]byte
+	d.OnUpdate(func(u []byte, _ any) { updates = append(updates, append([]byte(nil), u...)) })
+	txn := d.WriteTxn()
+	_ = text.Insert(txn, 0, "hello")
+	txn.Commit()
+	txn = d.WriteTxn()
+	_ = text.Delete(txn, 0, 1)
+	txn.Commit()
+
+	// Stamp each update with its author, as a server does.
+	var record attribution.ContentMap
+	for i, u := range updates {
+		who := []string{"alice", "bob"}[i]
+		s, _ := attribution.Stamp(record, u,
+			[]*attribution.Attribute{attribution.MustAttribute("insert", who)},
+			[]*attribution.Attribute{attribution.MustAttribute("delete", who)})
+		record = attribution.MergeContentMaps(record, s)
+	}
+	out, _ := attribution.Render(d, text, attribution.Twoset(record.Inserts, record.Deletes), attribution.Options{})
+	b, _ := json.Marshal(out)
+	fmt.Println(string(b))
+	// Output: {"type":"delta","children":[{"type":"insert","insert":"h","attribution":{"delete":["bob"]}},{"type":"insert","insert":"ello","attribution":{"insert":["alice"]}}]}
+}

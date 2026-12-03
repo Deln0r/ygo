@@ -21,6 +21,19 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Rendering with attributions (package `attribution`, Experimental).** What applications show from К9а's data: the text with each insert, delete and format marked by its author.
+  - `Render(doc, sharedType, manager, Options)` is yjs 14's `getContent(am, opts)`: a shared type's content (text, array, map, XML) as a delta, with yjs's attribution of formats (who set each format and when), `ItemsToRender`, `RetainInserts`, `RetainDeletes` and `Deep`.
+  - Managers: `NoAttributions`, `Twoset(inserts, deletes)`, `StaticDiff(prev, next)` (yjs's `DiffAttributionManager`, computed once, deleted content read back from `prev`) and `SnapshotDiff(prev, next)` (yjs's `createAttributionManagerFromSnapshots`).
+  - `DiffDocsToDelta(prev, next, manager)` is yjs's `diffDocsToDelta`: what changed between two versions of a document, deep, keyed by root.
+  - Package `attribution/delta`: the part of lib0's delta the renderers emit (inserts, retains, deletes, modifies, attribute sets and unsets, lib0's merging and `done()`), whose JSON is lib0's `toJSON`.
+  - reearth/ygo does not have it (their README: `diffDocsToDelta` not implemented). The package documentation lists where ygo departs from yjs: where yjs throws or changes the document while rendering, ygo does neither.
+
+### Tests
+
+- 1278 rendering checks from yjs 14.0.0-16 (`testdata/gen/gen-attribution-render.mjs`): 69 editing sessions of two authors (text with formatting by both, an author formatting twice, object-valued formats set back to an equal value, zero and reversed times, embeds, packed arrays with deletions, nested types, maps overwritten and deleted, XML attributes and text, more than 50 pieces, and 60 random text, array and map sessions), rendered with garbage collection on and off by `Twoset` (plain, retaining inserts or deletes, deep, rendering only the last update or the deletions) and `NoAttributions`, diffed with `diffDocsToDelta` (the next document collected or not) and rendered between snapshots; the parsed JSON equal in every case but the 14 where yjs throws, where ygo must render. 20 mutation controls each fail one. Writing the fixtures found that a yjs snapshot rendering changes the document it renders, so each rendering starts from a fresh document.
+
 ## [1.60.0] - 2026-12-03
 
 ### Added

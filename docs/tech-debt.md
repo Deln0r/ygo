@@ -548,7 +548,7 @@
   - `Stamp` with `OnChangeFrom` records the first stamped change, which the server's order decides: it calls `OnChangeFrom` after the broadcast, the `Store` write, a flush, the Backplane publish and `OnChange`.
   - A Go map in an attribute value goes out in JavaScript enumeration order of its keys (index keys, then the rest sorted), as the core writes maps; a JavaScript object keeps insertion order, so an object built in another order there fingerprints and encodes differently. A decoded value keeps its order.
   - `ContentIds` and `ContentMap` follow yjs main's composition; no published yjs has them to compare with.
-  - Rendering with attributions (attribution managers, `diffDocsToDelta`) is not ported.
+  - Rendering (1.61.0): where yjs throws (a map key with no piece to render, in `diffDocsToDelta` with a collected next document and past a snapshot), `Render` leaves the key out; yjs's rendering can change the document's item content and its diff manager its own ranges, ygo changes nothing; `StaticDiff` is computed once, without yjs's observers and suggestions (`acceptChanges`, `rejectChanges`); a packed run of values renders one retain or delete per piece in yjs, so a run ygo's store squashed where yjs keeps it split would render with fewer pieces (no fixture shows it).
 - **When to address:** when yjs 14 is final, re-check every format against it (regenerate the fixtures with the final version) and port the rendering.
 
 ### The sender of a change: what OnChangeFrom does not say (1.59.0)

@@ -51,6 +51,10 @@ func (t *Transaction) Doc() *Doc { return t.doc }
 // mutate from within a read transaction.
 func (t *Transaction) Store() *store.BlockStore { return t.doc.store }
 
+// RootBranches returns the document's root branches by name, read-only:
+// the map is the document's own, valid while the transaction is open.
+func (t *Transaction) RootBranches() map[string]*block.Branch { return t.doc.rootBranches }
+
 // PendingState returns the opaque pending-update state stored on
 // the doc, read-only. Concrete type is *encoding.Pending; see
 // TransactionMut.PendingState for the rationale.

@@ -54,9 +54,34 @@
 //     31 bits as an int64, any other number as a float64), so a value reads
 //     the same before and after it is encoded.
 //   - Attribution: the JSON form a renderer gives an attributed range.
+//   - Rendering (since 1.61.0): Render is yjs 14's getContent(am, opts) of a
+//     shared type, its content as a delta (package delta, lib0's) with each
+//     insert, delete and format marked by its attribution; managers
+//     NoAttributions, Twoset (two IdMaps), StaticDiff (two documents) and
+//     SnapshotDiff (two snapshots); DiffDocsToDelta is yjs's
+//     diffDocsToDelta, what changed between two documents. Checked against
+//     yjs 14.0.0-16's JSON on 69 editing sessions
+//     (testdata/attribution-render-fixtures.json).
 //
-// Rendering a document with attributions (yjs 14's attribution managers
-// and diffDocsToDelta) is not here yet.
+// Where rendering departs from yjs 14.0.0-16:
+//
+//   - Where yjs throws (a map key with no piece to render: a key whose
+//     deleted value the next document collected and the previous never
+//     had, in diffDocsToDelta; a key past a snapshot), Render leaves the
+//     key out.
+//   - yjs's rendering can change a document's item content (after a
+//     snapshot rendering, another rendering of the same document repeats
+//     values) and its diff manager can change its own ranges while it
+//     reads; ygo renders without changing anything.
+//   - StaticDiff is computed once; yjs's DiffAttributionManager follows
+//     both documents and supports suggestions (accept, reject), which are
+//     not ported.
+//   - A packed run of values renders as one retain or delete per piece in
+//     yjs, so its output depends on how yjs split its items; ygo renders
+//     from its own items, which split at the same places in every fixture
+//     (edits, deletions and attribution boundaries split both stores
+//     alike), but a store that squashed a run yjs keeps split would
+//     render it with fewer pieces.
 //
 // # Sender is not author
 //

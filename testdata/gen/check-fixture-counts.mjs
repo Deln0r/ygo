@@ -58,6 +58,11 @@ const attribution = (() => {
   const d = JSON.parse(readFileSync(resolve(root, "testdata/attribution-fixtures.json"), "utf8"));
   return ["scripts", "decode", "updates", "docs", "fingerprints", "projections"].reduce((n, k) => n + d[k].length, 0);
 })();
+// The rendering checks: every rendering, diff and snapshot rendering.
+const rendering = (() => {
+  const d = JSON.parse(readFileSync(resolve(root, "testdata/attribution-render-fixtures.json"), "utf8"));
+  return d.cases.reduce((n, c) => n + c.renders.length + c.diffs.length + c.snapshots.length, 0);
+})();
 const total = v1Forward + v2Forward + reverse + feature;
 
 const readme = readFileSync(resolve(root, "README.md"), "utf8");
@@ -68,6 +73,7 @@ const claims = [
   { what: "reverse", n: reverse, re: /\*\*(\d+) reverse fixtures\*\*/g },
   { what: "feature", n: feature, re: /\*\*(\d+) feature fixtures\*\*/g },
   { what: "attribution", n: attribution, re: /\*\*(\d+) attribution fixture scenarios\*\*/g },
+  { what: "attribution rendering", n: rendering, re: /\*\*(\d+) attribution rendering checks\*\*/g },
   { what: "status-table V1", n: v1Forward, re: /proven by (\d+) V1 \+ \d+ V2 fixture scenarios/g },
   { what: "status-table V2", n: v2Forward, re: /proven by \d+ V1 \+ (\d+) V2 fixture scenarios/g },
   { what: "status-table reverse", n: reverse, re: /proven by (\d+) reverse fixtures/g },
