@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-03
+
 ### Added
 
 - **Package `attribution` (Experimental): who inserted and deleted what, in yjs 14's format.** It follows yjs 14.0.0-16, the published beta, byte for byte apart from the exceptions its documentation lists (a `__proto__` key in a decoded value stays a key; updates with legacy `ContentJSON` or a V2 string cut inside a surrogate pair are refused; IDs past JavaScript's exact range are refused; a malformed intern reference is an error), and is outside the v1 promise until yjs 14 is final (`doc.go` says so):
@@ -2933,6 +2935,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.60.0]: https://github.com/Deln0r/ygo/releases/tag/v1.60.0
 [1.59.0]: https://github.com/Deln0r/ygo/releases/tag/v1.59.0
 [1.58.1]: https://github.com/Deln0r/ygo/releases/tag/v1.58.1
 [1.58.0]: https://github.com/Deln0r/ygo/releases/tag/v1.58.0
