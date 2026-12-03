@@ -12,12 +12,24 @@ type callbackPanics struct {
 }
 
 func (p *callbackPanics) run(fn func()) {
-	defer func() {
-		if r := recover(); r != nil {
-			p.v, p.ok = r, true
-		}
+	// Whether fn panicked is told by its not returning, not by the value
+	// recover gives: panic(nil) gives nil under GODEBUG=panicnil=1. A
+	// runtime.Goexit is not stopped by recover and never reaches the line
+	// after the call, so it goes on.
+	returned := false
+	var v any
+	func() {
+		defer func() {
+			if !returned {
+				v = recover()
+			}
+		}()
+		fn()
+		returned = true
 	}()
-	fn()
+	if !returned {
+		p.v, p.ok = v, true
+	}
 }
 
 // RunCallback runs fn, a user callback of t's commit (an observer, an

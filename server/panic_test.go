@@ -119,3 +119,56 @@ func TestServer_ServerWritesForwardDespiteAPanic(t *testing.T) {
 		t.Fatalf("the Store holds %d updates, want both", len(updates))
 	}
 }
+
+// TestServer_AcquisitionPanicForwardsNothing: when the server's document
+// cannot even open a transaction for a client's update (queued work panics
+// there), the update was not taken, and it reaches neither the other
+// client nor the Store.
+func TestServer_AcquisitionPanicForwardsNothing(t *testing.T) {
+	prev := log.Writer()
+	log.SetOutput(io.Discard)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	store := memstore.New()
+	wsURL, s := startTestServer(t, server.Options{Store: store})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var serverDoc *ygodoc.Doc
+	if _, err := d.Apply(ctx, func(txn *ygodoc.TransactionMut) error {
+		serverDoc = txn.Doc()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sender := dialClient(t, wsURL, "room", 1)
+	defer sender.close()
+	syncClient(t, sender)
+	receiver := dialClient(t, wsURL, "room", 2)
+	defer receiver.close()
+	syncClient(t, receiver)
+
+	ygodoc.QueueUnderLock(serverDoc, func(*ygodoc.TransactionMut) { panic("queued") })
+	sender.write(t, pushEnvelope(sender, "lost"))
+	readUntilClosed(t, sender) // the panic ended the sender's connection
+
+	// Nothing reached the receiver or the Store; the document still takes
+	// the next client's update.
+	again := dialClient(t, wsURL, "room", 3)
+	defer again.close()
+	syncClient(t, again)
+	again.write(t, pushEnvelope(again, "next"))
+	readUntilItems(t, "receiver", receiver, 1)
+	if got := types.NewArray(receiver.doc.Branch("items")).ToSlice(); len(got) != 1 || got[0] != "next" {
+		t.Fatalf("receiver holds %v, want only the next update", got)
+	}
+	updates, err := store.GetUpdates(ctx, "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 1 {
+		t.Fatalf("the Store holds %d updates, want only the next one", len(updates))
+	}
+}

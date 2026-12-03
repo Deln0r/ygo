@@ -3,6 +3,9 @@ package ygo_test
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
 	"testing"
 	"time"
 
@@ -357,6 +360,74 @@ func TestPanic_CommitTwice(t *testing.T) {
 	}
 	if got := catch(txn.Commit); got != nil {
 		t.Fatalf("second Commit panicked with %v", got)
+	}
+	usable(t, d)
+}
+
+// didPanic reports whether f panicked, whatever the value (panic(nil)
+// recovers as nil under GODEBUG=panicnil=1).
+func didPanic(f func()) (did bool) {
+	returned := false
+	func() {
+		defer func() {
+			if !returned {
+				recover()
+				did = true
+			}
+		}()
+		f()
+		returned = true
+	}()
+	return did
+}
+
+// TestPanic_NilPanic: panic(nil) from an observer is a panic too, under
+// GODEBUG=panicnil=1, where recover gives nil: Commit raises it, and a
+// text whose observer did it does not ask for the format cleanup. Run in a
+// child process with that setting.
+func TestPanic_NilPanic(t *testing.T) {
+	if os.Getenv("YGO_PANICNIL_CHILD") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestPanic_NilPanic$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "YGO_PANICNIL_CHILD=1", "GODEBUG=panicnil=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("child with GODEBUG=panicnil=1: %v\n%s", err, out)
+		}
+		return
+	}
+	d := ygo.NewDoc()
+	ygo.NewText(d, "t").Observe(func(*ygo.TextEvent) { panic(nil) })
+	if !didPanic(func() { typeInto(d, "t", "x") }) {
+		t.Fatal("Commit returned normally after an observer's panic(nil)")
+	}
+	usable(t, d)
+
+	a, ta, diff := boldBoth(t)
+	ta.Observe(func(*ygo.TextEvent) { panic(nil) })
+	var updates []string
+	a.OnUpdate(func(_ []byte, o any) { updates = append(updates, fmt.Sprint(o)) })
+	if !didPanic(func() { _ = ygo.ApplyUpdateWithOrigin(a, diff, "remote") }) {
+		t.Fatal("ApplyUpdate returned normally after an observer's panic(nil)")
+	}
+	if fmt.Sprint(updates) != "[remote]" {
+		t.Fatalf("updates %v: a text whose observer panicked asked for the cleanup", updates)
+	}
+}
+
+// TestPanic_Goexit: runtime.Goexit in an observer ends the goroutine as it
+// should (nothing after the edit runs) and leaves the document free.
+func TestPanic_Goexit(t *testing.T) {
+	d := ygo.NewDoc()
+	ygo.NewText(d, "t").Observe(func(*ygo.TextEvent) { runtime.Goexit() })
+	done := make(chan struct{})
+	after := false
+	go func() {
+		defer close(done)
+		typeInto(d, "t", "x")
+		after = true
+	}()
+	<-done
+	if after {
+		t.Fatal("the goroutine went on after runtime.Goexit")
 	}
 	usable(t, d)
 }

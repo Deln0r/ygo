@@ -71,6 +71,8 @@ func (l *listeners[F]) call(run func(F)) {
 	}
 	// Every listener runs even when one panics, as yjs calls a type's
 	// listeners with callAll; the last panic then goes on.
+	// A listener panicked when it did not return (panic(nil) recovers as
+	// nil under GODEBUG=panicnil=1); a runtime.Goexit goes on.
 	var last any
 	panicked := false
 	for i := 0; ; i++ {
@@ -81,14 +83,19 @@ func (l *listeners[F]) call(run func(F)) {
 		}
 		fn := a.fns[i].fn
 		listenersMu.Unlock()
+		returned := false
 		func() {
 			defer func() {
-				if r := recover(); r != nil {
-					last, panicked = r, true
+				if !returned {
+					last = recover()
 				}
 			}()
 			run(fn)
+			returned = true
 		}()
+		if !returned {
+			panicked = true
+		}
 	}
 	if panicked {
 		panic(last)

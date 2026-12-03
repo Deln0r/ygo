@@ -325,25 +325,36 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 	var fnErr error
 	var fnPanic any
 	panicked := false
+	rethrow := func() {}
 	func() {
 		defer unsub()
-		// Registered before the commit's defer, so it also catches a panic
-		// from a callback of the commit: the commit has finished and the
-		// update is captured, and it is still sent below.
+		// fn panicked, or the commit itself did, when this point was not
+		// reached normally (panic(nil) recovers as nil under
+		// GODEBUG=panicnil=1). Whatever the commit captured is still sent
+		// below, then the panic goes on.
+		done := false
 		defer func() {
-			if r := recover(); r != nil {
-				fnPanic, panicked = r, true
+			if !done {
+				fnPanic, panicked = recover(), true
 			}
 		}()
 		txn := st.doc.WriteTxn()
 		txn.Origin = origin
-		defer txn.Commit()
-		fnErr = fn(txn)
+		func() {
+			// Committed even when fn panics; a callback's panic of the
+			// commit is held until the update is sent.
+			defer func() { rethrow = txn.CommitHolding() }()
+			fnErr = fn(txn)
+		}()
+		done = true
 	}()
 	var storeErr error
 	if captured != nil {
 		storeErr = s.sendUpdate(st, captured, true)
 	}
+	// As a throw from yjs's cleanup replaces one from the transaction's
+	// body, a callback's panic goes on before fn's.
+	rethrow()
 	if panicked {
 		panic(fnPanic)
 	}

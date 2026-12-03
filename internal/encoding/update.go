@@ -718,19 +718,34 @@ func ApplyUpdate(d *doc.Doc, raw []byte) error {
 // filters see (yjs applyUpdate's transactionOrigin).
 // ApplyUpdateHolding applies raw as ApplyUpdateWithOrigin does and holds
 // back a panic raised by a callback of its commit (an observer or handler
-// the application registered): the update is applied and the document free
-// when it returns, and rethrow re-raises that panic. A caller that forwards
-// what it applied (a server: peers, Store, backplane) forwards first and
-// calls rethrow after, so a failing callback does not keep the update from
-// them. rethrow does nothing when nothing panicked.
+// the application registered): when it returns, the update is applied, the
+// commit done and the document free, and rethrow re-raises that panic. A
+// caller that forwards what it applied (a server: peers, Store, backplane)
+// forwards first and calls rethrow after, so a failing callback does not
+// keep the update from them. rethrow does nothing when nothing panicked.
+//
+// Only a panic of a commit that finished is held: one while the
+// transaction opens or the update integrates goes on at once, before the
+// caller can forward an update the document did not take.
 func ApplyUpdateHolding(d *doc.Doc, raw []byte, origin any) (rethrow func(), err error) {
 	rethrow = func() {}
+	upd, _, err := DecodeUpdate(raw)
+	if err != nil {
+		return rethrow, fmt.Errorf("ApplyUpdate decode: %w", err)
+	}
+	txn := d.WriteTxn()
+	txn.Origin = origin
+	txn.Local = false // an update made elsewhere, as yjs applyUpdate
+	integrated := false
 	defer func() {
-		if r := recover(); r != nil {
-			rethrow = func() { panic(r) }
+		// The integration panicked: commit what it did and let it go on.
+		if !integrated {
+			txn.Commit()
 		}
 	}()
-	return rethrow, ApplyUpdateWithOrigin(d, raw, origin)
+	err = upd.Apply(txn)
+	integrated = true
+	return txn.CommitHolding(), err
 }
 
 func ApplyUpdateWithOrigin(d *doc.Doc, raw []byte, origin any) error {

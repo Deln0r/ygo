@@ -258,8 +258,22 @@ func (t *TransactionMut) Commit() {
 	// A follow-up is run by the Commit that drains it, under that
 	// Commit's lock hold; committing it here would run it twice and
 	// release a lock it does not hold.
+	// A callback's panic goes on once everything is delivered and the
+	// document is free again: the last one, as lib0's callAll lets it.
+	t.CommitHolding()()
+}
+
+// CommitHolding is Commit that returns a callback's panic instead of
+// raising it: when it returns, the commit and its follow-ups are done and
+// the lock is released, and rethrow raises the panic of the last callback
+// that panicked (it does nothing when none did). A caller that forwards
+// what the transaction changed does so before calling rethrow. A panic
+// from ygo itself, before or during the commit, is not held: it goes on
+// out of CommitHolding, the lock released.
+func (t *TransactionMut) CommitHolding() (rethrow func()) {
+	rethrow = func() {}
 	if t.closed || t.opener != nil {
-		return
+		return rethrow
 	}
 	t.panics = &callbackPanics{}
 	func() {
@@ -268,11 +282,11 @@ func (t *TransactionMut) Commit() {
 		defer t.finishCommit()
 		t.runCommit()
 	}()
-	// A callback's panic goes on once everything is delivered and the
-	// document is free again: the last one, as lib0's callAll lets it.
 	if t.panics.ok {
-		panic(t.panics.v)
+		v := t.panics.v
+		rethrow = func() { panic(v) }
 	}
+	return rethrow
 }
 
 // RequestFormatCleanup records that a changed formatted text of t, a
