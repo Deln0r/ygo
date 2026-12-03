@@ -17,17 +17,32 @@ func UpdateIdRanges(update []byte) (ContentIds, error) { return updateIdRanges(u
 // UpdateIdRangesV2 is UpdateIdRanges for a V2 update (readUpdateIdRangesV2).
 func UpdateIdRangesV2(update []byte) (ContentIds, error) { return updateIdRanges(update, true) }
 
+// A client past 2^53-1, which ygo's update decoder reads exactly, is
+// refused here: the sets could be written but not read back (yjs rounds
+// such a client). Clocks are already within 2^53.
 func updateIdRanges(update []byte, v2 bool) (ContentIds, error) {
 	ins, del := NewIdSet(), NewIdSet()
+	var bad error
 	err := encoding.UpdateIdRangesBytes(update, v2, encoding.V2StructFloor,
-		func(client, clock, length uint64) { ins.Add(client, clock, length) },
-		func(client uint64, ranges []encoding.Range) {
+		func(c, clock, length uint64) {
+			if err := client(c); err != nil && bad == nil {
+				bad = err
+			}
+			ins.Add(c, clock, length)
+		},
+		func(c uint64, ranges []encoding.Range) {
+			if err := client(c); err != nil && bad == nil {
+				bad = err
+			}
 			rs := make([]Range, len(ranges))
 			for i, r := range ranges {
 				rs[i] = Range{r.Start, r.Length}
 			}
-			del.set(client, &idRanges{ids: rs})
+			del.set(c, &idRanges{ids: rs})
 		})
+	if err == nil {
+		err = bad
+	}
 	if err != nil {
 		return ContentIds{}, err
 	}
@@ -166,7 +181,8 @@ func mapOrNil(m *IdMap) Ids {
 // update sends them all again. Stamping only what is not stamped yet makes
 // the record "first stamped", and stamping the same update twice changes
 // nothing. Which change is stamped first is the order of the calls (see
-// the package documentation on the server's order).
+// the package documentation on the server's order). An update with a
+// client past 2^53-1 is refused (UpdateIdRanges).
 func Stamp(seen ContentMap, update []byte, insertAttrs, deleteAttrs []*Attribute) (ContentMap, error) {
 	ids, err := UpdateIdRanges(update)
 	if err != nil {

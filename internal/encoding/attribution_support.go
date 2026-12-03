@@ -97,7 +97,7 @@ func jsNumbersChanged(v any) (any, bool) {
 	case int:
 		return jsInt(int64(x))
 	case int32:
-		return int64(x), true
+		return jsInt(int64(x))
 	case int64:
 		return jsInt(x)
 	case []any:

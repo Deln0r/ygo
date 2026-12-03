@@ -2,6 +2,7 @@ package attribution_test
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
@@ -223,24 +224,31 @@ func TestIdSet_ZeroValue(t *testing.T) {
 	}
 }
 
-// TestDecode_SafeIntegers: yjs holds IDs as JavaScript numbers, so a
-// number, a clock or the end of a range past 2^53-1 is refused rather
-// than wrapped or rounded.
+// TestDecode_SafeIntegers: as ygo's update decoder, the decoders take
+// clocks, lengths and range ends up to 2^53 and clients up to 2^53-1, and
+// refuse more rather than wrap or round; an update at that edge stamps a
+// record that reads back.
 func TestDecode_SafeIntegers(t *testing.T) {
-	v1 := func(clock, length uint64) []byte {
+	v1 := func(c, clock, length uint64) []byte {
 		s := attribution.NewIdSet()
-		s.Add(1, clock, length)
+		s.Add(c, clock, length)
 		return s.EncodeV1()
 	}
-	const safe = 1<<53 - 1
-	if _, err := attribution.DecodeIdSetV1(v1(safe-1, 1)); err != nil {
-		t.Errorf("a range ending at 2^53-1: %v", err)
+	const space = 1 << 53
+	for name, b := range map[string][]byte{
+		"a range ending at 2^53": v1(1, space-1, 1),
+		"client 2^53-1":          v1(space-1, 0, 1),
+	} {
+		if _, err := attribution.DecodeIdSetV1(b); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 	for name, b := range map[string][]byte{
 		"clock 2^64-1":       {1, 1, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 1},
-		"end past 2^53-1":    v1(safe, 1),
-		"clock past 2^53-1":  v1(safe+1, 1),
-		"V2 end past 2^53-1": {1, 1, 1, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0f, 1},
+		"end past 2^53":      v1(1, space-1, 2),
+		"clock past 2^53":    v1(1, space+1, 1),
+		"client 2^53":        v1(space, 0, 1),
+		"V2 end past 2^53":   {1, 1, 1, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0f, 2},
 		"client past 2^53-1": {1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0},
 	} {
 		dec := attribution.DecodeIdSetV1
@@ -252,13 +260,41 @@ func TestDecode_SafeIntegers(t *testing.T) {
 		}
 	}
 	m := attribution.NewIdMap()
-	m.Add(1, safe-1, 1, nil)
+	m.Add(1, space-1, 1, nil)
 	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); err != nil {
-		t.Errorf("an IdMap range ending at 2^53-1: %v", err)
+		t.Errorf("an IdMap range ending at 2^53: %v", err)
 	}
-	m.Add(1, safe, 1, nil)
+	m.Add(1, space, 1, nil)
 	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); !errors.Is(err, attribution.ErrMalformed) {
-		t.Errorf("an IdMap range past 2^53-1: %v", err)
+		t.Errorf("an IdMap range past 2^53: %v", err)
+	}
+
+	// An update deleting [2^53-1, 2^53), which ygo's decoder and yjs read:
+	// its IDs and its stamp are written and read back.
+	edge, _ := hex.DecodeString("00010101ffffffffffffff0f01")
+	ids, err := attribution.UpdateIdRanges(edge)
+	if err != nil || !ids.Deletes.Has(1, space-1) {
+		t.Fatalf("edge update: %v", err)
+	}
+	b, err := attribution.EncodeContentIds(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := attribution.DecodeContentIds(b); err != nil {
+		t.Errorf("edge ContentIds read back: %v", err)
+	}
+	stamp, err := attribution.Stamp(attribution.ContentMap{}, edge, nil, []*attribution.Attribute{attribution.MustAttribute("delete", "x")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := attribution.DecodeContentMap(attribution.EncodeContentMap(stamp)); err != nil {
+		t.Errorf("edge stamp read back: %v", err)
+	}
+	// A client past 2^53-1, which ygo's update decoder reads exactly, is
+	// refused before anything is stamped.
+	big, _ := hex.DecodeString("0001808080808080801001000001")
+	if _, err := attribution.UpdateIdRanges(big); !errors.Is(err, attribution.ErrMalformed) {
+		t.Errorf("an update with client 2^53: %v", err)
 	}
 }
 
@@ -286,7 +322,7 @@ func TestAttribute_DeepAndPersisted(t *testing.T) {
 	if _, err := attribution.DecodeIdMap(attribution.EncodeIdMap(m)); err != nil {
 		t.Fatalf("a deep value written as its decoder refuses: %v", err)
 	}
-	for _, v := range []any{float32(0.1), int64(1<<53 + 1), 3.0, int32(-7), map[string]any{"n": float32(2.5), "m": []any{int64(1 << 40)}}} {
+	for _, v := range []any{float32(0.1), int64(1<<53 + 1), 3.0, int32(-7), int32(math.MinInt32), int(math.MinInt32), map[string]any{"n": float32(2.5), "m": []any{int64(1 << 40), int32(math.MinInt32)}}} {
 		built := attribution.MustAttribute("v", v)
 		m := attribution.NewIdMap()
 		m.Add(1, 0, 1, []*attribution.Attribute{built})

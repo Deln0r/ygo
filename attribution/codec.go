@@ -64,27 +64,39 @@ type dsReader struct {
 
 func (r *dsReader) reset() { r.cur = 0 }
 
-// maxSafe is JavaScript's Number.MAX_SAFE_INTEGER: yjs holds clients,
-// clocks and lengths as JavaScript numbers, which past it are rounded, so
-// the decoders refuse a number, a clock or the end of a range past it.
-const maxSafe = 1<<53 - 1
+// yjs holds clients, clocks and lengths as JavaScript numbers, exact up to
+// 2^53. As ygo's update decoder does, the decoders take a clock, a length
+// and the (exclusive) end of a range up to clockSpace = 2^53, and a client
+// up to maxSafe = 2^53-1 (Number.MAX_SAFE_INTEGER), and refuse more.
+const (
+	clockSpace = 1 << 53
+	maxSafe    = clockSpace - 1
+)
 
 func (r *dsReader) uint() (uint64, error) {
 	v, n, err := lib0.ReadVarUint(r.buf)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	if v > maxSafe {
-		return 0, fmt.Errorf("%w: %d is past 2^53-1", ErrMalformed, v)
+	if v > clockSpace {
+		return 0, fmt.Errorf("%w: %d is past 2^53", ErrMalformed, v)
 	}
 	r.buf = r.buf[n:]
 	return v, nil
 }
 
-// span checks that a range read ends within maxSafe.
+// client checks a client read.
+func client(c uint64) error {
+	if c > maxSafe {
+		return fmt.Errorf("%w: client %d is past 2^53-1", ErrMalformed, c)
+	}
+	return nil
+}
+
+// span checks that a range read ends within 2^53.
 func span(clock, length uint64) error {
-	if length > maxSafe-clock {
-		return fmt.Errorf("%w: range [%d, +%d) ends past 2^53-1", ErrMalformed, clock, length)
+	if clock > clockSpace || length > clockSpace-clock {
+		return fmt.Errorf("%w: range [%d, +%d) ends past 2^53", ErrMalformed, clock, length)
 	}
 	return nil
 }
@@ -106,8 +118,8 @@ func (r *dsReader) clock() (uint64, error) {
 	if err != nil || !r.v2 {
 		return v, err
 	}
-	if v > maxSafe-r.cur {
-		return 0, fmt.Errorf("%w: clock past 2^53-1", ErrMalformed)
+	if v > clockSpace-r.cur {
+		return 0, fmt.Errorf("%w: clock past 2^53", ErrMalformed)
 	}
 	r.cur += v
 	return r.cur, nil
@@ -118,8 +130,8 @@ func (r *dsReader) length() (uint64, error) {
 	if err != nil || !r.v2 {
 		return v, err
 	}
-	if v+1 > maxSafe-r.cur {
-		return 0, fmt.Errorf("%w: range ends past 2^53-1", ErrMalformed)
+	if v+1 > clockSpace-r.cur {
+		return 0, fmt.Errorf("%w: range ends past 2^53", ErrMalformed)
 	}
 	r.cur += v + 1
 	return v + 1, nil
@@ -175,6 +187,9 @@ func readIdSet(r *dsReader) (*IdSet, error) {
 		r.reset()
 		c, err := r.uint()
 		if err != nil {
+			return nil, err
+		}
+		if err := client(c); err != nil {
 			return nil, err
 		}
 		k, err := r.count("range")

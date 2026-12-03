@@ -16,9 +16,10 @@
 //
 // Where it departs from yjs 14.0.0-16:
 //
-//   - IDs are JavaScript numbers in yjs: the decoders refuse a client, a
-//     clock or a range end past 2^53-1, and operations on such IDs are not
-//     yjs's (yjs rounds them).
+//   - IDs are JavaScript numbers in yjs: as ygo's update decoder, the
+//     decoders refuse a clock, a length or a range end past 2^53 and a
+//     client past 2^53-1 (UpdateIdRanges refuses such a client too), and
+//     operations on larger IDs are not yjs's (yjs rounds them).
 //   - UpdateIdRanges refuses legacy ContentJSON and a V2 string cut inside
 //     a surrogate pair, as ygo's other update utilities do; yjs reads them.
 //   - A "__proto__" key in a decoded object value stays a key; yjs makes it
@@ -63,9 +64,10 @@
 // reconnects sends what others wrote while it was away. Stamp attributes
 // only the IDs a record has not seen, so the record says whose change
 // carrying each item was stamped first. For a live edit that is its
-// author; but the server calls OnChangeFrom after it stores an update, so
-// if one connection's store is slow, another connection's change carrying
-// the same items can be stamped first. Deleted items keep their IDs after garbage
+// author; but the server calls OnChangeFrom only after it has broadcast,
+// stored and published an update and called OnChange, so if any of that is
+// slow for one connection, another connection's change carrying the same
+// items can be stamped first. Deleted items keep their IDs after garbage
 // collection, but not their content: to show deleted text with its author
 // later, keep the updates or use a document without GC.
 package attribution

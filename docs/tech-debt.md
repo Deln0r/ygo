@@ -541,11 +541,11 @@
   - `InsertIntoIdSet(s, s)` (a set into itself) doubles its ranges once; in yjs it pushes onto the array it reads until the array is too long.
   - yjs's IdRanges share mutable range objects with an IdSet they were inserted into, so a later add to one can lengthen a range of the other; ygo copies ranges, and does not reproduce that.
   - A client whose ranges were all zero-length (an IdSet decoded from V1) has none once read; adding to it works in ygo, while yjs's IdRanges.add throws on the empty list.
-  - IDs past 2^53-1 are refused by the decoders and not yjs's in the operations: yjs holds them as JavaScript numbers and rounds them.
+  - Clocks, lengths and range ends past 2^53 and clients past 2^53-1 are refused by the decoders and by `UpdateIdRanges`, and are not yjs's in the operations: yjs holds them as JavaScript numbers and rounds them.
   - `UpdateIdRanges` (and so `Stamp`) refuses legacy `ContentJSON` and a V2 string cut inside a surrogate pair, as the core's update utilities do; yjs reads them.
   - A `__proto__` key in a decoded object value stays a key (as in the core's Any decoding); yjs makes it the prototype and drops it from the value, so such an attribute fingerprints and encodes differently.
   - Normalising a map's ranges (on its first read) is yjs's algorithm: many overlapping ranges with different attributes cost time and memory quadratic in their number. Decoding itself is bounded by its input.
-  - `Stamp` with `OnChangeFrom` records the first stamped change, which the server's order decides (it calls `OnChangeFrom` after the `Store` write).
+  - `Stamp` with `OnChangeFrom` records the first stamped change, which the server's order decides: it calls `OnChangeFrom` after the broadcast, the `Store` write, a flush, the Backplane publish and `OnChange`.
   - A Go map in an attribute value goes out in JavaScript enumeration order of its keys (index keys, then the rest sorted), as the core writes maps; a JavaScript object keeps insertion order, so an object built in another order there fingerprints and encodes differently. A decoded value keeps its order.
   - `ContentIds` and `ContentMap` follow yjs main's composition; no published yjs has them to compare with.
   - Rendering with attributions (attribution managers, `diffDocsToDelta`) is not ported.
