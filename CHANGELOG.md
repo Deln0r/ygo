@@ -21,6 +21,19 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Who sent a change: `Options.OnChangeFrom`.** `OnChange` gets only the document name and the update; `OnChangeFrom` gets a `server.Change` with what is known of the sender, as Hocuspocus's `onChange` gets its `context` and `socketId`:
+  - `Source` (a connection, an HTTP sync POST, or a server write), `ConnID` and `SocketID` (on Hocuspocus the key's connection and the socket its keys share), `Request` (the upgrade request, or the HTTP request), `Context`, and `Origin` (`*HTTPOrigin`, `*ServerOrigin`).
+  - `Context` is a value the application attaches to a connection: `OnConnectContext(ConnectInfo) (any, error)` is `OnConnect` returning it, and `OnAuthenticateContext(AuthenticateInfo) (AuthResult, error)` checks a Hocuspocus key's token and returns it with the key's permission.
+  - With `OnAuthenticateContext`, a token sent again on an admitted key (a provider renewing it) is checked again: accepted, its context and permission replace the key's, under `Options.ReadOnly`; refused, that key gets PermissionDenied and is closed, the socket's other keys untouched. With the older hooks a renewed token is still only acknowledged.
+  - It fires where `OnChange` fires, after it, and names the sender of the bytes, not the author of the items in them. An update received from the Backplane fires neither hook, as before. `docs/yserve.md` ("Who sent a change") has an audit-log example.
+  - From the comparison with reearth/ygo, whose `OnPeerUpdate` gets an `Identity`.
+
+### Tests
+
+- `TestChangeFrom_*`: two y-websocket clients each attributed to their own connection, context and request; OnConnectContext refusing and panicking; two Hocuspocus keys of one document on one socket, a renewed token, a renewal as a viewer, a refused renewal closing only its key; the gate (frames wait for the token, never apply after a refusal); the ReadOnly ceiling over a renewal; HTTP and server writes with their exact origins; OnChangeFrom alone and after OnChange; a read-only update firing neither; WebSocket, HTTP and server writes at once, each with its own sender. 10 mutation controls each fail one.
+
 ## [1.58.1] - 2026-12-03
 
 ### Fixed

@@ -217,6 +217,40 @@ client should disable editing in its UI (and reload or re-sync if it
 edited anyway) to avoid diverging from the server. Server-side
 enforcement is the backstop, not the client's only guard.
 
+### Who sent a change
+
+`OnChange(docName, update)` does not say who sent the update. `OnChangeFrom` gets a `server.Change` with the sender: the connection and its socket, its upgrade request, a value the application attached to the connection, or the origin of an HTTP sync POST or a server-side write. Attach the value with `OnConnectContext` (OnConnect returning it) or, for a Hocuspocus key whose token comes in the protocol, `OnAuthenticateContext`, which also renews it when the provider sends a new token:
+
+```go
+srv := server.New(server.Options{
+    Store: store,
+    // An authentication middleware in front of srv.Handler() put the user
+    // in the request's context; carry it with the connection.
+    OnConnectContext: func(ci server.ConnectInfo) (any, error) {
+        user, ok := userFrom(ci.Request.Context())
+        if !ok {
+            return nil, errors.New("not signed in")
+        }
+        return user, nil
+    },
+    // Hocuspocus providers send their token in the protocol.
+    OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+        user, err := checkToken(ai.Token, ai.DocName)
+        if err != nil {
+            return server.AuthResult{}, err
+        }
+        return server.AuthResult{Context: user, ReadOnly: !user.CanWrite(ai.DocName)}, nil
+    },
+    OnChangeFrom: func(c server.Change) {
+        // Sent by, not authored by: a client that reconnects re-sends items
+        // other users made while it was away.
+        audit.Record(c.DocName, c.Source, c.Context, len(c.Update))
+    },
+})
+```
+
+`Change.Context` is nil for HTTP sync and server writes; read `Change.Request` (HTTP) or `Change.Origin` (`*server.ServerOrigin`) there. An update an instance received from the Backplane fires neither hook: it fired on the instance its client wrote to.
+
 ### Changing documents from the server
 
 Since 1.52.0 server code can change a document the way a client does. The

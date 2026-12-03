@@ -173,6 +173,36 @@ type Options struct {
 	// valid only for the duration of the call; copy it if you retain it.
 	OnChange func(docName string, update []byte)
 
+	// OnChangeFrom is OnChange with what is known of the change's sender
+	// (Change): the connection, its socket and upgrade request, the value
+	// OnConnectContext or OnAuthenticateContext attached to it, or the
+	// origin of an HTTP sync POST or a server-side write. It fires where
+	// OnChange fires, after it (a panic in OnChange skips it), on the same
+	// goroutine; an update received from the Backplane fires neither, as it
+	// fired on the instance its client wrote to.
+	OnChangeFrom func(Change)
+
+	// OnConnectContext is OnConnect returning a value to attach to the
+	// connection, passed with its changes (Change.Context). When set, it is
+	// called instead of OnConnect, with the same timing and contract: an
+	// error or a panic tears the connection down without OnDisconnect, and
+	// a connection it admitted gets OnDisconnect. On a Hocuspocus key whose
+	// token OnAuthenticateContext accepted, the token's context is kept.
+	OnConnectContext func(ConnectInfo) (any, error)
+
+	// OnAuthenticateContext checks a Hocuspocus key's token, like
+	// OnAuthenticateRequest, and returns the context to attach to the key's
+	// connection with its permission (AuthResult). When set, it is called
+	// instead of OnAuthenticateRequest and OnAuthenticate, and a key is not
+	// admitted, nor any frame of it handled, before it accepted a token. A
+	// token sent again on an admitted key (a provider renewing it) calls it
+	// once more with Refresh set: accepted, its result replaces the key's
+	// context and permission together (Options.ReadOnly still applies);
+	// refused, the key gets PermissionDenied and is closed, the socket's
+	// other keys untouched. With the older hooks a renewed token is only
+	// acknowledged and the key keeps its permission.
+	OnAuthenticateContext func(AuthenticateInfo) (AuthResult, error)
+
 	// OnLoadDocument, when set, is called the first time a document is
 	// loaded into memory (a cache miss), after any Store history has been
 	// applied, with the docName. It lets an adopter seed or load initial
@@ -1055,7 +1085,8 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// leak. OnDisconnect fires only for a connection OnConnect accepted
 	// (or any admitted connection when OnConnect is nil), after the
 	// connection's writer has exited and its socket is closed.
-	accepted := s.opts.OnConnect == nil
+	accepted := s.opts.OnConnect == nil && s.opts.OnConnectContext == nil
+	c.request = r
 	defer func() {
 		pre := c.queue.terminalCause()       // before the release sets its own
 		s.releaseConn(r.Context(), state, c) // joins the writer
@@ -1069,7 +1100,17 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// releaseConn gives the slot back from here on.
 	slotHeld = false
 
-	if s.opts.OnConnect != nil {
+	if s.opts.OnConnectContext != nil {
+		// OnConnect returning the connection's context, with its contract.
+		v, err := s.opts.OnConnectContext(ConnectInfo{ConnID: c.idForLog, SocketID: c.idForLog, DocName: docName, Request: r})
+		if err != nil {
+			s.logUnauthorized(transportWS, docName, slog.String("conn", c.idForLog))
+			c.closeFromServer(websocket.StatusPolicyViolation, "connection rejected")
+			return
+		}
+		c.appCtx.set(v)
+		accepted = true
+	} else if s.opts.OnConnect != nil {
 		// Request-aware gate, before syncing starts. A rejection (or a
 		// panic) tears the connection back down via the defer above
 		// without firing OnDisconnect.
@@ -1685,6 +1726,12 @@ type conn struct {
 	ready    bool // gates broadcasts before admission and after per-key CLOSE
 	accepted bool // OnConnect accepted; only the session read loop uses this
 
+	// request is the connection's upgrade request (Change.Request), set
+	// before the connection's hooks run; appCtx is what the application
+	// attached to it (Change.Context).
+	request *http.Request
+	appCtx  attachedContext
+
 	// opened is when OnConnect accepted the connection (logOpened); readErr
 	// is the read that ended a y-websocket connection. Both are used only by
 	// the goroutine that serves the connection.
@@ -2092,7 +2139,7 @@ func (s *Server) applyBackplaneAwareness(state *docState, awUpdate []byte, logf 
 // did not have before). A read-only connection's document update never
 // reaches here — the handler drops it before broadcast.
 func (c *conn) onAppliedUpdate(envelope []byte) {
-	if c.server.opts.Store == nil && c.server.opts.OnChange == nil && c.server.opts.Backplane == nil {
+	if c.server.opts.Store == nil && c.server.opts.OnChange == nil && c.server.opts.OnChangeFrom == nil && c.server.opts.Backplane == nil {
 		return
 	}
 	frame, _, err := syncpkg.DecodeEnvelope(envelope)
@@ -2105,7 +2152,7 @@ func (c *conn) onAppliedUpdate(envelope []byte) {
 		(frame.SyncSub == syncpkg.SyncStep2 || frame.SyncSub == syncpkg.SyncUpdate) &&
 		len(frame.Payload) > 0:
 		// A document update.
-		_ = c.server.afterUpdate(c.state, frame.Payload)
+		_ = c.server.afterUpdate(c.state, frame.Payload, c.sender())
 
 	case frame.Type == syncpkg.MessageAwareness && len(frame.Payload) > 0 && c.server.opts.Backplane != nil:
 		// A presence update. Relayed to other instances but never persisted
@@ -2125,8 +2172,9 @@ func (c *conn) onAppliedUpdate(envelope []byte) {
 // the update (only a successful store marks the version dirty and counts
 // towards FlushEvery), publishes it on the Backplane so other instances
 // converge, then calls OnChange, after the publish so a panicking OnChange
-// cannot stop it. It returns the Store's error, which is also logged.
-func (s *Server) afterUpdate(st *docState, payload []byte) error {
+// cannot stop it, and OnChangeFrom with the update's sender. It returns
+// the Store's error, which is also logged.
+func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender) error {
 	var storeErr error
 	if s.opts.Store != nil {
 		if err := s.opts.Store.StoreUpdate(context.Background(), st.name, payload); err != nil {
@@ -2185,6 +2233,9 @@ func (s *Server) afterUpdate(st *docState, payload []byte) error {
 	}
 	if s.opts.OnChange != nil {
 		s.opts.OnChange(st.name, payload)
+	}
+	if s.opts.OnChangeFrom != nil {
+		s.opts.OnChangeFrom(from.change(st.name, payload))
 	}
 	return storeErr
 }

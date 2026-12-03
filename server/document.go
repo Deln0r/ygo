@@ -350,7 +350,7 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 	}()
 	var storeErr error
 	if captured != nil {
-		storeErr = s.sendUpdate(st, captured, true)
+		storeErr = s.sendUpdate(st, captured, true, serverSender(origin))
 	}
 	// As a throw from yjs's cleanup replaces one from the transaction's
 	// body, a callback's panic goes on before fn's.
@@ -414,7 +414,7 @@ func (d *Document) applyUpdate(update []byte, origin any) error {
 		return fmt.Errorf("%w: %w", ErrInvalidUpdate, err)
 	}
 	defer rethrow()
-	if err := s.sendUpdate(st, append([]byte(nil), update...), !nothing); err != nil {
+	if err := s.sendUpdate(st, append([]byte(nil), update...), !nothing, serverSender(origin)); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStored, err)
 	}
 	return nil
@@ -424,7 +424,7 @@ func (d *Document) applyUpdate(update []byte, origin any) error {
 // server without a Store when it added something (see Document.Close),
 // queued to the document's connections, then stored, published and
 // reported (afterUpdate).
-func (s *Server) sendUpdate(st *docState, update []byte, added bool) error {
+func (s *Server) sendUpdate(st *docState, update []byte, added bool, from changeSender) error {
 	if added && s.opts.Store == nil {
 		s.docsMu.Lock()
 		st.retain = true
@@ -436,7 +436,7 @@ func (s *Server) sendUpdate(st *docState, update []byte, added bool) error {
 	for _, peer := range st.snapshotConns() {
 		peer.enqueue(envelope)
 	}
-	return s.afterUpdate(st, update)
+	return s.afterUpdate(st, update, from)
 }
 
 // Apply opens docName, runs Document.Apply and closes it.

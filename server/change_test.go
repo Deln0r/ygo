@@ -1,0 +1,481 @@
+package server_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/Deln0r/ygo"
+	"github.com/Deln0r/ygo/internal/awareness"
+	"github.com/Deln0r/ygo/internal/doc"
+	syncpkg "github.com/Deln0r/ygo/internal/sync"
+	"github.com/Deln0r/ygo/server"
+)
+
+// changeLog records what OnChangeFrom reports.
+type changeLog struct {
+	mu  sync.Mutex
+	got []server.Change
+}
+
+func (l *changeLog) add(c server.Change) {
+	c.Update = append([]byte(nil), c.Update...)
+	l.mu.Lock()
+	l.got = append(l.got, c)
+	l.mu.Unlock()
+}
+
+func (l *changeLog) all() []server.Change {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]server.Change(nil), l.got...)
+}
+
+func (l *changeLog) wait(t *testing.T, n int) []server.Change {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if got := l.all(); len(got) >= n {
+			return got
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("%d changes, want %d", len(l.all()), n)
+	return nil
+}
+
+// dialAs connects a y-websocket client sending the X-User header.
+func dialAs(t *testing.T, wsURL, docName string, clientID uint64, user string) *wsClient {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	h := http.Header{}
+	if user != "" {
+		h.Set("X-User", user)
+	}
+	c, _, err := websocket.Dial(ctx, strings.TrimRight(wsURL, "/")+"/"+docName, &websocket.DialOptions{HTTPHeader: h})
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	return &wsClient{conn: c, ctx: ctx, cancel: cancel, doc: doc.NewDocWithOptions(doc.Options{ClientID: clientID}), awareness: awareness.New(clientID)}
+}
+
+// TestChangeFrom_WebSocketSender: each client's change carries what
+// OnConnectContext attached to its connection, its connection ID (the one
+// OnConnectContext and OnDisconnect saw) and its upgrade request; a
+// connection it refused gets no OnDisconnect, one it admitted does.
+func TestChangeFrom_WebSocketSender(t *testing.T) {
+	var log changeLog
+	var mu sync.Mutex
+	connIDs := map[string]string{}
+	var disconnected []string
+	wsURL, _ := startTestServer(t, server.Options{
+		OnConnectContext: func(ci server.ConnectInfo) (any, error) {
+			user := ci.Request.Header.Get("X-User")
+			if user == "" {
+				return nil, errors.New("who are you")
+			}
+			if ci.SocketID != ci.ConnID {
+				t.Errorf("SocketID %q, ConnID %q: equal on y-websocket", ci.SocketID, ci.ConnID)
+			}
+			mu.Lock()
+			connIDs[user] = ci.ConnID
+			mu.Unlock()
+			return user, nil
+		},
+		OnDisconnect: func(connID, _ string) {
+			mu.Lock()
+			disconnected = append(disconnected, connID)
+			mu.Unlock()
+		},
+		OnChangeFrom: log.add,
+	})
+	alice := dialAs(t, wsURL, "doc", 1, "alice")
+	syncClient(t, alice)
+	bob := dialAs(t, wsURL, "doc", 2, "bob")
+	syncClient(t, bob)
+	alice.write(t, pushEnvelope(alice, "a"))
+	log.wait(t, 1)
+	bob.write(t, pushEnvelope(bob, "b"))
+	got := log.wait(t, 2)
+	for i, user := range []string{"alice", "bob"} {
+		c := got[i]
+		mu.Lock()
+		id := connIDs[user]
+		mu.Unlock()
+		if c.Context != user || c.ConnID != id || c.SocketID != id || c.Source != server.SourceConnection ||
+			c.Request == nil || c.Request.Header.Get("X-User") != user || c.Origin != nil || c.DocName != "doc" || len(c.Update) == 0 {
+			t.Errorf("change %d: %+v, want sent by %s on %s", i, c, user, id)
+		}
+	}
+
+	nobody := dialAs(t, wsURL, "doc", 3, "")
+	if code := readUntilClosed(t, nobody); code != websocket.StatusPolicyViolation {
+		t.Errorf("a refused connection closed with %d", code)
+	}
+	alice.close()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(disconnected)
+		mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(disconnected) != 1 || disconnected[0] != connIDs["alice"] {
+		t.Errorf("OnDisconnect for %v, want only alice's %s", disconnected, connIDs["alice"])
+	}
+}
+
+// TestChangeFrom_OnConnectContextPanic: a panic in OnConnectContext tears
+// the connection down like OnConnect's, without OnDisconnect, and the
+// server goes on.
+func TestChangeFrom_OnConnectContextPanic(t *testing.T) {
+	var mu sync.Mutex
+	disconnects := 0
+	wsURL, _ := startTestServer(t, server.Options{
+		OnConnectContext: func(ci server.ConnectInfo) (any, error) {
+			if ci.Request.Header.Get("X-User") == "boom" {
+				panic("boom")
+			}
+			return "ok", nil
+		},
+		OnDisconnect: func(string, string) {
+			mu.Lock()
+			disconnects++
+			mu.Unlock()
+		},
+	})
+	boom := dialAs(t, wsURL, "doc", 1, "boom")
+	readUntilClosed(t, boom)
+	fine := dialAs(t, wsURL, "doc", 2, "fine")
+	syncClient(t, fine)
+	fine.close()
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if disconnects > 1 {
+		t.Errorf("%d disconnects, want at most the admitted one", disconnects)
+	}
+}
+
+// readAuth reads frames for key until its auth reply, skipping the sync
+// and awareness traffic other keys of the socket cause.
+func readAuth(t *testing.T, x *hpSocket, key string) *syncpkg.Frame {
+	t.Helper()
+	for {
+		k, f := x.read(t)
+		if k == key && f.Type == syncpkg.MessageAuth {
+			return f
+		}
+	}
+}
+
+// TestChangeFrom_HocuspocusKeys: two keys of one document on one socket,
+// with different tokens: each change carries its own key's context and
+// connection, the socket ID they share; a renewed token replaces the
+// key's context and permission together; a refused one closes that key
+// alone.
+func TestChangeFrom_HocuspocusKeys(t *testing.T) {
+	var log changeLog
+	var mu sync.Mutex
+	var refreshes []string
+	url, _ := startTestServer(t, server.Options{
+		OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			if ai.Token == "bad" {
+				return server.AuthResult{}, errors.New("refused")
+			}
+			if ai.Refresh {
+				mu.Lock()
+				refreshes = append(refreshes, ai.Key+"="+ai.Token)
+				mu.Unlock()
+			}
+			return server.AuthResult{Context: ai.Token, ReadOnly: ai.Token == "viewer"}, nil
+		},
+		OnChangeFrom: log.add,
+	})
+	x := hpDial(t, url)
+	k1, k2 := "doc", "doc\x00s2"
+	x.auth(t, k1, "alice", syncpkg.ScopeReadWrite)
+	hpSync(t, x, k1)
+	x.auth(t, k2, "bob", syncpkg.ScopeReadWrite)
+	hpSync(t, x, k2)
+
+	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from alice")))
+	log.wait(t, 1)
+	x.send(t, k2, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from bob")))
+	got := log.wait(t, 2)
+	if got[0].Context != "alice" || got[1].Context != "bob" {
+		t.Fatalf("contexts %v, %v", got[0].Context, got[1].Context)
+	}
+	if got[0].SocketID == "" || got[0].SocketID != got[1].SocketID || got[0].ConnID == got[1].ConnID || got[0].ConnID == "" {
+		t.Fatalf("ids: %q/%q and %q/%q: one socket, two keys", got[0].ConnID, got[0].SocketID, got[1].ConnID, got[1].SocketID)
+	}
+
+	// Renewed: the key's context changes, its connection does not.
+	x.send(t, k1, syncpkg.EncodeAuthToken("carol"))
+	if f := readAuth(t, x, k1); f.AuthSub != syncpkg.AuthAuthenticated || string(f.Payload) != syncpkg.ScopeReadWrite {
+		t.Fatalf("refresh reply %+v", f)
+	}
+	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from carol")))
+	got = log.wait(t, 3)
+	if got[2].Context != "carol" || got[2].ConnID != got[0].ConnID {
+		t.Fatalf("after the refresh: %v on %q", got[2].Context, got[2].ConnID)
+	}
+	// Renewed as a viewer: read-only now, its update fires nothing.
+	x.send(t, k2, syncpkg.EncodeAuthToken("viewer"))
+	if f := readAuth(t, x, k2); string(f.Payload) != syncpkg.ScopeReadOnly {
+		t.Fatalf("viewer refresh reply %+v", f)
+	}
+	x.send(t, k2, syncpkg.EncodeSyncUpdate(hpUpdate(t, "dropped")))
+	// Refused: that key is closed, the other keys of the socket stay.
+	x.send(t, k1, syncpkg.EncodeAuthToken("bad"))
+	if f := readAuth(t, x, k1); f.AuthSub != syncpkg.AuthPermissionDenied {
+		t.Fatalf("refused refresh reply %+v", f)
+	}
+	// The closed key's update is not applied: it waits for a new token.
+	x.send(t, k1, syncpkg.EncodeSyncUpdate(hpUpdate(t, "after the refusal")))
+	k3 := "doc\x00s3"
+	x.auth(t, k3, "dave", syncpkg.ScopeReadWrite)
+	hpSync(t, x, k3)
+	x.send(t, k3, syncpkg.EncodeSyncUpdate(hpUpdate(t, "from dave")))
+	got = log.wait(t, 4)
+	if len(got) != 4 || got[3].Context != "dave" {
+		t.Fatalf("changes after the refusal: %v", contexts(got))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(refreshes) != fmt.Sprint([]string{k1 + "=carol", k2 + "=viewer"}) {
+		t.Errorf("refreshes %q", refreshes)
+	}
+}
+
+func contexts(cs []server.Change) []any {
+	out := make([]any, len(cs))
+	for i, c := range cs {
+		out[i] = c.Context
+	}
+	return out
+}
+
+// TestChangeFrom_HTTPAndServerWrites: an HTTP sync POST reports its request
+// and its *HTTPOrigin; a server write its *ServerOrigin (the transaction's
+// own origin), no request, no connection; neither carries a context.
+func TestChangeFrom_HTTPAndServerWrites(t *testing.T) {
+	var log changeLog
+	_, syncURL, s := startHTTPServer(t, server.Options{OnHTTPRequest: openHTTP, OnChangeFrom: log.add})
+	if r := httpDo(t, http.MethodPost, syncURL+"doc", hpUpdate(t, "http"), map[string]string{"X-User": "poster"}); r.status/100 != 2 {
+		t.Fatalf("POST %d", r.status)
+	}
+	got := log.wait(t, 1)
+	h := got[0]
+	ho, ok := h.Origin.(*server.HTTPOrigin)
+	if h.Source != server.SourceHTTP || !ok || h.Request == nil || ho.Request != h.Request || h.Request.Header.Get("X-User") != "poster" ||
+		h.ConnID != "" || h.SocketID != "" || h.Context != nil {
+		t.Fatalf("HTTP change %+v", h)
+	}
+
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var origin any
+	if _, err := d.Apply(ctx, func(txn *doc.TransactionMut) error {
+		origin = txn.Origin
+		ygo.ArrayIn(txn, "items").Push(txn, "server")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got = log.wait(t, 2)
+	w := got[1]
+	if w.Source != server.SourceServer || w.Origin != origin || w.Request != nil || w.ConnID != "" || w.Context != nil {
+		t.Fatalf("server change %+v (origin %p)", w, origin)
+	}
+	if err := d.ApplyUpdate(ctx, hpUpdate(t, "update")); err != nil {
+		t.Fatal(err)
+	}
+	got = log.wait(t, 3)
+	if _, ok := got[2].Origin.(*server.ServerOrigin); !ok || got[2].Source != server.SourceServer {
+		t.Fatalf("ApplyUpdate change %+v", got[2])
+	}
+}
+
+// TestChangeFrom_AloneAndAfterOnChange: OnChangeFrom alone (no Store, no
+// OnChange, no backplane) still fires; with OnChange, it comes second; a
+// read-only connection's update fires neither.
+func TestChangeFrom_AloneAndAfterOnChange(t *testing.T) {
+	var log changeLog
+	wsURL, _ := startTestServer(t, server.Options{OnChangeFrom: log.add})
+	c := dialClient(t, wsURL, "doc", 1)
+	defer c.close()
+	syncClient(t, c)
+	c.write(t, pushEnvelope(c, "x"))
+	log.wait(t, 1)
+
+	var mu sync.Mutex
+	var order []string
+	wsURL, _ = startTestServer(t, server.Options{
+		OnChange: func(string, []byte) {
+			mu.Lock()
+			order = append(order, "OnChange")
+			mu.Unlock()
+		},
+		OnChangeFrom: func(server.Change) {
+			mu.Lock()
+			order = append(order, "OnChangeFrom")
+			mu.Unlock()
+		},
+		ReadOnly: func(_ string, r *http.Request) bool { return r.Header.Get("X-User") == "viewer" },
+	})
+	viewer := dialAs(t, wsURL, "doc", 2, "viewer")
+	defer viewer.close()
+	syncClient(t, viewer)
+	viewer.write(t, pushEnvelope(viewer, "dropped"))
+	writer := dialAs(t, wsURL, "doc", 3, "writer")
+	defer writer.close()
+	syncClient(t, writer)
+	writer.write(t, pushEnvelope(writer, "kept"))
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(order)
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if fmt.Sprint(order) != "[OnChange OnChangeFrom]" {
+		t.Errorf("calls %v, want one pair, OnChange first (the viewer's update fires nothing)", order)
+	}
+}
+
+// TestChangeFrom_ConcurrentSources: WebSocket, HTTP and server writes at
+// once each carry their own sender: the sender travels with the update,
+// not on the document.
+func TestChangeFrom_ConcurrentSources(t *testing.T) {
+	var log changeLog
+	wsURL, syncURL, s := startHTTPServer(t, server.Options{
+		OnHTTPRequest:    openHTTP,
+		OnConnectContext: func(ci server.ConnectInfo) (any, error) { return "ws-user", nil },
+		OnChangeFrom:     log.add,
+	})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	c := dialClient(t, wsURL, "doc", 1)
+	defer c.close()
+	syncClient(t, c)
+	const n = 20
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < n; i++ {
+			httpDo(t, http.MethodPost, syncURL+"doc", hpUpdate(t, fmt.Sprint("h", i)), map[string]string{"X-User": "poster"})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < n; i++ {
+			_ = d.ApplyUpdate(ctx, hpUpdate(t, fmt.Sprint("s", i)))
+		}
+	}()
+	for i := 0; i < n; i++ {
+		c.write(t, pushEnvelope(c, fmt.Sprint("w", i)))
+	}
+	wg.Wait()
+	got := log.wait(t, 3*n)
+	counts := map[server.ChangeSource]int{}
+	for _, ch := range got {
+		counts[ch.Source]++
+		switch ch.Source {
+		case server.SourceConnection:
+			if ch.Context != "ws-user" || ch.Request == nil || ch.Origin != nil {
+				t.Fatalf("WebSocket change %+v", ch)
+			}
+		case server.SourceHTTP:
+			if ch.Context != nil || ch.Request == nil || ch.Request.Header.Get("X-User") != "poster" {
+				t.Fatalf("HTTP change %+v", ch)
+			}
+		case server.SourceServer:
+			if _, ok := ch.Origin.(*server.ServerOrigin); !ok || ch.Context != nil || ch.Request != nil {
+				t.Fatalf("server change %+v", ch)
+			}
+		}
+	}
+	if counts[server.SourceConnection] != n || counts[server.SourceHTTP] != n || counts[server.SourceServer] != n {
+		t.Fatalf("counts %v", counts)
+	}
+}
+
+// TestChangeFrom_HocuspocusGate: with OnAuthenticateContext alone, a key's
+// frames wait for its token: sent before it, an update applies only once
+// the token is accepted, and never when it is refused.
+func TestChangeFrom_HocuspocusGate(t *testing.T) {
+	var log changeLog
+	url, _ := startTestServer(t, server.Options{
+		OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			if ai.Token == "bad" {
+				return server.AuthResult{}, errors.New("refused")
+			}
+			return server.AuthResult{Context: ai.Token}, nil
+		},
+		OnChangeFrom: log.add,
+	})
+	x := hpDial(t, url)
+	x.send(t, "refused", syncpkg.EncodeSyncUpdate(hpUpdate(t, "never")))
+	x.send(t, "refused", syncpkg.EncodeAuthToken("bad"))
+	if f := readAuth(t, x, "refused"); f.AuthSub != syncpkg.AuthPermissionDenied {
+		t.Fatalf("reply %+v", f)
+	}
+	x.send(t, "doc", syncpkg.EncodeSyncUpdate(hpUpdate(t, "early")))
+	time.Sleep(50 * time.Millisecond)
+	if got := log.all(); len(got) != 0 {
+		t.Fatalf("applied before any token: %v", contexts(got))
+	}
+	x.send(t, "doc", syncpkg.EncodeAuthToken("erin"))
+	got := log.wait(t, 1)
+	time.Sleep(50 * time.Millisecond)
+	if got = log.all(); len(got) != 1 || got[0].Context != "erin" || got[0].DocName != "doc" {
+		t.Fatalf("changes %v", contexts(got))
+	}
+}
+
+// TestChangeFrom_RefreshKeepsTheReadOnlyCeiling: Options.ReadOnly keeps a
+// key read-only whatever a renewed token says.
+func TestChangeFrom_RefreshKeepsTheReadOnlyCeiling(t *testing.T) {
+	url, _ := startTestServer(t, server.Options{
+		OnAuthenticateContext: func(ai server.AuthenticateInfo) (server.AuthResult, error) {
+			return server.AuthResult{Context: ai.Token}, nil
+		},
+		ReadOnly: func(string, *http.Request) bool { return true },
+	})
+	x := hpDial(t, url)
+	x.auth(t, "doc", "first", syncpkg.ScopeReadOnly)
+	hpSync(t, x, "doc")
+	x.send(t, "doc", syncpkg.EncodeAuthToken("second"))
+	if f := readAuth(t, x, "doc"); string(f.Payload) != syncpkg.ScopeReadOnly {
+		t.Fatalf("after the refresh: %+v", f)
+	}
+}

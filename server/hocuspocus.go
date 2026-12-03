@@ -223,7 +223,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 	c := s.keys[key]
 	if c == nil {
 		opts := s.server.opts
-		needsToken := opts.OnAuthenticateRequest != nil || opts.OnAuthenticate != nil
+		needsToken := opts.OnAuthenticateContext != nil || opts.OnAuthenticateRequest != nil || opts.OnAuthenticate != nil
 		if needsToken && !isToken {
 			if _, exists := s.pending[key]; !exists && len(s.pending) >= maxPendingKeys {
 				s.closeSocket(4205, "too many pending documents")
@@ -239,10 +239,20 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			return true
 		}
 		readOnly := false
+		var authCtx any
+		authCtxSet := false
 		if isToken {
-			if opts.OnAuthenticateRequest != nil {
+			switch {
+			case opts.OnAuthenticateContext != nil:
+				var res AuthResult
+				res, err = opts.OnAuthenticateContext(AuthenticateInfo{
+					SocketID: s.transport.idForLog, Key: key, DocName: syncpkg.RouteDocName(key),
+					Token: string(frame.Payload), Request: s.request,
+				})
+				readOnly, authCtx, authCtxSet = res.ReadOnly, res.Context, true
+			case opts.OnAuthenticateRequest != nil:
 				readOnly, err = opts.OnAuthenticateRequest(s.request, syncpkg.RouteDocName(key), string(frame.Payload))
-			} else if opts.OnAuthenticate != nil {
+			case opts.OnAuthenticate != nil:
 				err = opts.OnAuthenticate(syncpkg.RouteDocName(key), string(frame.Payload))
 			}
 			if err != nil {
@@ -275,8 +285,19 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		}
 		// Register before adopter hooks, so a panic still releases the room.
 		s.keys[key] = c
-		c.accepted = opts.OnConnect == nil
-		if opts.OnConnect != nil {
+		c.request = s.request
+		c.accepted = opts.OnConnect == nil && opts.OnConnectContext == nil
+		if opts.OnConnectContext != nil {
+			v, err := opts.OnConnectContext(ConnectInfo{ConnID: c.idForLog, SocketID: s.transport.idForLog, DocName: c.state.name, Request: s.request})
+			if err != nil {
+				s.server.logUnauthorized(transportHocuspocus, c.state.name, slog.String("conn", c.idForLog), slog.String("socket", s.transport.idForLog))
+				s.releaseKey(key, "")
+				s.dropPending(key)
+				return s.reply(key, syncpkg.EncodeAuthPermissionDenied(err.Error())) == nil
+			}
+			c.appCtx.set(v)
+			c.accepted = true
+		} else if opts.OnConnect != nil {
 			if err := opts.OnConnect(c.idForLog, c.state.name, s.request); err != nil {
 				s.server.logUnauthorized(transportHocuspocus, c.state.name, slog.String("conn", c.idForLog), slog.String("socket", s.transport.idForLog))
 				s.releaseKey(key, "")
@@ -284,6 +305,11 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 				return s.reply(key, syncpkg.EncodeAuthPermissionDenied(err.Error())) == nil
 			}
 			c.accepted = true
+		}
+		// The token's context, when one was given, is the key's: the more
+		// specific identity.
+		if authCtxSet {
+			c.appCtx.set(authCtx)
 		}
 		c.logOpened()
 		if opts.ReadOnly != nil && opts.ReadOnly(c.state.name, s.request) {
@@ -316,8 +342,32 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			return true
 		}
 	} else if isToken {
-		// Token refresh is not implemented: the established key retains its
-		// scope. Each Token still gets the response providers wait for.
+		opts := s.server.opts
+		if opts.OnAuthenticateContext == nil {
+			// With the older hooks a renewed token is not checked: the
+			// established key retains its scope. Each Token still gets the
+			// response providers wait for.
+			return s.replyAuth(key, c) == nil
+		}
+		res, err := opts.OnAuthenticateContext(AuthenticateInfo{
+			SocketID: s.transport.idForLog, Key: key, DocName: c.state.name,
+			Token: string(frame.Payload), Request: s.request, Refresh: true,
+		})
+		if err != nil {
+			// A renewed token refused: this key goes, the socket's other
+			// keys stay.
+			s.server.logUnauthorized(transportHocuspocus, c.state.name, slog.String("conn", c.idForLog), slog.String("socket", s.transport.idForLog))
+			s.releaseKey(key, "token refused")
+			reason := err.Error()
+			if reason == "" {
+				reason = "permission-denied"
+			}
+			return s.reply(key, syncpkg.EncodeAuthPermissionDenied(reason)) == nil
+		}
+		// Context and permission change together, under the ReadOnly
+		// ceiling; this read goroutine is the only one using the handler.
+		c.appCtx.set(res.Context)
+		c.handler.ReadOnly = res.ReadOnly || (opts.ReadOnly != nil && opts.ReadOnly(c.state.name, s.request))
 		return s.replyAuth(key, c) == nil
 	}
 	return s.dispatch(key, c, frame)

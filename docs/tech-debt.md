@@ -533,6 +533,16 @@
 - **What:** the WebSocket and Hocuspocus endpoints on the same URLs take no token (yserve has never authenticated them), so the token protects HTTP sync alone; yserve warns at start. `-origins` defaults to any origin for WebSocket, as before.
 - **When to address:** a yserve flag for WebSocket authentication (a token checked in `OnConnect`/`OnAuthenticate`), then one token for both.
 
+### The sender of a change: what OnChangeFrom does not say (1.59.0)
+
+- **Where:** `Options.OnChangeFrom`, `OnConnectContext`, `OnAuthenticateContext`.
+- **What:**
+  - The sender of the bytes, not the author of the items: a reconnecting client's SyncStep2 carries others' items; an update that changed nothing still fires (as `OnChange` does).
+  - A context replaces the previous one whole. Hocuspocus merges the objects its `onConnect` and `onAuthenticate` return; here the token's context wins over OnConnectContext's on a Hocuspocus key.
+  - `AuthenticateInfo` has no `ConnID`: a key's connection is created when it is admitted, after its token is accepted.
+  - An update received from the Backplane fires neither hook (Hocuspocus fires `onChange` for Redis-relayed changes too); a token renewed with the older auth hooks is still only acknowledged.
+- **When to address:** the merge and a ConnID before admission when asked; the rest is by design.
+
 ### A panicking callback: where ygo departs from yjs (1.58.1)
 
 - **Where:** `TransactionMut.Commit`, `Doc.OnAfterTransaction`, `Doc.OnUpdate`, `Doc.OnUpdateV2`, `Doc.OnSubdocs`.
