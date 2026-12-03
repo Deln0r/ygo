@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-04
+
 ### Added
 
 - **Rendering with attributions (package `attribution`, Experimental).** What applications show from К9а's data: the text with each insert, delete and format marked by its author.
@@ -2948,6 +2950,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.61.0]: https://github.com/Deln0r/ygo/releases/tag/v1.61.0
 [1.60.0]: https://github.com/Deln0r/ygo/releases/tag/v1.60.0
 [1.59.0]: https://github.com/Deln0r/ygo/releases/tag/v1.59.0
 [1.58.1]: https://github.com/Deln0r/ygo/releases/tag/v1.58.1
