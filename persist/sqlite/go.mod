@@ -3,7 +3,7 @@ module github.com/Deln0r/ygo/persist/sqlite
 go 1.26.0
 
 require (
-	github.com/Deln0r/ygo v1.47.0
+	github.com/Deln0r/ygo v1.54.0
 	modernc.org/sqlite v1.62.0
 )
 
