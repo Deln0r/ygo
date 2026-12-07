@@ -90,6 +90,13 @@ type Conn struct {
 	// acknowledges without applying it (it failed to apply), for a log.
 	OnDiscard func(err error)
 
+	// OnApplied, when set, is given each document update this connection
+	// applied, as received, with what the apply reported, in place of
+	// Broadcast: the transport sends on what the update changed
+	// (encoding.Applied), which is nothing for an update the document
+	// already held. nil broadcasts Applied.Forward as SyncUpdates.
+	OnApplied func(update []byte, applied encoding.Applied)
+
 	// ReadOnly, when true, makes this connection reject inbound
 	// document mutations (SyncStep2 / SyncUpdate): they are neither
 	// applied to the Doc nor broadcast to peers. The connection still
@@ -317,21 +324,20 @@ func (c *Conn) handleSync(frame *Frame) error {
 			return nil
 		}
 		// Apply (which queues missing deps in encoding.Pending) and
-		// broadcast as a SyncUpdate to all peers including self.
+		// send on what it changed, as SyncUpdates to all peers including
+		// self: nothing when the document already held the update (a
+		// connecting client's SyncStep2 carries its whole delete set).
 		// Self-echo is safe because V1 updates are idempotent — see
 		// port-note gotcha 6.
-		// A panicking callback of the commit goes on after the broadcast:
+		// A panicking callback of the commit goes on after the forward:
 		// the update is applied, so peers and persistence get it.
-		rethrow, err := encoding.ApplyUpdateHolding(c.Doc, frame.Payload, nil)
+		applied, rethrow, err := encoding.ApplyUpdateReporting(c.Doc, frame.Payload, nil)
 		if err != nil {
 			rethrow()
 			return fmt.Errorf("apply Sync%s update: %w", subTypeName(frame.SyncSub), err)
 		}
 		defer rethrow()
-		// Re-encode as SyncUpdate (regardless of inbound sub-type)
-		// because the fan-out semantics on receivers are identical
-		// and using a single sub-type simplifies their dispatcher.
-		c.Broadcast(EncodeSyncUpdate(frame.Payload))
+		c.forward(frame.Payload, applied)
 		return nil
 
 	default:
@@ -339,9 +345,23 @@ func (c *Conn) handleSync(frame *Frame) error {
 	}
 }
 
+// forward sends on what an applied update changed: through OnApplied, or
+// as one SyncUpdate broadcast (whatever the inbound sub-type: receivers
+// treat them alike) per update of Applied.Forward.
+func (c *Conn) forward(update []byte, applied encoding.Applied) {
+	if c.OnApplied != nil {
+		c.OnApplied(update, applied)
+		return
+	}
+	for _, u := range applied.Forward(update) {
+		c.Broadcast(EncodeSyncUpdate(u))
+	}
+}
+
 // handleHocuspocusContent is SyncStep2 and Update on a Hocuspocus
-// connection: apply, reply SyncStatus 1, broadcast, as Hocuspocus server
-// 4 orders them. A read-only connection gets SyncStatus 0, or 1 for a
+// connection: apply, reply SyncStatus 1, send on what it changed, as
+// Hocuspocus server 4 orders them (it broadcasts the document's update
+// event, which an update that changed nothing does not raise). A read-only connection gets SyncStatus 0, or 1 for a
 // SyncStep2 that adds nothing. An update that fails to apply gets
 // SyncStatus 1 and is not broadcast: y-protocols logs and carries on,
 // and on a shared socket an error would cut every document.
@@ -353,7 +373,7 @@ func (c *Conn) handleHocuspocusContent(frame *Frame) error {
 		}
 		return c.Send(EncodeSyncStatus(ok))
 	}
-	rethrow, err := encoding.ApplyUpdateHolding(c.Doc, frame.Payload, nil)
+	applied, rethrow, err := encoding.ApplyUpdateReporting(c.Doc, frame.Payload, nil)
 	if err != nil {
 		rethrow()
 		if c.OnDiscard != nil {
@@ -365,7 +385,7 @@ func (c *Conn) handleHocuspocusContent(frame *Frame) error {
 	err = c.Send(EncodeSyncStatus(true))
 	// The update is already applied. Even if its acknowledgement fails,
 	// peers and persistence must receive it before this connection leaves.
-	c.Broadcast(EncodeSyncUpdate(frame.Payload))
+	c.forward(frame.Payload, applied)
 	return err
 }
 

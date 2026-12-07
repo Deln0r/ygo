@@ -84,6 +84,13 @@ type TransactionMut struct {
 	// cleanup after a remote transaction: its shallow observers returned,
 	// as yjs YText._callObserver sets _needFormattingCleanup.
 	formatCleanup bool
+	// collectOwn and collectFollowUps, on a transaction opened by
+	// WriteTxn, make its Commit keep the V1 update of the transaction
+	// itself and of its follow-ups (CollectUpdates), in ownUpdate and
+	// followUpdates.
+	collectOwn, collectFollowUps bool
+	ownUpdate                    []byte
+	followUpdates                [][]byte
 
 	// Origin is an opaque caller-supplied value attached to this
 	// transaction. Mirrors yrs Origin (transaction.rs:1210-1288).
@@ -291,6 +298,25 @@ func (t *TransactionMut) CommitHolding() (rethrow func()) {
 		rethrow = func() { panic(v) }
 	}
 	return rethrow
+}
+
+// CollectUpdates makes the Commit of t, a transaction opened by WriteTxn,
+// keep the V1 updates it would give Doc.OnUpdate handlers, whether or not
+// there are any: those of the follow-ups it runs (the format cleanup, an
+// event's delta read), and with own that of t itself. Call it before the
+// commit and read them with Collected after. A caller that forwards what
+// one transaction changed (a server) takes them from here: a handler sees
+// every transaction of the document.
+func (t *TransactionMut) CollectUpdates(own bool) {
+	t.collectOwn, t.collectFollowUps = own, true
+}
+
+// Collected returns what CollectUpdates kept, once the commit has
+// returned: the update of t itself (nil when it was not asked for or t
+// changed nothing) and those of its follow-ups that changed something, in
+// the order they ran.
+func (t *TransactionMut) Collected() (own []byte, followUps [][]byte) {
+	return t.ownUpdate, t.followUpdates
 }
 
 // RequestFormatCleanup records that a changed formatted text of t, a

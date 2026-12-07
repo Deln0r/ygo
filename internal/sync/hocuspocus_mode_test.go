@@ -1,6 +1,7 @@
 package sync_test
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"testing"
@@ -72,24 +73,29 @@ func TestHocusMode_SyncStep1Reply(t *testing.T) {
 
 // TestHocusMode_SyncStatus: every client SyncStep2 and Update gets one
 // SyncStatus 1, before the broadcast; one that fails to apply gets
-// SyncStatus 1 and no broadcast, without an error.
+// SyncStatus 1 and no broadcast, without an error, and so does one that
+// changes nothing (the empty SyncStep2, the update again).
 func TestHocusMode_SyncStatus(t *testing.T) {
 	c, tr := newHocusModeConn(t)
 	update := mustHex(t, "0101919fa0d904000401017402633100")
 	handle(t, c, syncpkg.EncodeSyncStep2(mustHex(t, "0000")))
 	handle(t, c, syncpkg.EncodeSyncUpdate(update))
 	handle(t, c, syncpkg.EncodeSyncUpdate(mustHex(t, "ff")))
+	handle(t, c, syncpkg.EncodeSyncUpdate(update))
 	sent := frames(t, tr.Sent)
-	if len(sent) != 3 {
-		t.Fatalf("sent %d frames, want 3 SyncStatus", len(sent))
+	if len(sent) != 4 {
+		t.Fatalf("sent %d frames, want 4 SyncStatus", len(sent))
 	}
 	for i, f := range sent {
 		if f.Type != syncpkg.MessageSyncStatus || f.Payload[0] != 1 {
 			t.Errorf("reply %d = %+v, want SyncStatus 1", i, f)
 		}
 	}
-	if len(tr.Broadcast) != 2 {
-		t.Errorf("broadcasts = %d, want 2 (the empty SyncStep2 and the update; not the bad bytes)", len(tr.Broadcast))
+	if len(tr.Broadcast) != 1 {
+		t.Fatalf("broadcasts = %d, want 1 (the update once; not the empty SyncStep2, the bad bytes or the repeat)", len(tr.Broadcast))
+	}
+	if f := frames(t, tr.Broadcast)[0]; f.SyncSub != syncpkg.SyncUpdate || !bytes.Equal(f.Payload, update) {
+		t.Errorf("broadcast %+v, want the update as given", f)
 	}
 }
 

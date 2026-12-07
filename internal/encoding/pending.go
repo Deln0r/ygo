@@ -424,7 +424,10 @@ type stackEntry struct {
 // have, whether what it hangs off was collected, then the cut of the known
 // prefix. A wholly known block is not integrated, but a missing reference
 // still walls its client, and its references still cut, as in yjs.
-func integrateStack(txn *doc.TransactionMut, refs map[uint64][]Block) (map[uint64][]Block, map[uint64]uint64) {
+//
+// seen, when not nil, is told what the blocks did (applySeen.integrated,
+// applySeen.known, applySeen.cut).
+func integrateStack(txn *doc.TransactionMut, refs map[uint64][]Block, seen *applySeen) (map[uint64][]Block, map[uint64]uint64) {
 	bs := txn.Store()
 	rest := map[uint64][]Block{}
 	missing := map[uint64]uint64{}
@@ -533,6 +536,9 @@ func integrateStack(txn *doc.TransactionMut, refs map[uint64][]Block) (map[uint6
 				wall()
 			} else {
 				if state > start {
+					if seen != nil {
+						seen.known = true
+					}
 					// Known in part or whole: the cuts the block's own
 					// references make are not the ones integrating what is
 					// left of it makes (integrateBlock repairs a block
@@ -540,11 +546,15 @@ func integrateStack(txn *doc.TransactionMut, refs map[uint64][]Block) (map[uint6
 					// references, so it needs none here). A block known in
 					// part, at most one per client in an update, makes all
 					// of them: they come before what it hangs its left on.
-					cutAtRefs(txn, b, state < start+blockLen(b), &astral)
+					if cutAtRefs(txn, b, state < start+blockLen(b), &astral) && seen != nil {
+						seen.cut = true
+					}
 				}
 				if start+blockLen(b) > state {
-					if !integrateBlock(txn, b, state-start) {
+					if !integrateBlock(txn, b, state-start, seen) {
 						rest[head.client] = append(rest[head.client], b)
+					} else if seen != nil && bs.GetClock(head.client) > state {
+						seen.integrated = true
 					}
 				}
 			}
@@ -583,20 +593,33 @@ func integrateStack(txn *doc.TransactionMut, refs map[uint64][]Block) (map[uint6
 // seconds. Making no cut left ygo with one item where yjs holds two, and
 // the bytes differed from yjs's after an undo and a repeated update.
 // astral is the caller's memo for lastingCut, made here when needed.
-func cutAtRefs(txn *doc.TransactionMut, b Block, all bool, astral *map[*block.Item][]uint64) {
+//
+// It reports whether a cut it made leaves a trace: the document then
+// differs from before although no clock moved and nothing was deleted, so
+// no update of the transaction says so (applySeen.cut).
+func cutAtRefs(txn *doc.TransactionMut, b Block, all bool, astral *map[*block.Item][]uint64) (lasting bool) {
 	if b.Kind != WireBlockItem || b.Item == nil {
-		return
+		return false
 	}
 	if r := b.Item.Origin; r != nil {
-		if it := txn.GetItem(*r); it != nil && (all || lastingCut(it, r.Clock-it.ID.Clock+1, astral)) {
-			txn.MaterializeCleanEnd(*r)
+		if it := txn.GetItem(*r); it != nil {
+			l := lastingCut(it, r.Clock-it.ID.Clock+1, astral)
+			if all || l {
+				txn.MaterializeCleanEnd(*r)
+			}
+			lasting = lasting || l
 		}
 	}
 	if r := b.Item.RightOrigin; r != nil {
-		if it := txn.GetItem(*r); it != nil && (all || lastingCut(it, r.Clock-it.ID.Clock, astral)) {
-			txn.MaterializeCleanStart(*r)
+		if it := txn.GetItem(*r); it != nil {
+			l := lastingCut(it, r.Clock-it.ID.Clock, astral)
+			if all || l {
+				txn.MaterializeCleanStart(*r)
+			}
+			lasting = lasting || l
 		}
 	}
+	return lasting
 }
 
 // lastingCut reports whether cutting it offset clocks in leaves a trace
@@ -664,8 +687,10 @@ func surrogatePairs(s string) []uint64 {
 // item hanging off something collected (decided on its references as
 // decoded, as yjs getMissing does before integrate cuts it) becomes a GC
 // run of its unknown part. Returns false when an item cannot be
-// repaired; it then stays queued.
-func integrateBlock(txn *doc.TransactionMut, b Block, offset uint64) bool {
+// repaired; it then stays queued. seen, when not nil, learns of a lasting
+// cut such an item's references made (applySeen.cut): the GC run that goes
+// on in its place makes none at a peer.
+func integrateBlock(txn *doc.TransactionMut, b Block, offset uint64, seen *applySeen) bool {
 	bs := txn.Store()
 	switch b.Kind {
 	case WireBlockGC:
@@ -685,7 +710,10 @@ func integrateBlock(txn *doc.TransactionMut, b Block, offset uint64) bool {
 		}
 		if collected {
 			if offset == 0 {
-				cutAtRefs(txn, b, false, nil) // a known part cut in integrateStack
+				// A known part was cut in integrateStack.
+				if cutAtRefs(txn, b, false, nil) && seen != nil {
+					seen.cut = true
+				}
 			}
 			// What the item hangs off was garbage-collected: it
 			// integrates as a GC run of its length, so the client's clock
@@ -716,8 +744,10 @@ func integrateBlock(txn *doc.TransactionMut, b Block, offset uint64) bool {
 // which splits items at the range boundaries before tombstoning, so a
 // wire delete-set that covers a SUBSET of an existing item's clocks
 // tombstones only the matching middle slice instead of the whole item.
-// Returns the number of items deleted.
-func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool) int {
+// Returns the number of items deleted. idle, when not nil, is set when a
+// range deleted nothing and left nothing to wait: the store had all of it
+// deleted already.
+func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool, idle *bool) int {
 	if p.DeleteSet == nil {
 		return 0
 	}
@@ -738,6 +768,9 @@ func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool) int {
 		for _, r := range p.DeleteSet.ClientRanges(client) {
 			n, leftover := applyDeleteRange(txn, client, r.Start, r.End())
 			deleted += n
+			if idle != nil && n == 0 && leftover.Length == 0 && r.Length > 0 {
+				*idle = true
+			}
 			if leftover.Length > 0 {
 				remaining.Insert(client, leftover.Start, leftover.Length)
 			}

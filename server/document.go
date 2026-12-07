@@ -11,7 +11,6 @@ import (
 
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/encoding"
-	syncpkg "github.com/Deln0r/ygo/internal/sync"
 )
 
 // Changing documents from the server: OpenDocument, Apply, ApplyUpdate and
@@ -314,23 +313,15 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 		}
 	}
 	origin := &ServerOrigin{DocName: st.name}
-	// The handler runs inside the commit, under the document's lock, on
-	// this goroutine for this transaction: only its update has origin.
-	var captured []byte
-	unsub := st.doc.OnUpdate(func(u []byte, o any) {
-		if o == origin {
-			captured = append([]byte(nil), u...)
-		}
-	})
+	var applied encoding.Applied
 	var fnErr error
 	var fnPanic any
 	panicked := false
 	rethrow := func() {}
 	func() {
-		defer unsub()
 		// fn panicked, or the commit itself did, when this point was not
 		// reached normally (panic(nil) recovers as nil under
-		// GODEBUG=panicnil=1). Whatever the commit captured is still sent
+		// GODEBUG=panicnil=1). Whatever the commit kept is still sent
 		// below, then the panic goes on.
 		done := false
 		defer func() {
@@ -340,6 +331,9 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 		}()
 		txn := st.doc.WriteTxn()
 		txn.Origin = origin
+		// The commit keeps this transaction's update and its follow-ups'.
+		txn.CollectUpdates(true)
+		defer func() { applied.Update, applied.FollowUps = txn.Collected() }()
 		func() {
 			// Committed even when fn panics; a callback's panic of the
 			// commit is held until the update is sent.
@@ -348,10 +342,8 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 		}()
 		done = true
 	}()
-	var storeErr error
-	if captured != nil {
-		storeErr = s.sendUpdate(st, captured, true, serverSender(origin))
-	}
+	captured := applied.Update
+	storeErr := s.forwardApplied(st, nil, applied, serverSender(origin), false, true)
 	// As a throw from yjs's cleanup replaces one from the transaction's
 	// body, a callback's panic goes on before fn's.
 	rethrow()
@@ -396,47 +388,25 @@ func (d *Document) ApplyUpdate(ctx context.Context, update []byte) error {
 	return d.applyUpdate(update, &ServerOrigin{DocName: st.name})
 }
 
-// applyUpdate applies a checked V1 update with origin and sends it, as
-// given, as a client's update is sent (sendUpdate), also when it adds
-// nothing, as a WebSocket client's update is.
+// applyUpdate applies a checked V1 update with origin and sends on what
+// it changed, as a WebSocket client's update is (forwardApplied): nothing
+// when the document already held it. The document is retained on a server
+// without a Store once it changed something (see Document.Close).
 func (d *Document) applyUpdate(update []byte, origin any) error {
 	s, st := d.s, d.st
-	nothing, err := encoding.UpdateAddsNothing(st.doc, update)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidUpdate, err)
-	}
 	// A callback of the commit that panics does not keep the applied update
 	// from the connections, the Store and the backplane: sent first, then
 	// the panic goes on.
-	rethrow, err := encoding.ApplyUpdateHolding(st.doc, update, origin)
+	applied, rethrow, err := encoding.ApplyUpdateReporting(st.doc, update, origin)
 	if err != nil {
 		rethrow()
 		return fmt.Errorf("%w: %w", ErrInvalidUpdate, err)
 	}
 	defer rethrow()
-	if err := s.sendUpdate(st, append([]byte(nil), update...), !nothing, serverSender(origin)); err != nil {
+	if err := s.forwardApplied(st, update, applied, serverSender(origin), false, true); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStored, err)
 	}
 	return nil
-}
-
-// sendUpdate sends an update applied outside a connection: retained on a
-// server without a Store when it added something (see Document.Close),
-// queued to the document's connections, then stored, published and
-// reported (afterUpdate).
-func (s *Server) sendUpdate(st *docState, update []byte, added bool, from changeSender) error {
-	if added && s.opts.Store == nil {
-		s.docsMu.Lock()
-		st.retain = true
-		s.docsMu.Unlock()
-	}
-	// It may have changed only the pending buffer, which no commit reports.
-	st.revision.Add(1)
-	envelope := syncpkg.EncodeSyncUpdate(update)
-	for _, peer := range st.snapshotConns() {
-		peer.enqueue(envelope)
-	}
-	return s.afterUpdate(st, update, from)
 }
 
 // Apply opens docName, runs Document.Apply and closes it.

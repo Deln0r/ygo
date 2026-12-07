@@ -1170,6 +1170,12 @@ type docState struct {
 	// retried (and logged) geometrically less often instead of re-merging
 	// the whole log every N updates. Reset to zero on success.
 	flushFailStreak atomic.Int64
+	// storeBehind is set once the Store refused an update of this copy:
+	// the Store then lacks something the document holds, and an update
+	// that brings it again changes nothing here. While it is set the
+	// Store is given every received update as given (forwardApplied), so
+	// a write repeated after ErrNotStored is stored.
+	storeBehind atomic.Bool
 
 	connsMu sync.RWMutex
 	conns   map[*conn]struct{}
@@ -1190,11 +1196,12 @@ type docState struct {
 	closeWake chan struct{}
 
 	// instance is random per loaded copy and revision counts the updates
-	// applied to it after they are (a connection's, the server's own, the
-	// Backplane's), counting those that change only the pending buffer:
-	// together they are HTTPSyncHandler's ETag, which a reload or another
-	// instance never repeats. Bumped after the apply, a revision read before
-	// a snapshot is never newer than the snapshot.
+	// sent on for it after they were applied (a connection's, the server's
+	// own, the Backplane's; see forwardApplied), counting those that change
+	// only the pending buffer and not those that changed nothing: together
+	// they are HTTPSyncHandler's ETag, which a reload or another instance
+	// never repeats. Bumped after the apply, a revision read before a
+	// snapshot is never newer than the snapshot.
 	instance uint64
 	revision atomic.Uint64
 	// readOnlyLoad is set when an HTTP read loaded the document and cleared
@@ -1761,6 +1768,7 @@ func (s *Server) newConn(state *docState, ws *websocket.Conn) *conn {
 	h := syncpkg.New(state.doc, state.awareness, id)
 	h.Send = c.reply
 	h.Broadcast = c.broadcast
+	h.OnApplied = c.applied
 	h.DocName = state.name
 	h.OnAuthenticate = s.opts.OnAuthenticate
 	h.OnStateless = s.opts.OnStateless
@@ -1979,34 +1987,153 @@ func (s *Server) writeTimeout() time.Duration {
 	return defaultWriteTimeout
 }
 
-// broadcast fans an envelope to every connection on the same doc.
-// Self-included per port-note gotcha 6 — V1 updates are idempotent
-// so receivers tolerate the echo. It only queues: no peer's socket, the
-// originator's included, is waited for, and a peer that has fallen behind
-// is closed by its own writer.
+// broadcast fans an envelope that is not a document update (awareness) to
+// every connection on the same doc, the originator included. It only
+// queues: no peer's socket is waited for, and a peer that has fallen
+// behind is closed by its own writer. A document update goes through
+// applied.
 func (c *conn) broadcast(envelope []byte) {
-	if isDocumentUpdate(envelope) {
-		// An applied update may change only the pending buffer, which no
-		// commit reports.
-		c.state.revision.Add(1)
-	}
 	for _, peer := range c.state.snapshotConns() {
 		peer.enqueue(envelope)
 	}
-	// Persist and notify on applied document updates. We dispatch here
-	// rather than inside the sync handler so the persistence and
-	// side-effect concerns stay in the transport layer.
 	if c.server == nil {
 		return
 	}
-	c.onAppliedUpdate(envelope)
+	c.onBroadcast(envelope)
 }
 
-// isDocumentUpdate reports whether envelope is a sync SyncStep2 or
-// SyncUpdate message, which carries a document update.
-func isDocumentUpdate(envelope []byte) bool {
-	return len(envelope) >= 2 && envelope[0] == byte(syncpkg.MessageSync) &&
-		(envelope[1] == byte(syncpkg.SyncStep2) || envelope[1] == byte(syncpkg.SyncUpdate))
+// applied is the sync handler's OnApplied: it sends on what an update
+// this connection sent changed in the document (forwardApplied).
+func (c *conn) applied(update []byte, a encoding.Applied) {
+	if c.server == nil {
+		// A connection built in a white-box test: fan-out only.
+		for _, u := range a.Forward(update) {
+			c.state.revision.Add(1)
+			envelope := syncpkg.EncodeSyncUpdate(u)
+			for _, peer := range c.state.snapshotConns() {
+				peer.enqueue(envelope)
+			}
+		}
+		return
+	}
+	// A Store error is logged where it happens; a connection has no one
+	// to return it to.
+	_ = c.server.forwardApplied(c.state, update, a, c.sender(), false, false)
+}
+
+// followUpSender is the sender of a follow-up's update (the format
+// cleanup after an applied update): a change the server's own document
+// made, whoever sent the update before it.
+var followUpSender = changeSender{source: SourceServer}
+
+// forwardApplied sends on what one applied update changed (a, from
+// encoding.ApplyUpdateReporting or a server transaction): each update of
+// it, in order, is queued to every connection of the document (the
+// sender's included: V1 updates are idempotent) and then stored,
+// published and reported (afterUpdate). Nothing is sent for an update
+// the document already held: no queue, no Store row, no publish, no
+// hook, and the revision stays. raw is the update as received, nil for a
+// transaction the server made itself.
+//
+// foreign is a Backplane message: what it changed goes to this
+// instance's connections only (its origin stored, published and reported
+// it). The follow-ups its commit ran here are this instance's own
+// changes and go the whole way, as every follow-up does, reported with
+// followUpSender. retain marks a write made on the server's side, which
+// a server without a Store must keep resident once it changed something.
+//
+// A panic of one update's forwarding (a hook, the Store, the Backplane)
+// does not keep the later ones back: they go out while it unwinds, and
+// it goes on after the last. The Store's errors are returned joined,
+// each already logged.
+func (s *Server) forwardApplied(st *docState, raw []byte, a encoding.Applied, from changeSender, foreign, retain bool) error {
+	own := a.Own(raw)
+	n := len(own) + len(a.FollowUps)
+	var errs []error
+	ownTo := sendAll
+	if foreign {
+		ownTo = sendLocal
+	} else if raw != nil && !a.AsGiven && s.opts.Store != nil && st.storeBehind.Load() {
+		// The Store refused an earlier update of this copy, and raw may
+		// be that update sent again: changing nothing here, or less than
+		// it holds. The Store takes it as given, as it took every update
+		// before 1.62.0, in place of the part that changed something
+		// (which it holds), unless that part has content released from
+		// the pending buffer too.
+		if err := s.storeUpdate(st, append([]byte(nil), raw...)); err != nil {
+			errs = append(errs, err)
+		}
+		if !a.Released {
+			ownTo = sendUnstored
+		}
+	}
+	if n == 0 {
+		return errors.Join(errs...)
+	}
+	if retain && s.opts.Store == nil {
+		s.docsMu.Lock()
+		st.retain = true
+		s.docsMu.Unlock()
+	}
+	drain(n, func(i int) {
+		var err error
+		if i < len(own) {
+			err = s.sendOne(st, own[i], from, ownTo)
+		} else {
+			err = s.sendOne(st, a.FollowUps[i-len(own)], followUpSender, sendAll)
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	})
+	return errors.Join(errs...)
+}
+
+// sendTo says how far sendOne takes an update.
+type sendTo int
+
+const (
+	// sendAll: the connections, the Store, the Backplane, the hooks.
+	sendAll sendTo = iota
+	// sendUnstored: all but the Store, which was given the update's
+	// content another way.
+	sendUnstored
+	// sendLocal: the connections only (a Backplane message).
+	sendLocal
+)
+
+// drain calls fn(0) to fn(n-1) in order. A call that panics does not
+// keep the later ones from running: each next one runs in a deferred
+// call, so the panic keeps its stack and goes on after the last (the
+// later of two, as Go lets a deferred call's panic replace the one that
+// was unwinding).
+func drain(n int, fn func(i int)) { drainFrom(0, n, fn) }
+
+func drainFrom(i, n int, fn func(i int)) {
+	if i >= n {
+		return
+	}
+	defer drainFrom(i+1, n, fn)
+	fn(i)
+}
+
+// sendOne sends one update the document took: it counts in the revision,
+// is queued to the document's connections, and goes on to afterUpdate as
+// far as to says. It returns the Store's error.
+func (s *Server) sendOne(st *docState, update []byte, from changeSender, to sendTo) error {
+	// It may have changed only the pending buffer, which no commit reports.
+	st.revision.Add(1)
+	envelope := syncpkg.EncodeSyncUpdate(update)
+	for _, peer := range st.snapshotConns() {
+		peer.enqueue(envelope)
+	}
+	if to == sendLocal {
+		return nil
+	}
+	// The envelope ends with the update: the Store, the Backplane and the
+	// hooks are given that copy, which nothing reuses, not the caller's
+	// buffer (a connection's frame).
+	return s.afterUpdate(st, envelope[len(envelope)-len(update):], from, to != sendUnstored)
 }
 
 // broadcastAwarenessRemovals fans out tombstone envelopes for the
@@ -2074,15 +2201,19 @@ func (s *Server) applyBackplaneMessage(state *docState, msg []byte, logf logFunc
 }
 
 // applyBackplaneDoc applies a foreign document update to this server's
-// in-memory copy and re-broadcasts it to the document's local connections.
-// It deliberately does NOT persist (the originating instance already did, to
-// the shared Store), does NOT fire OnChange (that fires once, on the instance
-// whose client made the edit), and does NOT re-publish (which would echo back
-// into the cluster). state.doc's own locking makes the apply safe against
-// concurrent client edits, and the re-broadcast reuses the ordinary per-conn
-// write path.
+// in-memory copy and sends what it changed here on to the document's local
+// connections: nothing when this copy already held it (a message delivered
+// twice). It deliberately does NOT persist (the originating instance already
+// did, to the shared Store), does NOT fire OnChange (that fires once, on the
+// instance whose client made the edit), and does NOT re-publish (which would
+// echo back into the cluster). A follow-up its commit ran here (the format
+// cleanup, which a copy runs only for the texts it knows as texts, so the
+// origin may not have made it) is this instance's own change: stored,
+// published and reported like any (forwardApplied). state.doc's own locking
+// makes the apply safe against concurrent client edits, and the fan-out
+// reuses the ordinary per-conn write path.
 func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc) {
-	rethrow, err := encoding.ApplyUpdateHolding(state.doc, update, nil)
+	applied, rethrow, err := encoding.ApplyUpdateReporting(state.doc, update, nil)
 	if err != nil {
 		logf(evBackplaneApply, slog.LevelWarn, "backplane update not applied", docAttr(state.name), errAttrDoc(state.name, err))
 		rethrow()
@@ -2091,11 +2222,7 @@ func (s *Server) applyBackplaneDoc(state *docState, update []byte, logf logFunc)
 	// A panicking callback of the commit goes on after the local
 	// connections have the update.
 	defer rethrow()
-	state.revision.Add(1)
-	envelope := syncpkg.EncodeSyncUpdate(update)
-	for _, peer := range state.snapshotConns() {
-		peer.enqueue(envelope)
-	}
+	_ = s.forwardApplied(state, update, applied, changeSender{}, true, false)
 }
 
 // applyBackplaneAwareness applies a foreign presence update to this
@@ -2132,31 +2259,19 @@ func (s *Server) applyBackplaneAwareness(state *docState, awUpdate []byte, logf 
 	}
 }
 
-// onAppliedUpdate handles a broadcast envelope after it has been fanned to
-// local connections: it persists document updates to the Store (if
-// configured), invokes OnChange (if configured), and publishes both document
-// and presence updates to the Backplane (if configured) so other instances
-// converge. SyncStep1 and other handshake frames carry nothing to persist or
-// relay and are ignored; SyncStep2 IS a document update (content this server
-// did not have before). A read-only connection's document update never
-// reaches here — the handler drops it before broadcast.
-func (c *conn) onAppliedUpdate(envelope []byte) {
-	if c.server.opts.Store == nil && c.server.opts.OnChange == nil && c.server.opts.OnChangeFrom == nil && c.server.opts.Backplane == nil {
+// onBroadcast handles a broadcast envelope after it has been fanned to
+// local connections: a presence update is published to the Backplane (if
+// configured) so other instances converge. A document update does not come
+// this way (applied); a read-only connection's never leaves the handler.
+func (c *conn) onBroadcast(envelope []byte) {
+	if c.server.opts.Backplane == nil {
 		return
 	}
 	frame, _, err := syncpkg.DecodeEnvelope(envelope)
 	if err != nil {
 		return
 	}
-
-	switch {
-	case frame.Type == syncpkg.MessageSync &&
-		(frame.SyncSub == syncpkg.SyncStep2 || frame.SyncSub == syncpkg.SyncUpdate) &&
-		len(frame.Payload) > 0:
-		// A document update.
-		_ = c.server.afterUpdate(c.state, frame.Payload, c.sender())
-
-	case frame.Type == syncpkg.MessageAwareness && len(frame.Payload) > 0 && c.server.opts.Backplane != nil:
+	if frame.Type == syncpkg.MessageAwareness && len(frame.Payload) > 0 {
 		// A presence update. Relayed to other instances but never persisted
 		// or surfaced via OnChange (presence is ephemeral, not document state).
 		// A bounded deadline keeps a wedged peer from stalling this client's
@@ -2168,58 +2283,19 @@ func (c *conn) onAppliedUpdate(envelope []byte) {
 	}
 }
 
-// afterUpdate does what follows an applied document update once it is
-// queued to the document's connections, for a client's update
-// (onAppliedUpdate) and for the server's own writes (Document): it stores
-// the update (only a successful store marks the version dirty and counts
-// towards FlushEvery), publishes it on the Backplane so other instances
+// afterUpdate does what follows an update the document took once it is
+// queued to the document's connections (sendOne): it stores the update
+// (storeUpdate), publishes it on the Backplane so other instances
 // converge, then calls OnChange, after the publish so a panicking OnChange
 // cannot stop it, and OnChangeFrom with the update's sender. It returns
-// the Store's error, which is also logged.
-func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender) error {
+// the Store's error, which is also logged. Without store the Store is
+// left out (sendUnstored).
+func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender, store bool) error {
 	var storeErr error
-	if s.opts.Store != nil {
-		if err := s.opts.Store.StoreUpdate(context.Background(), st.name, payload); err != nil {
-			// A failed persist must not be invisible, and must not mark
-			// the document dirty: auto-versioning would then capture
-			// in-memory state that was never durably stored. Log and skip
-			// the dirty mark, but still notify OnChange below — the
-			// document did change in memory and on peers.
-			s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttrDoc(st.name, err))
-			storeErr = err
-		} else {
-			s.markVersionDirty(st.name)
-			if every := s.opts.FlushEvery; every > 0 {
-				interval := int64(every)
-				if k := st.flushFailStreak.Load(); k > 0 {
-					if k > 5 {
-						k = 5
-					}
-					interval <<= k
-				}
-				if n := st.persistsSinceFlush.Add(1); n%interval == 0 {
-					// Amortized compaction: one synchronous Flush per interval,
-					// on the goroutine that crossed the threshold. A failure is
-					// logged, not fatal - the incremental log is intact - and
-					// backs the interval off geometrically (see flushFailStreak)
-					// so a persistently failing store is not re-merged and
-					// re-logged every N updates forever.
-					switch err := s.opts.Store.Flush(context.Background(), st.name); {
-					case err == nil:
-						st.flushFailStreak.Store(0)
-					case errors.Is(err, persist.ErrIncompleteLog):
-						// Not a store failure: a concurrently-arriving update's
-						// dependency has not been stored yet (applied-then-
-						// persisted ordering makes this window normal). The gap
-						// heals within moments; retry at the next threshold
-						// without logging or backing off.
-					default:
-						st.flushFailStreak.Add(1)
-						s.logLimited(evAutoFlush, slog.LevelError, "auto-flush failed", docAttr(st.name), errAttrDoc(st.name, err))
-					}
-				}
-			}
-		}
+	if store && s.opts.Store != nil {
+		// Still notify OnChange below when it fails — the document did
+		// change in memory and on peers.
+		storeErr = s.storeUpdate(st, payload)
 	}
 	if s.opts.Backplane != nil {
 		// Fan this locally-applied update out to the other instances. A
@@ -2240,6 +2316,52 @@ func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender) er
 		s.opts.OnChangeFrom(from.change(st.name, payload))
 	}
 	return storeErr
+}
+
+// storeUpdate gives the Store one update of the document. Only a
+// successful store marks the version dirty and counts towards FlushEvery;
+// a failed one is logged, returned, and marks the copy storeBehind.
+func (s *Server) storeUpdate(st *docState, payload []byte) error {
+	if err := s.opts.Store.StoreUpdate(context.Background(), st.name, payload); err != nil {
+		// A failed persist must not be invisible, and must not mark
+		// the document dirty: auto-versioning would then capture
+		// in-memory state that was never durably stored.
+		st.storeBehind.Store(true)
+		s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttrDoc(st.name, err))
+		return err
+	}
+	s.markVersionDirty(st.name)
+	if every := s.opts.FlushEvery; every > 0 {
+		interval := int64(every)
+		if k := st.flushFailStreak.Load(); k > 0 {
+			if k > 5 {
+				k = 5
+			}
+			interval <<= k
+		}
+		if n := st.persistsSinceFlush.Add(1); n%interval == 0 {
+			// Amortized compaction: one synchronous Flush per interval,
+			// on the goroutine that crossed the threshold. A failure is
+			// logged, not fatal - the incremental log is intact - and
+			// backs the interval off geometrically (see flushFailStreak)
+			// so a persistently failing store is not re-merged and
+			// re-logged every N updates forever.
+			switch err := s.opts.Store.Flush(context.Background(), st.name); {
+			case err == nil:
+				st.flushFailStreak.Store(0)
+			case errors.Is(err, persist.ErrIncompleteLog):
+				// Not a store failure: a concurrently-arriving update's
+				// dependency has not been stored yet (applied-then-
+				// persisted ordering makes this window normal). The gap
+				// heals within moments; retry at the next threshold
+				// without logging or backing off.
+			default:
+				st.flushFailStreak.Add(1)
+				s.logLimited(evAutoFlush, slog.LevelError, "auto-flush failed", docAttr(st.name), errAttrDoc(st.name, err))
+			}
+		}
+	}
+	return nil
 }
 
 // publishBackplane publishes a kind-tagged payload to the Backplane, logging

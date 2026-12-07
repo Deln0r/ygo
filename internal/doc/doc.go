@@ -286,6 +286,16 @@ func (d *Doc) fireUpdateHandlers(t *TransactionMut) {
 	// 'update' and only then looks up the 'updateV2' listeners: an
 	// update handler that swaps the V2 handler reaches the new one in
 	// this commit.
+	// What the commit's opener asked to keep (CollectUpdates): the V1
+	// update of t, encoded once for it and the handlers.
+	root := t
+	if t.opener != nil {
+		root = t.opener
+	}
+	collect := root.collectFollowUps
+	if t == root {
+		collect = root.collectOwn
+	}
 	for _, v2 := range []bool{false, true} {
 		d.handlersMu.Lock()
 		list := d.updateHandlers
@@ -294,12 +304,24 @@ func (d *Doc) fireUpdateHandlers(t *TransactionMut) {
 		}
 		handlers := append([]*registeredUpdate(nil), list...)
 		d.handlersMu.Unlock()
-		if len(handlers) == 0 {
+		keep := collect && !v2
+		if len(handlers) == 0 && !keep {
 			continue
 		}
 		update := UpdateEncoder(t, v2)
 		if update == nil {
 			return // the transaction changed nothing, in either version
+		}
+		if keep {
+			kept := update
+			if len(handlers) > 0 {
+				kept = append([]byte(nil), update...) // a handler may write into its slice
+			}
+			if t == root {
+				root.ownUpdate = kept
+			} else {
+				root.followUpdates = append(root.followUpdates, kept)
+			}
 		}
 		for _, h := range handlers {
 			RunCallback(t, func() { h.fn(update, t.Origin) })

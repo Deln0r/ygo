@@ -598,6 +598,37 @@ func decodeID(buf []byte) (block.ID, []byte, error) {
 // Mirrors yrs Update::integrate (update.rs:234-301) plus the
 // pending-buffer retry loop yrs runs in `Store::try_integrate_pending`.
 func (u *Update) Apply(txn *doc.TransactionMut) error {
+	u.apply(txn)
+	return nil
+}
+
+// applySeen is what applying an update did, as far as it shows without
+// encoding anything: what a caller that forwards the update goes by
+// (ApplyUpdateReporting).
+type applySeen struct {
+	// integrated: a block of the update moved its client's clock.
+	integrated bool
+	// deleted: the update's own delete set deleted an item.
+	deleted bool
+	// known: the store already had a block of the update, whole or in
+	// part, or all of one of its delete ranges.
+	known bool
+	// parked: blocks or delete ranges of the update were left in the
+	// pending buffer (also when it held them already).
+	parked bool
+	// released: blocks that waited were tried again, or a delete range
+	// that waited deleted something.
+	released bool
+	// cut: a block the store already had cut an item at one of its
+	// references for good (cutAtRefs): through a surrogate pair, which
+	// becomes two U+FFFD, or an item an undo brought back, whose pieces
+	// never merge. The document changed and no clock or deletion shows it.
+	cut bool
+}
+
+// apply is Apply that reports what it saw.
+func (u *Update) apply(txn *doc.TransactionMut) applySeen {
+	var seen applySeen
 	shareOrders(txn.OrderSet(), u)
 	p := getOrCreatePending(txn)
 	bs := txn.Store()
@@ -610,7 +641,13 @@ func (u *Update) Apply(txn *doc.TransactionMut) error {
 	// map keys are set first, and so what an undo restores; retrying
 	// whenever something was queued integrated a block one update earlier
 	// than yjs when its dependency arrived below the recorded clock.
-	rest, missing := integrateStack(txn, u.Blocks)
+	rest, missing := integrateStack(txn, u.Blocks, &seen)
+	for _, blocks := range rest {
+		if len(blocks) > 0 {
+			seen.parked = true
+			break
+		}
+	}
 	retry := false
 	if len(p.Blocks) > 0 {
 		for client, clock := range p.Missing {
@@ -630,17 +667,23 @@ func (u *Update) Apply(txn *doc.TransactionMut) error {
 	p.mergeBlocks(rest)
 	fresh := NewPending()
 	fresh.foldDeleteSet(u)
-	fresh.applyDeletes(txn, true)
-	p.applyDeletes(txn, false)
+	seen.deleted = fresh.applyDeletes(txn, true, &seen.known) > 0
+	if p.applyDeletes(txn, false, nil) > 0 {
+		seen.released = true
+	}
 	fresh.DeleteSet.Iterate(func(client uint64, ranges []Range) {
+		if len(ranges) > 0 {
+			seen.parked = true
+		}
 		p.DeleteSet.insertRanges(client, ranges)
 	})
 	if retry {
+		seen.released = true
 		queued := p.Blocks
 		p.Blocks, p.queued = map[uint64][]Block{}, 0
-		rest, p.Missing = integrateStack(txn, queued)
+		rest, p.Missing = integrateStack(txn, queued, nil)
 		p.mergeBlocks(rest)
-		p.applyDeletes(txn, false)
+		p.applyDeletes(txn, false, nil)
 	}
 	// Remote deletions moved indices the types' search markers knew.
 	txn.InvalidatePositionalMarkers()
@@ -649,7 +692,7 @@ func (u *Update) Apply(txn *doc.TransactionMut) error {
 	} else {
 		txn.SetPendingState(p)
 	}
-	return nil
+	return seen
 }
 
 // maxSharedContents is the most contents with key orders an update can
@@ -746,6 +789,95 @@ func ApplyUpdateHolding(d *doc.Doc, raw []byte, origin any) (rethrow func(), err
 	err = upd.Apply(txn)
 	integrated = true
 	return txn.CommitHolding(), err
+}
+
+// Applied is what ApplyUpdateReporting reports of an applied update: what
+// a relay forwards for it (Forward).
+type Applied struct {
+	// AsGiven says the update's own bytes go on: the document had none of
+	// it, so they are what it changed (the usual update, and nothing is
+	// encoded for it); or part of it waits in the pending buffer, which no
+	// transaction's update carries; or a block the document had cut an
+	// item for good (a surrogate pair, an item an undo brought back),
+	// which no transaction's update carries either.
+	AsGiven bool
+	// Update is the V1 update of the apply's transaction (the bytes
+	// Doc.OnUpdate handlers get): the part of the update the document did
+	// not have, with whatever its arrival released from the pending
+	// buffer. nil when the transaction changed nothing, and when AsGiven
+	// is set and nothing was released: the bytes as given hold it all.
+	Update []byte
+	// Released says the apply tried blocks that waited in the pending
+	// buffer again, or applied a delete range that waited: Update can
+	// then hold content that came in earlier updates.
+	Released bool
+	// FollowUps are the V1 updates of the follow-up transactions the
+	// apply's commit ran and that changed something (the format cleanup
+	// after it), in order. They are changes this document made itself.
+	FollowUps [][]byte
+}
+
+// Own returns what to send on for the applied update raw itself, in
+// order: none when the document already held all of it.
+func (a Applied) Own(raw []byte) [][]byte {
+	var out [][]byte
+	if a.AsGiven {
+		out = append(out, raw)
+	}
+	if a.Update != nil {
+		out = append(out, a.Update)
+	}
+	return out
+}
+
+// Forward returns every update to send on for the applied update raw, in
+// order: Own, then the follow-ups.
+func (a Applied) Forward(raw []byte) [][]byte {
+	return append(a.Own(raw), a.FollowUps...)
+}
+
+// ApplyUpdateReporting is ApplyUpdateHolding that also reports what the
+// apply changed, decided under the lock the apply holds, for a caller
+// that forwards it: a server sends, stores and publishes Forward(raw)
+// and not raw, so an update the document already held goes nowhere and
+// one it held in part goes on without that part.
+func ApplyUpdateReporting(d *doc.Doc, raw []byte, origin any) (a Applied, rethrow func(), err error) {
+	rethrow = func() {}
+	upd, _, err := DecodeUpdate(raw)
+	if err != nil {
+		return a, rethrow, fmt.Errorf("ApplyUpdate decode: %w", err)
+	}
+	txn := d.WriteTxn()
+	txn.Origin = origin
+	txn.Local = false // an update made elsewhere, as yjs applyUpdate
+	integrated := false
+	defer func() {
+		// The integration panicked: commit what it did and let it go on.
+		if !integrated {
+			txn.Commit()
+		}
+	}()
+	seen := upd.apply(txn)
+	integrated = true
+	a.AsGiven, a.Released = seen.asGiven(), seen.released
+	// The transaction's update is encoded only when the bytes as given
+	// do not go on, or do not hold all of it: cutting its first struct at
+	// the start clock walks that struct, and an edit made a moment ago
+	// elsewhere, the usual update, is all new.
+	txn.CollectUpdates(!a.AsGiven || seen.released)
+	rethrow = txn.CommitHolding()
+	a.Update, a.FollowUps = txn.Collected()
+	return a, rethrow, nil
+}
+
+// asGiven reports whether the update's bytes as given are what to send
+// on (Applied.AsGiven).
+func (s applySeen) asGiven() bool {
+	if s.parked || s.cut {
+		return true
+	}
+	// All of it new, and nothing else moved: the bytes are the change.
+	return !s.known && !s.released && (s.integrated || s.deleted)
 }
 
 func ApplyUpdateWithOrigin(d *doc.Doc, raw []byte, origin any) error {

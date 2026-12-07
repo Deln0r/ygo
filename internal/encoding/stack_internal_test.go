@@ -32,7 +32,7 @@ func TestIntegrateStack_CycleWallsAndEnds(t *testing.T) {
 		20: {strItem(20, 0, "x", &block.ID{Client: 10, Clock: 0}), strItem(20, 1, "y", &block.ID{Client: 20, Clock: 0})},
 		10: {strItem(10, 0, "z", &block.ID{Client: 20, Clock: 1})},
 	}
-	rest, missing := integrateStack(txn, refs)
+	rest, missing := integrateStack(txn, refs, nil)
 	if len(rest[20]) != 2 || len(rest[10]) != 1 {
 		t.Fatalf("queued %d blocks of 20 and %d of 10, want 2 and 1", len(rest[20]), len(rest[10]))
 	}
