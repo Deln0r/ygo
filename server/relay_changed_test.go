@@ -1850,10 +1850,17 @@ func TestRelay_WholeNotStoredLine(t *testing.T) {
 	_, s := startTestServer(t, server.Options{Store: st, Logger: slog.New(h)})
 	h.srv.Store(s)
 	ctx := context.Background()
+	// Held open: a document let go between the writes is loaded afresh,
+	// and the copy that was behind is gone.
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
 	_, ups := writerEdits(1, 1)
 	st.failUpdate.Store(true)
 	for range 2 {
-		if err := s.ApplyUpdate(ctx, "doc", ups[0]); !errors.Is(err, server.ErrNotStored) {
+		if err := d.ApplyUpdate(ctx, ups[0]); !errors.Is(err, server.ErrNotStored) {
 			t.Fatalf("ApplyUpdate with a failing Store: %v", err)
 		}
 	}
