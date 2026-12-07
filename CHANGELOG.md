@@ -21,6 +21,48 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-08
+
+**Upgrade impact** (`server`): the server sends on what an update changed in its document, not the bytes it received, to the room's connections, the Store, the Backplane, `OnChange` and `OnChangeFrom` alike.
+- An update the document already held (a connecting client's SyncStep2, an update delivered twice) is not sent, stored, published or reported. Code that counted `OnChange` calls per client message sees fewer.
+- An update the document held in part goes on as the part it did not hold (the bytes `Doc.OnUpdate` reports for the transaction), so `len(update)` is the size of the change, not of the message. The bytes go on as received when the document had none of them (an edit just made, the usual update) or part of them waits for content the server lacks.
+- `Document.ApplyUpdate` and an HTTP sync POST of an update the document held reach no connection, instance or hook; the HTTP `ETag` stays. The Store is still given their bytes as received, and they return its error.
+- The format cleanup the server's document runs after an update that changed formatted text is sent on as an update of its own, reported with `Source: SourceServer` and no connection fields.
+
+### Changed
+
+- **The server sends on what an update changed, as y-websocket and Hocuspocus forward the document's `update` event.** Until now it queued to every connection, stored, published and reported the bytes it received, whatever they did. Every client answers the server's SyncStep1 with a SyncStep2 that carries its whole delete set, or two zero bytes: each connect went to the whole room and added a row to the Store, and a client with a local copy re-sent a delete set the size of the document's deletion history each time.
+  - Nothing goes on for an update the document held, and the document's revision (the HTTP sync `ETag`) does not move. A Backplane message delivered twice is not queued to the local connections again.
+  - An update held in part goes on as the transaction's update: also one whose delete set names items the document had deleted already (a reconnecting client's SyncStep2 with one offline edit and a long deletion history adds the edit to the Store, not the history).
+  - The usual update, all of it new, goes on as given and nothing is encoded for it: its cost is unchanged (perf smoke 0.98 to 1.02 against 1.61.0 over two runs; a formatted nested text, whose every remote update is followed by a cleanup transaction, costs the same time and allocations).
+  - An update that waits for content the server lacks goes on as given, so the Store and the other instances hold the waiting part too; what it releases later goes on in the transaction's update that released it. So does an update whose known block cut an item for good (through a surrogate pair), which no update event reports.
+  - reearth/ygo 1.57.0 added the same for an update held whole (`ApplyUpdateV1Held`); it does not trim one held in part.
+- **A write made on the server's side is always stored as received** (`Document.ApplyUpdate`, HTTP sync POST), also when the document held it: the caller is told the write was stored, and the store of the write that first brought the content may still be running, or have failed, here or on another instance.
+- `Change` and `Options.OnChange` say what `Update` holds in each case. Content that waited in the pending buffer is reported with the update that released it.
+
+### Fixed
+
+- **The format cleanup the server's document ran after an update was never stored or sent.** It runs for every text the document knows as a text: nested ones (a Text under a map key, an XmlText, so every ProseMirror or Tiptap document) and root texts the application named. The deletion reached the Store, the author and the other instances only because every other client sent the same deletion and the server relayed it as given. It now goes everywhere an update goes, from the instance that ran it, also when the update came over the Backplane (from an outbox of the document, not from the Backplane's delivery goroutine).
+- **A Store that refused an update is made whole by the next write.** An update whose `StoreUpdate` failed stayed out of the Store unless it arrived again, and a client does not send it again: the server holds it, so a reconnecting client's SyncStep2 leaves it out. While the Store lacks something a resident document holds, every server write now stores the whole document besides its own rows and returns those stores' errors (`ErrNotStored`; HTTP 500; also for a write that changes nothing), so a write repeated after `ErrNotStored` succeeds only once the Store holds all the document does. A connection's update does the same at most once a second.
+- `Document.Apply` sends the updates of the follow-up transactions its commit ran (an observer reading an event's delta) after its own; they were dropped.
+
+### Added
+
+- Log lines (docs/logging.md): `document not stored whole` (Error), for the whole-document store after a refused update; `panic sending on an own change` (Error) and `own changes dropped` (Warn), for the changes an instance makes itself after a Backplane message, which a goroutine of the document's own stores, publishes and reports. `Close` waits for those.
+
+### Tests
+
+- Every place an update goes is checked together (connections, Store rows, Backplane publishes, both hooks, the ETag) over y-websocket, Hocuspocus, HTTP sync, `ApplyUpdate`, `Apply` and the Backplane: an update sent twice, an empty and a whole-state SyncStep2, an update held in part, a delete range held in part, a parked update and its release, a release next to an unrelated park, the format cleanup and a receiver's own cleanup update after it, a known block that cuts a surrogate pair (yjs's bytes) and one retried from the pending buffer.
+- A document fed only what went on equals the server's, pending buffer included, and so does a replay of the log: 40 random sessions of three writers with repeats, merged pairs, whole states and updates out of order; six connections writing at once under the race detector.
+- Store failures: a refused update and its retry over `ApplyUpdate`, HTTP and a connection; a derived update (released content, a cleanup) refused; a refused update that cut a surrogate pair; two callers applying one update at once with the first store failing; a store that panics; a later update stored before the one it builds on (`Flush` answers `ErrIncompleteLog` and keeps the log).
+- A cluster: an instance that parks an update while another receives what it waits for; a cleanup made only by the receiving instance, stored and published back with no client echoing; a hook that calls the server while a load drains its Backplane buffer; a publish held up while the delivery goes on; a panicking hook; a document unloaded and loaded again while its cleanup waits for the Store; `Close` with a cleanup still on its way.
+- Stock y-websocket clients (2.1, 3.1), Hocuspocus providers and yjs over HTTP pass against the changed server (the CI jobs).
+- 62 mutation controls, each caught by these tests.
+
+### Known and not fixed
+
+- docs/tech-debt.md, "What the server sends on for an update (1.62.0)": a parked update sent again goes on again; updates of two connections writing at once can be sent on and stored in another order than they were applied; a copy the Store is behind on is unloaded as it is when no further update arrives; a connection's update that cut a surrogate pair and that the Store refused is not in the whole-document row; no public function applies an update and reports what it changed (a transport on the core forwards from `Doc.OnUpdate`).
+
 ## [1.61.0] - 2026-12-04
 
 ### Added
@@ -2950,6 +2992,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.62.0]: https://github.com/Deln0r/ygo/releases/tag/v1.62.0
 [1.61.0]: https://github.com/Deln0r/ygo/releases/tag/v1.61.0
 [1.60.0]: https://github.com/Deln0r/ygo/releases/tag/v1.60.0
 [1.59.0]: https://github.com/Deln0r/ygo/releases/tag/v1.59.0
