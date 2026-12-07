@@ -174,6 +174,57 @@ func TestApplyUpdateReporting_DeleteSets(t *testing.T) {
 	}
 }
 
+// TestApplyUpdateReporting_DeleteRangeHeldInPart: one delete range that
+// covers an item the document deleted already and one it did not. The
+// range says more than it changes, so the transaction's update goes on:
+// the new deletion alone.
+func TestApplyUpdateReporting_DeleteRangeHeldInPart(t *testing.T) {
+	src := doc.NewDocWithOptions(doc.Options{ClientID: 1})
+	arr := types.NewArray(src.Branch("items"))
+	txn := src.WriteTxn()
+	arr.Push(txn, "a", "b")
+	txn.Commit()
+	base := EncodeStateAsUpdate(src)
+	other := doc.NewDocWithOptions(doc.Options{ClientID: 9})
+	if err := ApplyUpdate(other, base); err != nil {
+		t.Fatal(err)
+	}
+	capture := func(d *doc.Doc, edit func(*doc.TransactionMut)) []byte {
+		var u []byte
+		off := d.OnUpdate(func(b []byte, _ any) { u = append([]byte(nil), b...) })
+		defer off()
+		txn := d.WriteTxn()
+		edit(txn)
+		txn.Commit()
+		return u
+	}
+	delA := capture(src, func(txn *doc.TransactionMut) { arr.Delete(txn, 0, 1) })
+	otherArr := types.NewArray(other.Branch("items"))
+	delBoth := capture(other, func(txn *doc.TransactionMut) { otherArr.Delete(txn, 0, 2) })
+
+	d := doc.NewDoc()
+	report(t, d, base)
+	report(t, d, delA)
+	var events [][]byte
+	d.OnUpdate(func(u []byte, _ any) { events = append(events, append([]byte(nil), u...)) })
+	a := report(t, d, delBoth)
+	if a.AsGiven || a.Update == nil {
+		t.Fatalf("a delete range held in part: %+v, want the transaction's update", a)
+	}
+	if len(events) != 1 || !bytes.Equal(events[0], a.Update) || bytes.Equal(a.Update, delBoth) {
+		t.Fatalf("went on %x, events %x, received %x: want the new deletion alone", a.Update, events, delBoth)
+	}
+	peer := doc.NewDoc()
+	for _, u := range [][]byte{base, delA, a.Update} {
+		if err := ApplyUpdate(peer, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(stateOf(peer), stateOf(d)) {
+		t.Fatal("the peer differs from the document")
+	}
+}
+
 // TestApplyUpdateReporting_Parked: an update that waits for content the
 // document lacks goes on as given (no transaction's update carries what is
 // parked), also when it comes again; the update that releases it goes on as

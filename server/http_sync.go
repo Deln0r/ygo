@@ -62,8 +62,10 @@ func (e *HTTPError) Error() string { return e.Message }
 // without sv), with its pending updates, as a sync step 2 at that state
 // vector carries it; v=2 returns it in V2. POST applies its body as a
 // client's update is applied: what it changed is queued to every
-// connection, stored, published and reported to OnChange (nothing when the
-// document held it all; the ETag then stays), in a transaction whose
+// connection, published and reported to OnChange (nothing when the
+// document held it all; the ETag then stays) and the body is stored as
+// received (500 when the Store refuses it, also for a body that changed
+// nothing), in a transaction whose
 // origin is a new *HTTPOrigin; with sv, the response carries the
 // document's update for sv after the write (push and pull in one request),
 // else it is 204. The sv parameter is base64, standard or URL-safe, padded

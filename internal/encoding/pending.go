@@ -744,9 +744,9 @@ func integrateBlock(txn *doc.TransactionMut, b Block, offset uint64, seen *apply
 // which splits items at the range boundaries before tombstoning, so a
 // wire delete-set that covers a SUBSET of an existing item's clocks
 // tombstones only the matching middle slice instead of the whole item.
-// Returns the number of items deleted. idle, when not nil, is set when a
-// range deleted nothing and left nothing to wait: the store had all of it
-// deleted already.
+// Returns the number of items deleted. idle, when not nil, is set when
+// the store already had some of a range deleted: the update's delete set
+// then says more than it changed.
 func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool, idle *bool) int {
 	if p.DeleteSet == nil {
 		return 0
@@ -766,9 +766,9 @@ func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool, idle *bo
 	}
 	for _, client := range clients {
 		for _, r := range p.DeleteSet.ClientRanges(client) {
-			n, leftover := applyDeleteRange(txn, client, r.Start, r.End())
+			n, leftover, had := applyDeleteRange(txn, client, r.Start, r.End())
 			deleted += n
-			if idle != nil && n == 0 && leftover.Length == 0 && r.Length > 0 {
+			if idle != nil && had {
 				*idle = true
 			}
 			if leftover.Length > 0 {
@@ -793,17 +793,19 @@ func (p *Pending) applyDeletes(txn *doc.TransactionMut, wireOrder bool, idle *bo
 // range boundaries" — resolves the gap that broke cross-client
 // convergence when a peer's delete partially covers an item the
 // receiver has as a single contiguous block.
-func applyDeleteRange(txn *doc.TransactionMut, client, start, end uint64) (int, Range) {
+//
+// had reports that some of the range was deleted (or collected) already.
+func applyDeleteRange(txn *doc.TransactionMut, client, start, end uint64) (deleted int, leftover Range, had bool) {
 	bs := txn.Store()
-	deleted := 0
 	clock := start
 	for clock < end {
 		cell, ok := bs.GetBlock(block.ID{Client: client, Clock: clock})
 		if !ok {
 			// Unseen — re-queue from here.
-			return deleted, Range{Start: clock, Length: end - clock}
+			return deleted, Range{Start: clock, Length: end - clock}, had
 		}
 		if it := cell.AsItem(); it == nil || it.IsDeleted() {
+			had = true
 			// GC cell or an item already deleted: step past it whole.
 			// Cutting a deleted item would leave its pieces apart for
 			// good (nothing in this transaction re-merges them), so the
@@ -835,19 +837,21 @@ func applyDeleteRange(txn *doc.TransactionMut, client, start, end uint64) (int, 
 			// produced a new left half ending exactly at end-1.
 			item = txn.GetItem(block.ID{Client: client, Clock: clock})
 			if item == nil {
-				return deleted, Range{}
+				return deleted, Range{}, had
 			}
 		}
 
 		if !item.IsDeleted() {
 			txn.Delete(item)
 			deleted++
+		} else {
+			had = true
 		}
 		if !advanceClock(&clock, item.ID.Clock+item.Len-1) {
 			break
 		}
 	}
-	return deleted, Range{}
+	return deleted, Range{}, had
 }
 
 // advanceClock moves *clock past lastInclusive (the inclusive upper

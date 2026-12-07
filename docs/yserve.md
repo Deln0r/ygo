@@ -251,7 +251,7 @@ srv := server.New(server.Options{
 
 Since 1.62.0 a change is what an update changed in the server's document, and that is what the server sends on everywhere (connections, Store, Backplane, both hooks):
 
-- An update the document already held is not a change. The SyncStep2 every client sends when it connects (its whole delete set, or two zero bytes) and an update delivered twice are not sent, stored, published or reported.
+- An update the document already held is not a change. The SyncStep2 every client sends when it connects (its whole delete set, or two zero bytes) and an update delivered twice are not sent, stored, published or reported. A write made on the server's side (`ApplyUpdate`, an HTTP sync POST) is the exception for the Store: it is stored as received even then, and returns the Store's error, because its caller is told the write was stored.
 - An update the document held in part is reported as the part it did not hold, so `len(c.Update)` is the size of the change, not of the message.
 - The bytes are reported as given when the document had none of them (an edit just made, the usual update) or when part of them waits for content the server lacks.
 - After an update that changed formatted text the server's document may run yjs's format cleanup. That deletion is reported as a change of its own with `Source` `SourceServer` and no connection fields: the server made it.
@@ -333,9 +333,12 @@ err = srv.CloseDocument(ctx, "doc-42", true)
   it, so a client that connects later gets it in its sync. What is sent is what
   the update changed: nothing, and no error, when the document already held it.
   The Store is given the bytes as received either way, since the caller is told
-  the write was stored. After `ErrNotStored`, call it again with the same
-  update: while the Store lacks something the document holds, a server write
-  stores the whole document, and returns nil only once that succeeded.
+  the write was stored: a write that changes nothing can still return
+  `ErrNotStored` (HTTP sync answers 500). After `ErrNotStored`, call it again
+  with the same update: while the Store lacks something the document holds, a
+  server write (`Apply` included, also one that changes nothing) stores the
+  whole document besides its own bytes, and returns nil only once that
+  succeeded.
 - The transaction of each write has a new `*server.ServerOrigin` as its origin.
   `fn` runs under the document's write lock: it must not call the server for the
   same document or wait on its clients. Edits made before `fn` returns an error

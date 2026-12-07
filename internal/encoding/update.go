@@ -611,7 +611,7 @@ type applySeen struct {
 	// deleted: the update's own delete set deleted an item.
 	deleted bool
 	// known: the store already had a block of the update, whole or in
-	// part, or all of one of its delete ranges.
+	// part, or had deleted some of one of its delete ranges.
 	known bool
 	// parked: blocks or delete ranges of the update were left in the
 	// pending buffer (also when it held them already).

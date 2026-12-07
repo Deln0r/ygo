@@ -35,8 +35,9 @@ var (
 	// applied and sent but not stored. The Store then lacks something the
 	// document holds, and the next server write (the same one repeated,
 	// say, which changes nothing in the document) stores the whole
-	// document: it returns nil only when the Store holds all the document
-	// does, and ErrNotStored again otherwise.
+	// document besides its own bytes: it returns nil only when the Store
+	// holds all the document does, and ErrNotStored again otherwise. A
+	// write that changes nothing can therefore return it.
 	ErrNotStored = errors.New("server: write applied and sent but not stored")
 	// ErrTooManyDocuments is returned when loading the document would pass
 	// Options.MaxDocs.
@@ -304,7 +305,9 @@ func (d *Document) State() ([]byte, error) {
 // not returned.
 //
 // A Store error is returned wrapped in ErrNotStored, after the update was
-// applied and sent.
+// applied and sent. While the Store lacks something the document holds (a
+// store failed earlier), Apply stores the whole document as every server
+// write does, also when fn changed nothing, and returns that error too.
 func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) error) ([]byte, error) {
 	if err := d.begin(); err != nil {
 		return nil, err
@@ -367,11 +370,13 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 // sends on what it changed, as a client's update is sent (Options.OnChange
 // says in what form): queued to every connection, stored, published,
 // reported to OnChange. An update the document already held changes
-// nothing: it goes to no connection, instance or hook, and ApplyUpdate
-// returns nil. The Store is given the bytes as received whenever they do
-// not go on as given, since the caller is told the write was stored and
-// the store of the write that first brought them may still be running, or
-// have failed. The update is checked first: it must decode, and nothing may follow it
+// nothing: it goes to no connection, instance or hook. It is stored all
+// the same: the Store is given the bytes as received whenever they do not
+// go on as given, since the caller is told the write was stored and the
+// store of the write that first brought them may still be running, or
+// have failed. So ApplyUpdate of a held update returns nil when that
+// store succeeds and ErrNotStored when it does not. The update is checked
+// first: it must decode, and nothing may follow it
 // (ErrInvalidUpdate); nothing is applied otherwise. Unlike a fan-out that
 // does not apply, the server's state then holds the update, so a client that
 // connects later gets it in its sync.

@@ -34,6 +34,7 @@ A line a client or an outage can repeat once per update or per request is writte
 | Message | Level | Attributes | When |
 |---|---|---|---|
 | `update not stored` | Error, limited | doc, err | `Store.StoreUpdate` failed. The update is applied and sent to peers. |
+| `document not stored whole` | Error, limited | doc, err | After a failed `StoreUpdate` the Store lacks something the document holds; the next server write, and a connection's update once a second, store the whole document. That store failed too. |
 | `auto-flush failed` | Error, limited | doc, err | The `FlushEvery` compaction failed; it backs off. |
 | `flush failed` | Warn, limited | doc, err, `when` (`idle`, `unload`, `close`) | A flush when a document goes idle, is unloaded, or the server closes. The update log is intact. An incomplete log (an update whose dependency is not stored yet) is not a failure. |
 | `document load failed` | Error, limited | doc, transport, err | The Backplane subscription, the Store load or `OnLoadDocument` failed, a timeout inside them included (HTTP answers 503 "the document load timed out"). Not logged for a refusal at a limit, a document or server closing, or a request that ended. |

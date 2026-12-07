@@ -72,6 +72,7 @@ const (
 	evRefusedDocConns
 	evOwnChangePanic
 	evOwnChangeDropped
+	evWholeNotStored
 	numLogEvents
 )
 

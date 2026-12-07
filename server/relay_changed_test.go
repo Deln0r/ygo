@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -646,9 +647,10 @@ func always([]byte) bool { return true }
 // TestRelay_StoreBehind: once the Store refused an update, it lacks
 // something the document holds, and the same update sent again changes
 // nothing in the document. The next server write then stores the whole
-// document and returns that store's answer: the retry of a write that
-// returned ErrNotStored fails again while the Store does, and succeeds
-// only with the Store whole. Nothing but the Store gets the repeats.
+// document, besides its own bytes, and returns those stores' answer: the
+// retry of a write that returned ErrNotStored fails again while the Store
+// does, and succeeds only with the Store whole. Nothing but the Store gets
+// the repeats.
 func TestRelay_StoreBehind(t *testing.T) {
 	r := newRelayRig(t)
 	ctx := context.Background()
@@ -670,8 +672,8 @@ func TestRelay_StoreBehind(t *testing.T) {
 	r.watch.barrier(t)
 	got := r.p.take(t, "doc")
 	want := serverState(t, r.s, "doc")
-	if len(got.rows) != 1 || !bytes.Equal(got.rows[0], want) {
-		t.Fatalf("the Store holds %v after the retry, want the whole document", hexes(got.rows))
+	if !sameUpdates(got.rows, [][]byte{ups[0], want}) {
+		t.Fatalf("the Store holds %v after the retry, want the update as received and the whole document", hexes(got.rows))
 	}
 	if n := len(r.watch.take()); n != 1 || len(got.on) != 1 || len(got.pubs) != 1 {
 		t.Fatalf("connections %d, OnChange %d, Backplane %d: the retries went on", n, len(got.on), len(got.pubs))
@@ -701,7 +703,7 @@ func TestRelay_StoreBehind(t *testing.T) {
 // TestRelay_StoreBehindConnections: an update of a connection that the
 // Store refused is not sent again by anyone: the server holds it, so a
 // reconnecting client's SyncStep2 leaves it out. The next update of the
-// document stores the whole document instead of itself, at most once a
+// document stores the whole document besides itself, at most once a
 // second while the Store keeps failing.
 func TestRelay_StoreBehindConnections(t *testing.T) {
 	p := newPlaces()
@@ -723,7 +725,7 @@ func TestRelay_StoreBehindConnections(t *testing.T) {
 
 	st.failUpdate.Store(true)
 	c.write(t, syncpkg.EncodeSyncUpdate(ups[0])) // refused: behind
-	c.write(t, syncpkg.EncodeSyncUpdate(ups[1])) // the whole document, refused
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[1])) // itself and the whole document, refused
 	c.write(t, syncpkg.EncodeSyncUpdate(ups[2])) // within the second: itself, refused
 	if got := rows(); len(got) != 0 {
 		t.Fatalf("stored with a failing Store: %v", hexes(got))
@@ -737,8 +739,8 @@ func TestRelay_StoreBehindConnections(t *testing.T) {
 	c.write(t, syncpkg.EncodeSyncUpdate(ups[4]))
 	got := rows()
 	want := serverState(t, s, "doc")
-	if len(got) != 1 || !bytes.Equal(got[0], want) {
-		t.Fatalf("a second later the Store got %v, want the whole document", hexes(got))
+	if !sameUpdates(got, [][]byte{want, ups[4]}) {
+		t.Fatalf("a second later the Store got %v, want the whole document and the update", hexes(got))
 	}
 	if got := storeState(t, st, "doc"); !bytes.Equal(got, want) {
 		t.Fatal("a reload from the Store differs from the server")
@@ -809,7 +811,7 @@ func TestRelay_DerivedUpdateRefused(t *testing.T) {
 	}
 	rows, _ := st.GetUpdates(ctx, "doc")
 	if last := rows[len(rows)-1]; !bytes.Equal(last, serverState(t, s, "doc")) {
-		t.Fatalf("the retry stored %x, want the whole document", last)
+		t.Fatalf("the retry stored %x last, want the whole document", last)
 	}
 	if !whole() {
 		t.Fatal("a reload from the Store differs from the server after a retry that returned nil")
@@ -1575,4 +1577,286 @@ func TestRelay_OwnChangeHookPanic(t *testing.T) {
 	if rows, _ := store.GetUpdates(context.Background(), "doc"); len(rows) != 2 {
 		t.Fatalf("the Store holds %d rows, want both cleanups", len(rows))
 	}
+}
+
+// TestRelay_LastingCutAfterRefusedStore: the Store holds a text, and
+// refuses the update whose known block cuts a surrogate pair in it. The
+// whole document, stored on the retry, does not bring a replay that cut:
+// the replay holds the item under the same IDs, uncut, and takes the
+// document's copy for known. The retry's own bytes do, and are stored
+// with it: a reload equals the server.
+func TestRelay_LastingCutAfterRefusedStore(t *testing.T) {
+	st := newPickyStore()
+	_, s := startTestServer(t, server.Options{Store: st})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	state, _ := hex.DecodeString("01010100040101720661f09f98806200") // "a😀b", one item
+	known, _ := hex.DecodeString("01010103840101016200")             // its last unit again, origin inside the pair
+	if err := d.ApplyUpdate(ctx, state); err != nil {
+		t.Fatal(err)
+	}
+	st.set(always)
+	if err := d.ApplyUpdate(ctx, known); !errors.Is(err, server.ErrNotStored) {
+		t.Fatalf("the cutting update with a failing Store: %v", err)
+	}
+	st.set(nil)
+	if err := d.ApplyUpdate(ctx, known); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	want := serverState(t, s, "doc")
+	if got := hex.EncodeToString(want); got != "01010100040101720861efbfbdefbfbd6200" {
+		t.Fatalf("server state %s: the pair was not cut", got)
+	}
+	if got := storeState(t, st, "doc"); !bytes.Equal(got, want) {
+		t.Fatalf("the retry returned nil and a reload from the Store kept the pair: %x", got)
+	}
+}
+
+// TestRelay_OwnChangeReachesAReloadedCopy: a receiver's cleanup waits in
+// its outbox for the Store while the copy that made it is let go and
+// another is loaded in its place, from a Store that does not hold the
+// cleanup yet. An instance's own publish does not come back to it, so the
+// outbox applies the change to the copy that is resident by then.
+func TestRelay_OwnChangeReachesAReloadedCopy(t *testing.T) {
+	hub := backplane.NewMemory()
+	t.Cleanup(func() { _ = hub.Close() })
+	shared := memstore.New()
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	stB := newPickyStore()
+	stB.Store = shared
+	stB.hold = func(u []byte) bool { return bytes.Equal(u, cleanup) }
+	wsA, _ := startTestServer(t, server.Options{Backplane: hub.Conn(), Store: shared})
+	_, sB := startTestServer(t, server.Options{Backplane: hub.Conn(), Store: stB})
+	ctx := context.Background()
+	dB, err := sB.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dB.Apply(ctx, func(txn *ygo.TransactionMut) error { ygo.TextIn(txn, "t"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	start, boldX, boldY := rootBoldTwice(t)
+	c := dialClient(t, wsA, "doc", 71)
+	defer c.close()
+	sent := newTap(c)
+	sent.barrier(t)
+	for _, u := range [][]byte{start, boldX, boldY} {
+		c.write(t, syncpkg.EncodeSyncUpdate(u))
+	}
+	select {
+	case <-stB.entered: // the receiver's cleanup, held at its Store
+	case <-time.After(5 * time.Second):
+		t.Fatal("the receiver made no cleanup")
+	}
+	dB.Close()
+	waitFor(t, 5*time.Second, func() bool { return sB.Stats().Documents == 0 })
+	again, err := sB.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	want := replayState(t, [][]byte{start, boldX, boldY, cleanup})
+	if got, _ := again.State(); bytes.Equal(got, want) {
+		t.Fatal("the reloaded copy holds the cleanup already: the test proves nothing")
+	}
+	close(stB.release)
+	waitFor(t, 5*time.Second, func() bool {
+		got, _ := again.State()
+		return bytes.Equal(got, want)
+	})
+	if got, _ := again.State(); !bytes.Equal(got, want) {
+		t.Fatal("the copy loaded while the cleanup waited never got it")
+	}
+}
+
+// TestRelay_RefusedOwnChangeOfAReloadedCopy: as above, and the Store
+// refuses the cleanup when the outbox gets to it. The copy loaded since
+// is given the change and now holds something the Store lacks: it is
+// behind, and its next server write stores the whole document.
+func TestRelay_RefusedOwnChangeOfAReloadedCopy(t *testing.T) {
+	hub := backplane.NewMemory()
+	t.Cleanup(func() { _ = hub.Close() })
+	shared := memstore.New()
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	stB := newPickyStore()
+	stB.Store = shared
+	stB.hold = func(u []byte) bool { return bytes.Equal(u, cleanup) }
+	wsA, _ := startTestServer(t, server.Options{Backplane: hub.Conn(), Store: shared})
+	_, sB := startTestServer(t, server.Options{Backplane: hub.Conn(), Store: stB})
+	ctx := context.Background()
+	dB, err := sB.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dB.Apply(ctx, func(txn *ygo.TransactionMut) error { ygo.TextIn(txn, "t"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	start, boldX, boldY := rootBoldTwice(t)
+	c := dialClient(t, wsA, "doc", 71)
+	defer c.close()
+	sent := newTap(c)
+	sent.barrier(t)
+	for _, u := range [][]byte{start, boldX, boldY} {
+		c.write(t, syncpkg.EncodeSyncUpdate(u))
+	}
+	select {
+	case <-stB.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the receiver made no cleanup")
+	}
+	dB.Close()
+	waitFor(t, 5*time.Second, func() bool { return sB.Stats().Documents == 0 })
+	again, err := sB.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	want := replayState(t, [][]byte{start, boldX, boldY, cleanup})
+	stB.set(func(u []byte) bool { return bytes.Equal(u, cleanup) })
+	close(stB.release)
+	waitFor(t, 5*time.Second, func() bool {
+		got, _ := again.State()
+		return bytes.Equal(got, want)
+	})
+	if got := storeState(t, shared, "doc"); bytes.Equal(got, want) {
+		t.Fatal("the Store holds the cleanup it refused: the test proves nothing")
+	}
+	stB.set(nil)
+	// Any server write: this one changes nothing in the document.
+	if err := again.ApplyUpdate(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeState(t, shared, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("the copy that was given a change the Store refused did not store the whole document at its next write")
+	}
+}
+
+// rootBoldTwice is boldTwice for a root text "t": a server's document runs
+// the cleanup for it only once the application named it as a text.
+func rootBoldTwice(t *testing.T) (start, boldX, boldY []byte) {
+	t.Helper()
+	x := doc.NewDocWithOptions(doc.Options{ClientID: 3141592653})
+	y := doc.NewDocWithOptions(doc.Options{ClientID: 271828182})
+	tx, ty := types.NewText(x.Branch("t")), types.NewText(y.Branch("t"))
+	txn := x.WriteTxn()
+	_ = tx.Insert(txn, 0, "xy")
+	txn.Commit()
+	start = encoding.EncodeStateAsUpdate(x)
+	if err := encoding.ApplyUpdate(y, start); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []struct {
+		d   *doc.Doc
+		txt *types.Text
+		out *[]byte
+	}{{x, tx, &boldX}, {y, ty, &boldY}} {
+		off := w.d.OnUpdate(func(u []byte, _ any) { *w.out = append([]byte(nil), u...) })
+		txn := w.d.WriteTxn()
+		_ = w.txt.Format(txn, 0, 2, types.Attrs{"bold": true})
+		txn.Commit()
+		off()
+	}
+	return start, boldX, boldY
+}
+
+// orderedBackplane records its publishes and its Close in order.
+type orderedBackplane struct {
+	pubBackplane
+	events []string
+}
+
+func (b *orderedBackplane) Publish(ctx context.Context, name string, msg []byte) error {
+	if len(msg) > 0 && msg[0] == 0 {
+		b.mu.Lock()
+		b.events = append(b.events, "publish "+hex.EncodeToString(msg[1:]))
+		b.mu.Unlock()
+	}
+	return b.pubBackplane.Publish(ctx, name, msg)
+}
+
+func (b *orderedBackplane) Close() error {
+	b.mu.Lock()
+	b.events = append(b.events, "close")
+	b.mu.Unlock()
+	return nil
+}
+
+// TestRelay_CloseWaitsForOwnChanges: Close waits for the changes the
+// documents made themselves to be stored and published before it closes
+// the Backplane, and gives up with its context.
+func TestRelay_CloseWaitsForOwnChanges(t *testing.T) {
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	start, boldA, boldB := boldTwice(t)
+	setup := func(t *testing.T) (*server.Server, *orderedBackplane, *pickyStore) {
+		bp := &orderedBackplane{}
+		st := newPickyStore()
+		st.hold = func(u []byte) bool { return bytes.Equal(u, cleanup) }
+		wsURL, s := startTestServer(t, server.Options{Backplane: bp, Store: st})
+		c := dialClient(t, wsURL, "doc", 71)
+		t.Cleanup(c.close)
+		drain(c)
+		hpAwaitStats(t, s, 1, 1)
+		for _, u := range [][]byte{start, boldA, boldB} {
+			bp.deliver("doc", u)
+		}
+		select {
+		case <-st.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no cleanup reached the Store")
+		}
+		return s, bp, st
+	}
+	t.Run("waits", func(t *testing.T) {
+		s, bp, st := setup(t)
+		closed := make(chan error, 1)
+		go func() { closed <- s.Close(context.Background()) }()
+		select {
+		case err := <-closed:
+			t.Fatalf("Close returned (%v) while an own change waited for the Store", err)
+		case <-time.After(200 * time.Millisecond):
+		}
+		close(st.release)
+		if err := <-closed; err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		bp.mu.Lock()
+		defer bp.mu.Unlock()
+		want := []string{"publish " + formatCleanup, "close"}
+		if fmt.Sprint(bp.events) != fmt.Sprint(want) {
+			t.Fatalf("events %v, want %v", bp.events, want)
+		}
+	})
+	t.Run("gives up with its context", func(t *testing.T) {
+		s, _, st := setup(t)
+		defer close(st.release)
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		err := s.Close(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "own changes") {
+			t.Fatalf("Close with an own change stuck: %v, want its context's error for the own changes", err)
+		}
+	})
+}
+
+// TestRelay_WholeNotStoredLine: the whole-document store that follows a
+// refused update logs its own failure, apart from the update's line.
+func TestRelay_WholeNotStoredLine(t *testing.T) {
+	h := &captureHandler{}
+	st := newFailStore()
+	_, s := startTestServer(t, server.Options{Store: st, Logger: slog.New(h)})
+	h.srv.Store(s)
+	ctx := context.Background()
+	_, ups := writerEdits(1, 1)
+	st.failUpdate.Store(true)
+	for range 2 {
+		if err := s.ApplyUpdate(ctx, "doc", ups[0]); !errors.Is(err, server.ErrNotStored) {
+			t.Fatalf("ApplyUpdate with a failing Store: %v", err)
+		}
+	}
+	wantLevel(t, h.wait(t, "update not stored", map[string]string{"doc": "doc", "err": "disk full"}), slog.LevelError)
+	wantLevel(t, h.wait(t, "document not stored whole", map[string]string{"doc": "doc", "err": "disk full"}), slog.LevelError)
 }
