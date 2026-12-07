@@ -681,6 +681,34 @@ func TestRelay_ReleaseNextToParkAfterRefusedStore(t *testing.T) {
 	}
 }
 
+// TestRelay_ReleaseAfterRefusedStore: the Store refused a parked update,
+// and the update it waited for then arrives, all of it new. The Store is
+// behind, so it is given those bytes as given, and the transaction's
+// update as well, which alone holds the released content.
+func TestRelay_ReleaseAfterRefusedStore(t *testing.T) {
+	p := newPlaces()
+	wsURL, _, s := startHTTPServer(t, p.options())
+	c := dialClient(t, wsURL, "doc", 71)
+	defer c.close()
+	sent := newTap(c)
+	sent.barrier(t)
+	src, ups := writerEdits(1, 2)
+
+	p.store.failUpdate.Store(true)
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[1])) // parked, not stored
+	sent.barrier(t)
+	p.store.failUpdate.Store(false)
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[0]))
+	sent.barrier(t)
+	want := serverState(t, s, "doc")
+	if !bytes.Equal(want, encoding.EncodeStateAsUpdate(src)) {
+		t.Fatal("the server does not hold both edits")
+	}
+	if got := storeState(t, p.store, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("a reload from the Store differs from the server: the released content was not stored")
+	}
+}
+
 // TestRelay_BackplaneDeliveredTwice: a Backplane message this instance
 // already applied (an at-least-once backplane delivers again) is not
 // queued to its connections a second time; one it holds in part goes on

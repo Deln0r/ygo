@@ -315,6 +315,36 @@ func TestApplyUpdateReporting_LastingCut(t *testing.T) {
 	}
 }
 
+// TestApplyUpdateReporting_LastingCutOfCollected: a new block that hangs
+// off collected content integrates as a GC run, after its references cut
+// (yjs 13.6.33, testdata/undo-wire "surrogates: a block hanging off a GC
+// run, its right origin the low surrogate"). When the update goes on as the
+// transaction's update, because the document held part of it, the GC run
+// in it makes no cut at a peer: the bytes go on as given.
+func TestApplyUpdateReporting_LastingCutOfCollected(t *testing.T) {
+	state := reportHex(t, "01010100040101720661f09f98806200") // "a😀b", one item
+	gc := reportHex(t, "01010200000100")                      // client 2: a GC run of one clock
+	both := reportHex(t, "010202000001c402000102017800")      // the run, and "x" hanging off it, right origin the low surrogate
+	d, peer := doc.NewDoc(), doc.NewDoc()
+	for _, x := range []*doc.Doc{d, peer} {
+		report(t, x, state)
+		report(t, x, gc)
+	}
+	a := report(t, d, both)
+	if got := hex.EncodeToString(EncodeStateAsUpdate(d)); got != "020102000002010100040101720861efbfbdefbfbd620102010002" {
+		t.Fatalf("state %s: not yjs's", got)
+	}
+	if !a.AsGiven {
+		t.Fatalf("%+v, want as given", a)
+	}
+	for _, u := range a.Forward(both) {
+		report(t, peer, u)
+	}
+	if !bytes.Equal(stateOf(peer), stateOf(d)) {
+		t.Fatalf("the peer kept the pair:\n peer %x\n doc  %x", stateOf(peer), stateOf(d))
+	}
+}
+
 // nestedBold returns the updates of two clients that bolded the same two
 // characters of a text under a map key at once, and the start they share.
 func nestedBold(t *testing.T) (start, boldA, boldB []byte) {
@@ -375,6 +405,7 @@ func TestApplyUpdateReporting_FollowUp(t *testing.T) {
 		if got := hex.EncodeToString(a.FollowUps[0]); got != cleanup {
 			t.Fatalf("handlers %v: follow-up %s, want %s", handlers, got, cleanup)
 		}
+		wantForward(t, "an update and its cleanup", a, boldB, boldB, reportHex(t, cleanup))
 		if handlers && (len(events) != 2 || hex.EncodeToString(events[1]) != cleanup) {
 			t.Fatalf("handlers saw %x", events)
 		}
