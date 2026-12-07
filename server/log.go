@@ -70,6 +70,8 @@ const (
 	evRefusedServerConns
 	evRefusedServerDocs
 	evRefusedDocConns
+	evOwnChangePanic
+	evOwnChangeDropped
 	numLogEvents
 )
 

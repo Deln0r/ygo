@@ -332,7 +332,10 @@ err = srv.CloseDocument(ctx, "doc-42", true)
 - `ApplyUpdate` applies the update to the server's document as well as sending
   it, so a client that connects later gets it in its sync. What is sent is what
   the update changed: nothing, and no error, when the document already held it.
-  After `ErrNotStored`, call it again with the same update to store it.
+  The Store is given the bytes as received either way, since the caller is told
+  the write was stored. After `ErrNotStored`, call it again with the same
+  update: while the Store lacks something the document holds, a server write
+  stores the whole document, and returns nil only once that succeeded.
 - The transaction of each write has a new `*server.ServerOrigin` as its origin.
   `fn` runs under the document's write lock: it must not call the server for the
   same document or wait on its clients. Edits made before `fn` returns an error

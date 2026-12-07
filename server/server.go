@@ -164,7 +164,9 @@ type Options struct {
 	//
 	//   - an update the document already held (the SyncStep2 of a client
 	//     that connects, an update delivered twice) changes nothing and is
-	//     not reported, sent or stored;
+	//     not reported, sent or stored (a write made on the server's side,
+	//     Document.ApplyUpdate or an HTTP sync POST, is still stored as
+	//     received: its caller is told so);
 	//   - one it held in part goes on as the part it did not hold, the
 	//     bytes Doc.OnUpdate reports for the transaction;
 	//   - the bytes go on as given when the document had none of them (an
@@ -196,7 +198,9 @@ type Options struct {
 	// goroutine; an update received from the Backplane fires neither, as it
 	// fired on the instance its client wrote to. The format cleanup after
 	// an update is the server's own change (SourceServer, nothing of a
-	// connection), also when the update came from the Backplane.
+	// connection), also when the update came from the Backplane: both
+	// hooks then run on a goroutine of the document's own, where a panic
+	// is logged and has no connection to end.
 	OnChangeFrom func(Change)
 
 	// OnConnectContext is OnConnect returning a value to attach to the
@@ -1187,12 +1191,27 @@ type docState struct {
 	// retried (and logged) geometrically less often instead of re-merging
 	// the whole log every N updates. Reset to zero on success.
 	flushFailStreak atomic.Int64
-	// storeBehind is set once the Store refused an update of this copy:
-	// the Store then lacks something the document holds, and an update
-	// that brings it again changes nothing here. While it is set the
-	// Store is given every received update as given (forwardApplied), so
-	// a write repeated after ErrNotStored is stored.
-	storeBehind atomic.Bool
+	// storeFails counts the StoreUpdate calls of this copy that failed and
+	// storeWhole is its value when the whole document was last stored
+	// (storeWholeState). While they differ the Store is behind: it lacks
+	// something the document holds, which the same update sent again does
+	// not bring (it changes nothing here), and which no one sends again
+	// when the server derived it (released content, a format cleanup).
+	// The next write then stores the whole document (forwardApplied).
+	storeFails, storeWhole atomic.Uint64
+	// lastWhole is when a connection's update last tried that (monoNow),
+	// so an outage costs one whole-document encoding a second.
+	lastWhole atomic.Int64
+
+	// outQueue holds the changes this copy made while applying Backplane
+	// messages (follow-ups' updates) until its outbox goroutine has
+	// stored, published and reported them (queueOwnChange); outRunning
+	// says that goroutine is alive, outDropped counts the changes a full
+	// queue refused since its last line. Guarded by outMu.
+	outMu      sync.Mutex
+	outQueue   [][]byte
+	outRunning bool
+	outDropped int
 
 	connsMu sync.RWMutex
 	conns   map[*conn]struct{}
@@ -2048,62 +2067,182 @@ var followUpSender = changeSender{source: SourceServer}
 // it, in order, is queued to every connection of the document (the
 // sender's included: V1 updates are idempotent) and then stored,
 // published and reported (afterUpdate). Nothing is sent for an update
-// the document already held: no queue, no Store row, no publish, no
-// hook, and the revision stays. raw is the update as received, nil for a
-// transaction the server made itself.
+// the document already held: no queue, no publish, no hook, and the
+// revision stays. raw is the update as received, nil for a transaction
+// the server made itself.
 //
 // foreign is a Backplane message: what it changed goes to this
 // instance's connections only (its origin stored, published and reported
 // it). The follow-ups its commit ran here are this instance's own
 // changes and go the whole way, as every follow-up does, reported with
-// followUpSender. retain marks a write made on the server's side, which
-// a server without a Store must keep resident once it changed something.
+// followUpSender; but not from here, the Backplane's delivery goroutine,
+// which may hold the registry lock (a load draining its buffer) and must
+// not publish into a queue another instance waits to drain: the
+// document's outbox takes them (queueOwnChange).
+//
+// serverWrite is a write made on the server's side (Document, HTTP
+// sync), whose caller is told whether it was stored. A server without a
+// Store keeps the document resident once such a write changed it. With a
+// Store, the Store is given the received bytes as given whenever they do
+// not go on as given: the document held them or part of them, but the
+// store of the write that brought them may still be running, or have
+// failed.
+//
+// While the Store is behind (docState.storeFails), the whole document is
+// stored in place of the updates: by every server write, which returns
+// that store's error, so a write repeated after ErrNotStored returns nil
+// only when the Store holds all the document does; and by a connection's
+// update at most once a second.
 //
 // A panic of one update's forwarding (a hook, the Store, the Backplane)
 // does not keep the later ones back: they go out while it unwinds, and
 // it goes on after the last. The Store's errors are returned joined,
 // each already logged.
-func (s *Server) forwardApplied(st *docState, raw []byte, a encoding.Applied, from changeSender, foreign, retain bool) error {
+func (s *Server) forwardApplied(st *docState, raw []byte, a encoding.Applied, from changeSender, foreign, serverWrite bool) error {
 	own := a.Own(raw)
 	n := len(own) + len(a.FollowUps)
-	var errs []error
-	ownTo := sendAll
-	if foreign {
-		ownTo = sendLocal
-	} else if raw != nil && !a.AsGiven && s.opts.Store != nil && st.storeBehind.Load() {
-		// The Store refused an earlier update of this copy, and raw may
-		// be that update sent again: changing nothing here, or less than
-		// it holds. The Store takes it as given, as it took every update
-		// before 1.62.0, in place of the part that changed something
-		// (which it holds), unless that part has content released from
-		// the pending buffer too.
-		if err := s.storeUpdate(st, append([]byte(nil), raw...)); err != nil {
-			errs = append(errs, err)
+	ownTo, followTo := sendAll, sendAll
+	// extra is a store this apply needs besides its updates': it runs
+	// once the first of them is queued to the connections.
+	var extra func() error
+	switch {
+	case foreign:
+		ownTo, followTo = sendLocal, sendLater
+	case s.opts.Store == nil:
+	case st.behind():
+		if serverWrite || st.wholeDue(s) {
+			extra = func() error { return s.storeWholeState(st) }
+			ownTo, followTo = sendUnstored, sendUnstored
 		}
+	case serverWrite && raw != nil && !a.AsGiven:
+		extra = func() error { return s.storeUpdate(st, append([]byte(nil), raw...)) }
 		if !a.Released {
+			// What changed is in the bytes; released content is not.
 			ownTo = sendUnstored
 		}
 	}
 	if n == 0 {
-		return errors.Join(errs...)
+		if extra != nil {
+			return extra()
+		}
+		return nil
 	}
-	if retain && s.opts.Store == nil {
+	if serverWrite && s.opts.Store == nil {
 		s.docsMu.Lock()
 		st.retain = true
 		s.docsMu.Unlock()
 	}
+	var errs []error
 	drain(n, func(i int) {
-		var err error
+		update, sender, to := []byte(nil), from, ownTo
 		if i < len(own) {
-			err = s.sendOne(st, own[i], from, ownTo)
+			update = own[i]
 		} else {
-			err = s.sendOne(st, a.FollowUps[i-len(own)], followUpSender, sendAll)
+			update, sender, to = a.FollowUps[i-len(own)], followUpSender, followTo
 		}
-		if err != nil {
+		var before func() error
+		if i == 0 {
+			before = extra
+		}
+		if err := s.sendOne(st, update, sender, to, before); err != nil {
 			errs = append(errs, err)
 		}
 	})
 	return errors.Join(errs...)
+}
+
+// behind reports whether the Store lacks something this copy holds: a
+// StoreUpdate failed and the whole document was not stored since.
+func (st *docState) behind() bool { return st.storeFails.Load() != st.storeWhole.Load() }
+
+// storeWholeEvery is how often the updates of a document's connections
+// try to store the whole document while its Store is behind.
+const storeWholeEvery = time.Second
+
+// wholeDue reports, to one caller per storeWholeEvery, that it is time to
+// try storing the whole document again.
+func (st *docState) wholeDue(s *Server) bool {
+	now, last := s.monoNow(), st.lastWhole.Load()
+	return (last == 0 || now-last >= int64(storeWholeEvery)) && st.lastWhole.CompareAndSwap(last, now)
+}
+
+// storeWholeState gives the Store the whole document as one update, the
+// pending buffer included, and on success marks the copy no longer behind
+// unless a store failed meanwhile. The count is read before the state:
+// every update whose store had failed by then was applied before its
+// store was tried, so the state holds it.
+func (s *Server) storeWholeState(st *docState) error {
+	fails := st.storeFails.Load()
+	if err := s.storeUpdate(st, encoding.EncodeStateAsUpdateWithPending(st.doc)); err != nil {
+		return err
+	}
+	for {
+		whole := st.storeWhole.Load()
+		if whole >= fails || st.storeWhole.CompareAndSwap(whole, fails) {
+			return nil
+		}
+	}
+}
+
+// maxOwnChanges bounds a document's outbox. A change refused by a full
+// one is not stored, published or reported, as no follow-up was before
+// 1.62.0; the outbox logs how many.
+const maxOwnChanges = 1024
+
+// queueOwnChange hands a change this copy made while applying a Backplane
+// message to the document's outbox, whose goroutine stores, publishes and
+// reports it (afterUpdate) in the order queued. It only appends: the
+// caller may hold the registry lock.
+func (s *Server) queueOwnChange(st *docState, update []byte) {
+	st.outMu.Lock()
+	defer st.outMu.Unlock()
+	if len(st.outQueue) >= maxOwnChanges {
+		st.outDropped++
+		return
+	}
+	st.outQueue = append(st.outQueue, update)
+	if !st.outRunning {
+		st.outRunning = true
+		go s.runOutbox(st)
+	}
+}
+
+// runOutbox empties the document's outbox and exits.
+func (s *Server) runOutbox(st *docState) {
+	for {
+		st.outMu.Lock()
+		if len(st.outQueue) == 0 {
+			st.outRunning = false
+			st.outMu.Unlock()
+			return
+		}
+		update := st.outQueue[0]
+		st.outQueue[0] = nil
+		st.outQueue = st.outQueue[1:]
+		dropped := st.outDropped
+		st.outDropped = 0
+		st.outMu.Unlock()
+		if dropped > 0 {
+			s.logLimited(evOwnChangeDropped, slog.LevelWarn, "own changes dropped", docAttr(st.name), slog.Int("dropped", dropped))
+		}
+		s.sendOwnChange(st, update)
+	}
+}
+
+// sendOwnChange is afterUpdate for one change of the outbox. A panic of
+// the Store, the Backplane or a hook has no connection to end and no
+// caller to reach here, and would end the process: it is logged, and the
+// outbox goes on.
+func (s *Server) sendOwnChange(st *docState, update []byte) {
+	done := false
+	defer func() {
+		if !done {
+			s.logLimited(evOwnChangePanic, slog.LevelError, "panic sending on an own change", docAttr(st.name),
+				slog.String("panic", cutText(fmt.Sprint(recover()), maxLoggedErr)))
+		}
+	}()
+	_ = s.afterUpdate(st, update, followUpSender, true)
+	done = true
 }
 
 // sendTo says how far sendOne takes an update.
@@ -2117,6 +2256,9 @@ const (
 	sendUnstored
 	// sendLocal: the connections only (a Backplane message).
 	sendLocal
+	// sendLater: the connections now, the rest from the document's
+	// outbox (a follow-up of a Backplane message).
+	sendLater
 )
 
 // drain calls fn(0) to fn(n-1) in order. A call that panics does not
@@ -2136,8 +2278,9 @@ func drainFrom(i, n int, fn func(i int)) {
 
 // sendOne sends one update the document took: it counts in the revision,
 // is queued to the document's connections, and goes on to afterUpdate as
-// far as to says. It returns the Store's error.
-func (s *Server) sendOne(st *docState, update []byte, from changeSender, to sendTo) error {
+// far as to says, after before when there is one. It returns the Store's
+// errors.
+func (s *Server) sendOne(st *docState, update []byte, from changeSender, to sendTo, before func() error) error {
 	// It may have changed only the pending buffer, which no commit reports.
 	st.revision.Add(1)
 	envelope := syncpkg.EncodeSyncUpdate(update)
@@ -2150,7 +2293,19 @@ func (s *Server) sendOne(st *docState, update []byte, from changeSender, to send
 	// The envelope ends with the update: the Store, the Backplane and the
 	// hooks are given that copy, which nothing reuses, not the caller's
 	// buffer (a connection's frame).
-	return s.afterUpdate(st, envelope[len(envelope)-len(update):], from, to != sendUnstored)
+	payload := envelope[len(envelope)-len(update):]
+	if to == sendLater {
+		s.queueOwnChange(st, payload)
+		return nil
+	}
+	var err error
+	if before != nil {
+		// Should it panic, the update is with the connections and the
+		// later ones still go out (drain); the rest of this one's way is
+		// lost with it, as when the Store panics in afterUpdate.
+		err = before()
+	}
+	return errors.Join(err, s.afterUpdate(st, payload, from, to != sendUnstored))
 }
 
 // broadcastAwarenessRemovals fans out tombstone envelopes for the
@@ -2337,13 +2492,14 @@ func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender, st
 
 // storeUpdate gives the Store one update of the document. Only a
 // successful store marks the version dirty and counts towards FlushEvery;
-// a failed one is logged, returned, and marks the copy storeBehind.
+// a failed one is logged, returned, and leaves the copy behind
+// (docState.storeFails).
 func (s *Server) storeUpdate(st *docState, payload []byte) error {
 	if err := s.opts.Store.StoreUpdate(context.Background(), st.name, payload); err != nil {
 		// A failed persist must not be invisible, and must not mark
 		// the document dirty: auto-versioning would then capture
 		// in-memory state that was never durably stored.
-		st.storeBehind.Store(true)
+		st.storeFails.Add(1)
 		s.logLimited(evNotStored, slog.LevelError, "update not stored", docAttr(st.name), errAttrDoc(st.name, err))
 		return err
 	}

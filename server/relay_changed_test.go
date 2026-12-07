@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -201,6 +203,13 @@ func hexes(us [][]byte) []string {
 // and every other place got exactly want, in order, since the last check.
 func wantEverywhere(t *testing.T, what string, watch *tap, p *places, name string, want ...[]byte) taken {
 	t.Helper()
+	return wantPlaces(t, what, watch, p, name, want, want)
+}
+
+// wantPlaces is wantEverywhere with the Store's rows given apart: a write
+// made on the server's side is stored as received.
+func wantPlaces(t *testing.T, what string, watch *tap, p *places, name string, rows, want [][]byte) taken {
+	t.Helper()
 	watch.barrier(t)
 	got := p.take(t, name)
 	var from [][]byte
@@ -208,11 +217,14 @@ func wantEverywhere(t *testing.T, what string, watch *tap, p *places, name strin
 		from = append(from, c.Update)
 	}
 	for place, us := range map[string][][]byte{
-		"connections": watch.take(), "Store": got.rows, "Backplane": got.pubs, "OnChange": got.on, "OnChangeFrom": from,
+		"connections": watch.take(), "Backplane": got.pubs, "OnChange": got.on, "OnChangeFrom": from,
 	} {
 		if !sameUpdates(us, want) {
 			t.Fatalf("%s: %s got %v, want %v", what, place, hexes(us), hexes(want))
 		}
+	}
+	if !sameUpdates(got.rows, rows) {
+		t.Fatalf("%s: Store got %v, want %v", what, hexes(got.rows), hexes(rows))
 	}
 	return got
 }
@@ -309,11 +321,17 @@ func newRelayRig(t *testing.T) *relayRig {
 // checks every place.
 func (r *relayRig) want(t *testing.T, what string, want ...[]byte) taken {
 	t.Helper()
+	return r.wantStored(t, what, want, want...)
+}
+
+// wantStored is want with the Store's rows given apart.
+func (r *relayRig) wantStored(t *testing.T, what string, rows [][]byte, want ...[]byte) taken {
+	t.Helper()
 	r.sent.barrier(t)
 	if got := r.sent.take(); !sameUpdates(got, want) {
 		t.Fatalf("%s: the sender got back %v, want %v", what, hexes(got), hexes(want))
 	}
-	return wantEverywhere(t, what, r.watch, r.p, "doc", want...)
+	return wantPlaces(t, what, r.watch, r.p, "doc", rows, want)
 }
 
 // TestRelay_HeldUpdateGoesNowhere: an update the document already holds is
@@ -533,7 +551,10 @@ func TestRelay_LastingCutGoesOnAsGiven(t *testing.T) {
 // TestRelay_ServerWritesAndHTTP: Document.ApplyUpdate and an HTTP sync
 // POST send on what the update changed, as a connection's update is:
 // nothing for one the document holds (the ETag stays), the new part of one
-// it holds in part, with the write's own sender.
+// it holds in part, with the write's own sender. Their callers are told
+// whether the write was stored, so the Store is given the bytes as
+// received each time: the store of the write that first brought them may
+// still be running, or have failed, here or on another instance.
 func TestRelay_ServerWritesAndHTTP(t *testing.T) {
 	r := newRelayRig(t)
 	ctx := context.Background()
@@ -550,39 +571,88 @@ func TestRelay_ServerWritesAndHTTP(t *testing.T) {
 	if err := r.s.ApplyUpdate(ctx, "doc", ups[0]); err != nil {
 		t.Fatal(err)
 	}
-	r.want(t, "ApplyUpdate, held")
+	r.wantStored(t, "ApplyUpdate, held", ups[:1])
 
 	if res := httpDo(t, "POST", r.syncURL+"doc", ups[0], nil); res.status != http.StatusNoContent || res.header.Get("ETag") != tag {
 		t.Fatalf("POST of a held update: %d, ETag %s (was %s)", res.status, res.header.Get("ETag"), tag)
 	}
-	r.want(t, "POST, held")
+	r.wantStored(t, "POST, held", ups[:1])
 
 	two := replayState(t, ups[:2])
 	res := httpDo(t, "POST", r.syncURL+"doc", two, nil)
 	if res.status != http.StatusNoContent || res.header.Get("ETag") == tag {
 		t.Fatalf("POST of a partly held update: %d, ETag %s (was %s)", res.status, res.header.Get("ETag"), tag)
 	}
-	got = r.want(t, "POST, held in part", ups[1])
+	got = r.wantStored(t, "POST, held in part", [][]byte{two}, ups[1])
 	if c := got.from[0]; c.Source != server.SourceHTTP || c.Request == nil {
 		t.Fatalf("the POST's sender: %+v", c)
 	}
 
-	if err := r.s.ApplyUpdate(ctx, "doc", encoding.EncodeStateAsUpdate(src)); err != nil {
+	whole := encoding.EncodeStateAsUpdate(src)
+	if err := r.s.ApplyUpdate(ctx, "doc", whole); err != nil {
 		t.Fatal(err)
 	}
-	r.want(t, "ApplyUpdate, held in part", ups[2])
+	r.wantStored(t, "ApplyUpdate, held in part", [][]byte{whole}, ups[2])
+	if got, want := storeState(t, r.p.store, "doc"), serverState(t, r.s, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("a reload from the Store differs from the server")
+	}
 }
 
-// TestRelay_StoreBehind: once the Store refused an update, the document
-// holds something the Store lacks, and the same update sent again changes
-// nothing in the document. The Store is then given what arrives as given,
-// so the retry of a write that returned ErrNotStored is stored and
-// succeeds, over ApplyUpdate, HTTP and a connection; nothing else gets the
-// repeat.
+// pickyStore refuses, holds back or panics on the updates a test names.
+type pickyStore struct {
+	*memstore.Store
+	mu      sync.Mutex
+	refuse  func([]byte) bool
+	panicOn func([]byte) bool
+	hold    func([]byte) bool
+	entered chan struct{} // receives when a held update arrives
+	release chan struct{} // closed to let held updates go
+	calls   [][]byte
+}
+
+func newPickyStore() *pickyStore {
+	return &pickyStore{Store: memstore.New(), entered: make(chan struct{}, 16), release: make(chan struct{})}
+}
+
+func (p *pickyStore) set(refuse func([]byte) bool) {
+	p.mu.Lock()
+	p.refuse = refuse
+	p.mu.Unlock()
+}
+
+func (p *pickyStore) StoreUpdate(ctx context.Context, name string, u []byte) error {
+	p.mu.Lock()
+	p.calls = append(p.calls, append([]byte(nil), u...))
+	refuse, panicOn, hold := p.refuse, p.panicOn, p.hold
+	p.mu.Unlock()
+	if hold != nil && hold(u) {
+		p.entered <- struct{}{}
+		<-p.release
+		p.mu.Lock()
+		refuse = p.refuse
+		p.mu.Unlock()
+	}
+	if panicOn != nil && panicOn(u) {
+		panic("Store panic")
+	}
+	if refuse != nil && refuse(u) {
+		return errors.New("disk full")
+	}
+	return p.Store.StoreUpdate(ctx, name, u)
+}
+
+func always([]byte) bool { return true }
+
+// TestRelay_StoreBehind: once the Store refused an update, it lacks
+// something the document holds, and the same update sent again changes
+// nothing in the document. The next server write then stores the whole
+// document and returns that store's answer: the retry of a write that
+// returned ErrNotStored fails again while the Store does, and succeeds
+// only with the Store whole. Nothing but the Store gets the repeats.
 func TestRelay_StoreBehind(t *testing.T) {
 	r := newRelayRig(t)
 	ctx := context.Background()
-	src, ups := writerEdits(1, 4)
+	_, ups := writerEdits(1, 2)
 	st := r.p.store
 
 	st.failUpdate.Store(true)
@@ -599,13 +669,19 @@ func TestRelay_StoreBehind(t *testing.T) {
 	r.sent.barrier(t)
 	r.watch.barrier(t)
 	got := r.p.take(t, "doc")
-	if !sameUpdates(got.rows, ups[:1]) {
-		t.Fatalf("the Store holds %v after the retry, want the update", hexes(got.rows))
+	want := serverState(t, r.s, "doc")
+	if len(got.rows) != 1 || !bytes.Equal(got.rows[0], want) {
+		t.Fatalf("the Store holds %v after the retry, want the whole document", hexes(got.rows))
 	}
 	if n := len(r.watch.take()); n != 1 || len(got.on) != 1 || len(got.pubs) != 1 {
 		t.Fatalf("connections %d, OnChange %d, Backplane %d: the retries went on", n, len(got.on), len(got.pubs))
 	}
 	r.sent.take()
+	// No longer behind: a held write is stored as received, not whole.
+	if err := r.s.ApplyUpdate(ctx, "doc", ups[0]); err != nil {
+		t.Fatal(err)
+	}
+	r.wantStored(t, "a held write once the Store is whole", ups[:1])
 
 	// HTTP: 500, then the same POST again is stored.
 	st.failUpdate.Store(true)
@@ -616,34 +692,210 @@ func TestRelay_StoreBehind(t *testing.T) {
 	if res := httpDo(t, "POST", r.syncURL+"doc", ups[1], nil); res.status != http.StatusNoContent {
 		t.Fatalf("the POST again: %d", res.status)
 	}
-	// A connection: the update again, as a client that reconnects sends it
-	// in its SyncStep2, with one new edit.
-	st.failUpdate.Store(true)
-	r.send.write(t, syncpkg.EncodeSyncUpdate(ups[2]))
-	r.sent.barrier(t)
-	st.failUpdate.Store(false)
-	r.send.write(t, syncpkg.EncodeSyncStep2(encoding.EncodeStateAsUpdate(src)))
-	r.sent.barrier(t)
-	r.watch.barrier(t)
+	want = serverState(t, r.s, "doc")
+	if got := storeState(t, st, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("a reload from the Store differs from the server after the POST again")
+	}
+}
 
-	want := serverState(t, r.s, "doc")
-	if !bytes.Equal(want, encoding.EncodeStateAsUpdate(src)) {
-		t.Fatal("the server does not hold every edit")
+// TestRelay_StoreBehindConnections: an update of a connection that the
+// Store refused is not sent again by anyone: the server holds it, so a
+// reconnecting client's SyncStep2 leaves it out. The next update of the
+// document stores the whole document instead of itself, at most once a
+// second while the Store keeps failing.
+func TestRelay_StoreBehindConnections(t *testing.T) {
+	p := newPlaces()
+	wsURL, _, s := startHTTPServer(t, p.options())
+	var now atomic.Int64
+	now.Store(1)
+	server.SetLogClock(s, now.Load)
+	c := dialClient(t, wsURL, "doc", 71)
+	defer c.close()
+	sent := newTap(c)
+	sent.barrier(t)
+	_, ups := writerEdits(1, 5)
+	st := p.store
+	rows := func() [][]byte {
+		t.Helper()
+		sent.barrier(t)
+		return p.take(t, "doc").rows
+	}
+
+	st.failUpdate.Store(true)
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[0])) // refused: behind
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[1])) // the whole document, refused
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[2])) // within the second: itself, refused
+	if got := rows(); len(got) != 0 {
+		t.Fatalf("stored with a failing Store: %v", hexes(got))
+	}
+	st.failUpdate.Store(false)
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[3])) // within the second: itself
+	if got := rows(); !sameUpdates(got, ups[3:4]) {
+		t.Fatalf("within a second of the last try the Store got %v, want the update itself", hexes(got))
+	}
+	now.Add(int64(time.Second))
+	c.write(t, syncpkg.EncodeSyncUpdate(ups[4]))
+	got := rows()
+	want := serverState(t, s, "doc")
+	if len(got) != 1 || !bytes.Equal(got[0], want) {
+		t.Fatalf("a second later the Store got %v, want the whole document", hexes(got))
 	}
 	if got := storeState(t, st, "doc"); !bytes.Equal(got, want) {
-		t.Fatal("a reload from the Store differs from the server: an update the Store refused was not stored when it came again")
+		t.Fatal("a reload from the Store differs from the server")
 	}
-	// The part that changed something went on once, and the Store was
-	// given the bytes as received in its place.
-	got = r.p.take(t, "doc")
-	if n := len(got.rows); n != 2 {
-		t.Fatalf("%d Store rows for the POST again and the SyncStep2, want 2", n)
+	// Whole again: updates are stored as themselves.
+	_, more := writerEdits(2, 1)
+	now.Add(int64(time.Second))
+	c.write(t, syncpkg.EncodeSyncUpdate(more[0]))
+	if got := rows(); !sameUpdates(got, more) {
+		t.Fatalf("once whole the Store got %v, want the update itself", hexes(got))
 	}
-	if !bytes.Equal(got.rows[1], encoding.EncodeStateAsUpdate(src)) {
-		t.Fatalf("the Store was given %x for the SyncStep2, want the bytes as received", got.rows[1])
+}
+
+// TestRelay_DerivedUpdateRefused: the Store takes the bytes of an update
+// and refuses the update the server derived from it (the transaction's
+// update holding released content; a format cleanup). No one can send
+// that again. The copy is behind, so the next server write stores the
+// whole document, and the write that returned ErrNotStored succeeds on
+// its retry with the Store whole.
+func TestRelay_DerivedUpdateRefused(t *testing.T) {
+	st := newPickyStore()
+	_, s := startTestServer(t, server.Options{Store: st})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if last := got.on[len(got.on)-1]; !bytes.Equal(last, ups[3]) {
-		t.Fatalf("OnChange got %x for the SyncStep2, want the new edit alone", last)
+	defer d.Close()
+	_, ups := writerEdits(1, 2)
+	whole := func() bool {
+		return bytes.Equal(storeState(t, st, "doc"), serverState(t, s, "doc"))
+	}
+
+	if err := d.ApplyUpdate(ctx, ups[1]); err != nil { // parked, stored as given
+		t.Fatal(err)
+	}
+	// What it waited for: all of it new, so it goes on as given; the
+	// released content goes on in the transaction's update, refused.
+	st.set(func(u []byte) bool { return !bytes.Equal(u, ups[0]) })
+	if err := d.ApplyUpdate(ctx, ups[0]); !errors.Is(err, server.ErrNotStored) {
+		t.Fatalf("ApplyUpdate whose derived update the Store refused: %v", err)
+	}
+	st.set(nil)
+	if err := d.ApplyUpdate(ctx, ups[0]); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	if !whole() {
+		t.Fatal("a reload from the Store differs from the server after a retry that returned nil")
+	}
+
+	// A format cleanup the Store refuses.
+	start, boldA, boldB := boldTwice(t)
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	for _, u := range [][]byte{start, boldA} {
+		if err := d.ApplyUpdate(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.set(func(u []byte) bool { return bytes.Equal(u, cleanup) })
+	if err := d.ApplyUpdate(ctx, boldB); !errors.Is(err, server.ErrNotStored) {
+		t.Fatalf("ApplyUpdate whose cleanup the Store refused: %v", err)
+	}
+	st.set(nil)
+	// A replay runs the cleanup again by itself, so the rows are what
+	// tells: the retry stores the whole document, deletion included.
+	if err := d.ApplyUpdate(ctx, boldB); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	rows, _ := st.GetUpdates(ctx, "doc")
+	if last := rows[len(rows)-1]; !bytes.Equal(last, serverState(t, s, "doc")) {
+		t.Fatalf("the retry stored %x, want the whole document", last)
+	}
+	if !whole() {
+		t.Fatal("a reload from the Store differs from the server after a retry that returned nil")
+	}
+}
+
+// TestRelay_ConcurrentDuplicateWrite: two callers apply the same update at
+// once. The second finds the document holding it while the first's store
+// is still running; it is told its write was stored, so it stores the
+// bytes itself and does not answer for the first's store, which then
+// fails.
+func TestRelay_ConcurrentDuplicateWrite(t *testing.T) {
+	st := newPickyStore()
+	_, s := startTestServer(t, server.Options{Store: st})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	_, ups := writerEdits(1, 1)
+	first := true
+	st.hold = func([]byte) bool { // the first store only
+		if first {
+			first = false
+			return true
+		}
+		return false
+	}
+	firstErr := make(chan error, 1)
+	go func() { firstErr <- d.ApplyUpdate(ctx, ups[0]) }()
+	<-st.entered // applied, its store held
+	if err := d.ApplyUpdate(ctx, ups[0]); err != nil {
+		t.Fatalf("the second write: %v", err)
+	}
+	st.set(always) // the first store fails
+	close(st.release)
+	if err := <-firstErr; !errors.Is(err, server.ErrNotStored) {
+		t.Fatalf("the first write: %v, want ErrNotStored", err)
+	}
+	if got, want := storeState(t, st, "doc"), serverState(t, s, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("the second write returned nil and the Store lacks its update")
+	}
+}
+
+// TestRelay_ExtraStorePanic: a write held in part is stored as received,
+// besides what it sends on. If that store panics, what the write changed
+// still reaches the connections, with the format cleanup after it, and
+// the panic goes on to the caller.
+func TestRelay_ExtraStorePanic(t *testing.T) {
+	st := newPickyStore()
+	wsURL, s := startTestServer(t, server.Options{Store: st})
+	ctx := context.Background()
+	d, err := s.OpenDocument(ctx, "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	start, boldA, boldB := boldTwice(t)
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	for _, u := range [][]byte{start, boldA} {
+		if err := d.ApplyUpdate(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := dialClient(t, wsURL, "doc", 72)
+	defer w.close()
+	watch := newTap(w)
+	watch.barrier(t)
+	// The second bold with the first: held in part.
+	both, err := ygo.MergeUpdates([][]byte{boldA, boldB})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.panicOn = func(u []byte) bool { return bytes.Equal(u, both) }
+	func() {
+		defer func() {
+			if v := recover(); v != "Store panic" {
+				t.Fatalf("recovered %v, want the Store's panic", v)
+			}
+		}()
+		_ = d.ApplyUpdate(ctx, both)
+	}()
+	watch.barrier(t)
+	if got := watch.take(); !sameUpdates(got, [][]byte{boldB, cleanup}) {
+		t.Fatalf("connections got %v, want the new bold and the cleanup", hexes(got))
 	}
 }
 
@@ -1143,5 +1395,184 @@ func TestRelay_ApplyFollowUp(t *testing.T) {
 	}
 	if c := got.from[1]; c.Source != server.SourceServer || c.Origin != nil {
 		t.Fatalf("the follow-up's sender: %+v, want the server with no origin", c)
+	}
+}
+
+// blockedPub is a Backplane whose publishes of document updates wait
+// until unblock is closed, and that delivers what a test gives it.
+type blockedPub struct {
+	pubBackplane
+	unblock chan struct{}
+}
+
+func (b *blockedPub) Publish(ctx context.Context, name string, msg []byte) error {
+	if len(msg) > 0 && msg[0] == 0 {
+		<-b.unblock
+	}
+	return b.pubBackplane.Publish(ctx, name, msg)
+}
+
+// TestRelay_OwnChangeNotOnTheDeliveryGoroutine: the format cleanup a
+// receiver runs after a Backplane message is its own change, published
+// back. Publishing it from the Backplane's delivery goroutine could wait
+// for ever on a queue that another instance, publishing to this one,
+// waits to drain: the delivery returns while the publish is still held
+// up, and the publish, the store and the hook happen once it can go.
+func TestRelay_OwnChangeNotOnTheDeliveryGoroutine(t *testing.T) {
+	bp := &blockedPub{unblock: make(chan struct{})}
+	store := memstore.New()
+	var mu sync.Mutex
+	var reported [][]byte
+	wsURL, _ := startTestServer(t, server.Options{Backplane: bp, Store: store, OnChange: func(_ string, u []byte) {
+		mu.Lock()
+		reported = append(reported, append([]byte(nil), u...))
+		mu.Unlock()
+	}})
+	c := dialClient(t, wsURL, "doc", 71)
+	defer c.close()
+	watch := newTap(c)
+	watch.barrier(t)
+	start, boldA, boldB := boldTwice(t)
+	cleanup, _ := hex.DecodeString(formatCleanup)
+
+	delivered := make(chan struct{})
+	go func() {
+		for _, u := range [][]byte{start, boldA, boldB} {
+			bp.deliver("doc", u)
+		}
+		close(delivered)
+	}()
+	select {
+	case <-delivered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Backplane's delivery waits for the publish of the receiver's own change")
+	}
+	watch.barrier(t)
+	if got := watch.take(); !sameUpdates(got, [][]byte{start, boldA, boldB, cleanup}) {
+		t.Fatalf("connections got %v, want the three updates and the cleanup", hexes(got))
+	}
+	close(bp.unblock)
+	waitFor(t, 5*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(reported) == 1
+	})
+	bp.mu.Lock()
+	pubs := bp.docs
+	bp.mu.Unlock()
+	rows, _ := store.GetUpdates(context.Background(), "doc")
+	mu.Lock()
+	defer mu.Unlock()
+	for place, us := range map[string][][]byte{"Store": rows, "Backplane": pubs, "OnChange": reported} {
+		if !sameUpdates(us, [][]byte{cleanup}) {
+			t.Fatalf("%s got %v, want the cleanup alone", place, hexes(us))
+		}
+	}
+}
+
+// TestRelay_OwnChangeDuringLoad: Backplane messages that arrive while a
+// document loads are applied under the server's registry lock. A cleanup
+// they cause is stored, published and reported after it is released: a
+// hook that calls the server (Stats takes that lock) returns.
+func TestRelay_OwnChangeDuringLoad(t *testing.T) {
+	bp := &pubBackplane{}
+	gate := newGateStore()
+	reported := make(chan []byte, 4)
+	var s *server.Server
+	wsURL, s := startTestServer(t, server.Options{Backplane: bp, Store: gate, OnChange: func(_ string, u []byte) {
+		_ = s.Stats()
+		reported <- append([]byte(nil), u...)
+	}})
+	start, boldA, boldB := boldTwice(t)
+	cleanup, _ := hex.DecodeString(formatCleanup)
+
+	dialed := make(chan *wsClient, 1)
+	go func() { dialed <- dialClient(t, wsURL, "doc", 71) }()
+	<-gate.entered // loading; the subscription buffers
+	for _, u := range [][]byte{start, boldA, boldB} {
+		bp.deliver("doc", u)
+	}
+	close(gate.release)
+	c := <-dialed
+	defer c.close()
+	select {
+	case u := <-reported:
+		if !bytes.Equal(u, cleanup) {
+			t.Fatalf("reported %x, want the cleanup", u)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the cleanup of a message applied during the load was not reported: its hook waits for the registry lock")
+	}
+}
+
+// boldTwiceIn is boldTwice for the text under key, by clients a and b.
+func boldTwiceIn(t *testing.T, key string, a, b uint64) (start, boldA, boldB []byte) {
+	t.Helper()
+	da := doc.NewDocWithOptions(doc.Options{ClientID: a})
+	db := doc.NewDocWithOptions(doc.Options{ClientID: b})
+	ma := types.NewMap(da.Branch("m")) // before the transaction: Branch takes the document's lock
+	txn := da.WriteTxn()
+	ta := ma.SetText(txn, key)
+	_ = ta.Insert(txn, 0, "xy")
+	txn.Commit()
+	start = encoding.EncodeStateAsUpdate(da)
+	if err := encoding.ApplyUpdate(db, start); err != nil {
+		t.Fatal(err)
+	}
+	tb, _ := types.NewMap(db.Branch("m")).Get(key).(*types.Text)
+	if tb == nil {
+		t.Fatal("no nested text")
+	}
+	for _, x := range []struct {
+		d   *doc.Doc
+		txt *types.Text
+		out *[]byte
+	}{{da, ta, &boldA}, {db, tb, &boldB}} {
+		off := x.d.OnUpdate(func(u []byte, _ any) { *x.out = append([]byte(nil), u...) })
+		txn := x.d.WriteTxn()
+		_ = x.txt.Format(txn, 0, 2, types.Attrs{"bold": true})
+		txn.Commit()
+		off()
+	}
+	return start, boldA, boldB
+}
+
+// TestRelay_OwnChangeHookPanic: a hook that panics on a receiver's own
+// change has no connection to end and no caller to reach. The panic is
+// logged and the next own change still goes its way.
+func TestRelay_OwnChangeHookPanic(t *testing.T) {
+	bp := &pubBackplane{}
+	store := memstore.New()
+	h := &captureHandler{}
+	var calls atomic.Int32
+	wsURL, s := startTestServer(t, server.Options{Backplane: bp, Store: store, Logger: slog.New(h), OnChange: func(string, []byte) {
+		if calls.Add(1) == 1 {
+			panic("hook panic")
+		}
+	}})
+	h.srv.Store(s)
+	c := dialClient(t, wsURL, "doc", 71)
+	defer c.close()
+	drain(c)
+	hpAwaitStats(t, s, 1, 1)
+
+	start, boldA, boldB := boldTwice(t)
+	for _, u := range [][]byte{start, boldA, boldB} {
+		bp.deliver("doc", u)
+	}
+	r := h.wait(t, "panic sending on an own change", map[string]string{"doc": "doc", "panic": "hook panic"})
+	wantLevel(t, r, slog.LevelError)
+	// Stored and published before the hook ran.
+	rows, _ := store.GetUpdates(context.Background(), "doc")
+	if len(rows) != 1 {
+		t.Fatalf("the Store holds %d rows, want the cleanup", len(rows))
+	}
+	start, boldA, boldB = boldTwiceIn(t, "second", 3141592654, 271828183)
+	for _, u := range [][]byte{start, boldA, boldB} {
+		bp.deliver("doc", u)
+	}
+	waitFor(t, 5*time.Second, func() bool { return calls.Load() == 2 })
+	if rows, _ := store.GetUpdates(context.Background(), "doc"); len(rows) != 2 {
+		t.Fatalf("the Store holds %d rows, want both cleanups", len(rows))
 	}
 }

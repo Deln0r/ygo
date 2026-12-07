@@ -32,10 +32,11 @@ var (
 	// server write with.
 	ErrWriteRefused = errors.New("server: write refused by OnServerWrite")
 	// ErrNotStored wraps the Store's error for a server write that was
-	// applied and sent but not stored. The same update applied again
-	// (ApplyUpdate, an HTTP sync POST) changes nothing in the document and
-	// is given to the Store as given: the retry is stored, or returns
-	// ErrNotStored again.
+	// applied and sent but not stored. The Store then lacks something the
+	// document holds, and the next server write (the same one repeated,
+	// say, which changes nothing in the document) stores the whole
+	// document: it returns nil only when the Store holds all the document
+	// does, and ErrNotStored again otherwise.
 	ErrNotStored = errors.New("server: write applied and sent but not stored")
 	// ErrTooManyDocuments is returned when loading the document would pass
 	// Options.MaxDocs.
@@ -366,8 +367,11 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 // sends on what it changed, as a client's update is sent (Options.OnChange
 // says in what form): queued to every connection, stored, published,
 // reported to OnChange. An update the document already held changes
-// nothing: it is sent nowhere and ApplyUpdate returns nil. The update is
-// checked first: it must decode, and nothing may follow it
+// nothing: it goes to no connection, instance or hook, and ApplyUpdate
+// returns nil. The Store is given the bytes as received whenever they do
+// not go on as given, since the caller is told the write was stored and
+// the store of the write that first brought them may still be running, or
+// have failed. The update is checked first: it must decode, and nothing may follow it
 // (ErrInvalidUpdate); nothing is applied otherwise. Unlike a fan-out that
 // does not apply, the server's state then holds the update, so a client that
 // connects later gets it in its sync.

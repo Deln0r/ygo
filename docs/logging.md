@@ -41,6 +41,8 @@ A line a client or an outage can repeat once per update or per request is writte
 | `version prune failed` | Warn, one line per sweep | doc, `failed`, err | |
 | `VersionInterval set but the Store keeps no versions (persist.VersionedStore); auto-versioning disabled` | Warn | | At `New`. |
 | `backplane publish failed` | Warn, limited | doc, kind, err | `Backplane.Publish` failed. |
+| `panic sending on an own change` | Error, limited | doc, panic | The Store, the Backplane, `OnChange` or `OnChangeFrom` panicked for a change this instance made itself after a Backplane message (a format cleanup). It runs on a goroutine of the document's own, so the panic is logged instead of ending the process. |
+| `own changes dropped` | Warn, limited | doc, `dropped` (count) | More than 1,024 such changes waited for the Store, the Backplane or a hook; those past it were not stored, published or reported. |
 | `backplane update not applied` | Warn, limited | doc, err | A document update from another instance did not apply. |
 | `backplane presence not applied` | Warn, limited | doc, err | |
 | `backplane message of unknown kind` | Warn, limited | doc, kind | Instances of different versions. |

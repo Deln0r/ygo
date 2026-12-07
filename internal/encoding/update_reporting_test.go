@@ -345,6 +345,46 @@ func TestApplyUpdateReporting_LastingCutOfCollected(t *testing.T) {
 	}
 }
 
+// TestApplyUpdateReporting_LastingCutOnRetry: a block the document has
+// waits for one of its references; when that arrives, by a local edit
+// here, the next update of any kind tries the block again, and its other
+// reference cuts a surrogate pair for good. The update that set this off
+// changed nothing itself, yet the text changed: it goes on as given, so
+// the document counts as changed (a server's ETag moves).
+func TestApplyUpdateReporting_LastingCutOnRetry(t *testing.T) {
+	d := doc.NewDocWithOptions(doc.Options{ClientID: 2})
+	report(t, d, reportHex(t, "01010100040101720661f09f98806200")) // "a😀b", client 1
+	// Client 1's last unit again, its origin 2:0 (not here yet), its right
+	// origin the low surrogate: known, and parked on 2:0.
+	waiting := reportHex(t, "01010103c402000102016200")
+	a := report(t, d, waiting)
+	if !a.AsGiven {
+		t.Fatalf("the waiting block: %+v, want as given (parked)", a)
+	}
+	other := types.NewArray(d.Branch("other"))
+	txn := d.WriteTxn()
+	other.Push(txn, "x") // 2:0
+	txn.Commit()
+	before := EncodeStateAsUpdate(d)
+
+	empty := []byte{0, 0}
+	a = report(t, d, empty)
+	after := EncodeStateAsUpdate(d)
+	if bytes.Equal(before, after) {
+		t.Fatal("the retry changed nothing: the premise changed")
+	}
+	if !bytes.Contains(after, []byte("a\xef\xbf\xbd\xef\xbf\xbdb")) {
+		t.Fatalf("state %x: the pair was not cut", after)
+	}
+	if !a.AsGiven || a.Update != nil {
+		t.Fatalf("%+v, want as given: the document changed and no update says so", a)
+	}
+	wantForward(t, "a retry that cut", a, empty, empty)
+	// Tried once: the next update finds nothing waiting.
+	a = report(t, d, empty)
+	wantForward(t, "again", a, empty)
+}
+
 // nestedBold returns the updates of two clients that bolded the same two
 // characters of a text under a map key at once, and the start they share.
 func nestedBold(t *testing.T) (start, boldA, boldB []byte) {

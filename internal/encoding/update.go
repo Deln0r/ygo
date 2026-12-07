@@ -619,10 +619,11 @@ type applySeen struct {
 	// released: blocks that waited were tried again, or a delete range
 	// that waited deleted something.
 	released bool
-	// cut: a block the store already had cut an item at one of its
-	// references for good (cutAtRefs): through a surrogate pair, which
-	// becomes two U+FFFD, or an item an undo brought back, whose pieces
-	// never merge. The document changed and no clock or deletion shows it.
+	// cut: a block the store already had, of the update or one that
+	// waited and was tried again, cut an item at one of its references
+	// for good (cutAtRefs): through a surrogate pair, which becomes two
+	// U+FFFD, or an item an undo brought back, whose pieces never merge.
+	// The document changed and no clock or deletion shows it.
 	cut bool
 }
 
@@ -681,7 +682,11 @@ func (u *Update) apply(txn *doc.TransactionMut) applySeen {
 		seen.released = true
 		queued := p.Blocks
 		p.Blocks, p.queued = map[uint64][]Block{}, 0
-		rest, p.Missing = integrateStack(txn, queued, nil)
+		// A block that waited and that the store has by now still cuts at
+		// its references (cutAtRefs), for good or not, like the update's own.
+		var again applySeen
+		rest, p.Missing = integrateStack(txn, queued, &again)
+		seen.cut = seen.cut || again.cut
 		p.mergeBlocks(rest)
 		p.applyDeletes(txn, false, nil)
 	}
