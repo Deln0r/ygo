@@ -15,22 +15,27 @@ const (
 	// SourceHTTP is an HTTP sync POST (HTTPSyncHandler).
 	SourceHTTP
 	// SourceServer is a server-side write: Document.Apply,
-	// Document.ApplyUpdate and the Server shorthands for them.
+	// Document.ApplyUpdate and the Server shorthands for them. It is also
+	// a change the server's own document made after an update, whoever
+	// sent that update: the format cleanup that follows it (Origin nil).
 	SourceServer
 )
 
-// Change is a document update the server applied, with what is known of
-// whoever sent it, for Options.OnChangeFrom.
+// Change is a change an update made to a document on the server, with what
+// is known of whoever sent the update, for Options.OnChangeFrom.
 //
 // It names the sender of the bytes, not the author of the items in them: a
 // client that reconnects sends, in its SyncStep2, items other users made
-// while it was away, and a duplicate or an update that changed nothing is
-// a change all the same. Write "sent by" in an audit log, not "authored
-// by".
+// while it was away, and those the server lacked are its change. Content
+// that waited in the pending buffer is part of the change of the update
+// that released it. Write "sent by" in an audit log, not "authored by".
+// An update that changed nothing is not a change: it is not reported.
 type Change struct {
 	DocName string
-	// Update is the V1 update as it was applied. Read-only, and valid only
-	// during the call: copy it to keep it.
+	// Update is a V1 update of what changed (see Options.OnChange): the
+	// bytes as received when the document had none of them or part of
+	// them waits for content it lacks, else the part it did not have.
+	// Read-only, and valid only during the call: copy it to keep it.
 	Update []byte
 	Source ChangeSource
 	// ConnID is the connection that sent the update, as OnConnect and

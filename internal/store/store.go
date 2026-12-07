@@ -26,6 +26,9 @@ type BlockStore struct {
 	// cells counts the cells of every client's list, kept by the lists
 	// themselves (Cells).
 	cells int
+	// pushes counts PushBlock and PushGC calls: the only ways a client's
+	// clock moves (Pushes).
+	pushes uint64
 }
 
 // NewBlockStore returns an empty store.
@@ -128,7 +131,14 @@ func (s *BlockStore) GetItem(id block.ID) *block.Item {
 func (s *BlockStore) PushBlock(item *block.Item) {
 	l := s.GetClientMut(item.ID.Client)
 	l.Push(CellOfItem(item))
+	s.pushes++
 }
+
+// Pushes counts the blocks and GC ranges appended so far. No client's
+// clock has moved between two reads that return the same count, so a
+// transaction can tell that it added no struct without comparing two
+// state vectors.
+func (s *BlockStore) Pushes() uint64 { return s.pushes }
 
 // PushGC appends a fresh GC range to its client's list, with the same
 // monotonicity precondition as PushBlock.
@@ -137,6 +147,7 @@ func (s *BlockStore) PushBlock(item *block.Item) {
 func (s *BlockStore) PushGC(client, start, end uint64) {
 	l := s.GetClientMut(client)
 	l.Push(CellOfGC(start, end))
+	s.pushes++
 }
 
 // GetItemCleanStart returns the slice from id.Clock to the end of its

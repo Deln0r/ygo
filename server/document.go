@@ -15,9 +15,11 @@ import (
 
 // Changing documents from the server: OpenDocument, Apply, ApplyUpdate and
 // CloseDocument. A server write goes the way a client's update goes: it is
-// applied to the server's copy of the document, queued to every connection
-// of the document (y-websocket and Hocuspocus, read-only ones included),
-// stored in the Store, published on the Backplane and reported to OnChange.
+// applied to the server's copy of the document, and what it changed there
+// is queued to every connection of the document (y-websocket and
+// Hocuspocus, read-only ones included), stored in the Store, published on
+// the Backplane and reported to OnChange. A write that changes nothing
+// goes nowhere.
 
 var (
 	// ErrDocumentNotFound is returned by CloseDocument for a document the
@@ -30,7 +32,10 @@ var (
 	// server write with.
 	ErrWriteRefused = errors.New("server: write refused by OnServerWrite")
 	// ErrNotStored wraps the Store's error for a server write that was
-	// applied and sent but not stored.
+	// applied and sent but not stored. The same update applied again
+	// (ApplyUpdate, an HTTP sync POST) changes nothing in the document and
+	// is given to the Store as given: the retry is stored, or returns
+	// ErrNotStored again.
 	ErrNotStored = errors.New("server: write applied and sent but not stored")
 	// ErrTooManyDocuments is returned when loading the document would pass
 	// Options.MaxDocs.
@@ -292,9 +297,10 @@ func (d *Document) State() ([]byte, error) {
 // clients. Whatever fn changed is committed and sent even when it returns
 // an error or panics (CRDT edits are not rolled back, and the clients must
 // see what the server holds); the error is returned after that, a panic
-// goes on after that. Updates of follow-up transactions the server's own
-// observers open during the commit (TextEvent.ReadDelta) are not sent, as
-// for a client's update.
+// goes on after that. The updates of follow-up transactions its commit ran
+// (an observer the application registered reading an event's delta,
+// TextEvent.ReadDelta) are sent after it, as for a client's update, and
+// not returned.
 //
 // A Store error is returned wrapped in ErrNotStored, after the update was
 // applied and sent.
@@ -357,8 +363,10 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 }
 
 // ApplyUpdate applies a V1 update to the server's copy of the document and
-// sends it, as given, as a client's update is sent: queued to every
-// connection, stored, published, reported to OnChange. The update is
+// sends on what it changed, as a client's update is sent (Options.OnChange
+// says in what form): queued to every connection, stored, published,
+// reported to OnChange. An update the document already held changes
+// nothing: it is sent nowhere and ApplyUpdate returns nil. The update is
 // checked first: it must decode, and nothing may follow it
 // (ErrInvalidUpdate); nothing is applied otherwise. Unlike a fan-out that
 // does not apply, the server's state then holds the update, so a client that

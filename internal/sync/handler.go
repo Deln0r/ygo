@@ -20,7 +20,8 @@ type Sender func(envelope []byte) error
 // the same doc, including the originator. Per port-note gotcha 6,
 // V1 updates are idempotent so skip-self is unnecessary at the
 // network layer. The transport layer implements this against a
-// per-doc connection set.
+// per-doc connection set. Applied document updates go through
+// Conn.OnApplied when it is set.
 type Broadcaster func(envelope []byte)
 
 // AuthHandler is the optional server-side callback invoked when a

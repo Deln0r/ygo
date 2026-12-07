@@ -157,12 +157,27 @@ type Options struct {
 
 	// OnChange, when set, is called after a document update is applied
 	// and queued to every connection of the room (it does not wait for them
-	// to receive it), with the docName and the V1 update bytes that were
-	// applied. Use it for side effects on edits (search indexing,
-	// webhooks, audit, external persistence). It fires for every accepted
-	// document mutation whether or not a Store is configured, and NOT for
-	// an update a read-only connection sent (that is dropped before
-	// broadcast) nor for awareness or handshake frames. It runs
+	// to receive it), with the docName and a V1 update of what it changed
+	// in the document. Since 1.62.0 that is what the server sends on, to
+	// the connections, the Store and the Backplane too, and it is not
+	// always the bytes received:
+	//
+	//   - an update the document already held (the SyncStep2 of a client
+	//     that connects, an update delivered twice) changes nothing and is
+	//     not reported, sent or stored;
+	//   - one it held in part goes on as the part it did not hold, the
+	//     bytes Doc.OnUpdate reports for the transaction;
+	//   - the bytes go on as given when the document had none of them (an
+	//     edit just made, the usual update), or when part of them waits
+	//     for content the document lacks;
+	//   - a format cleanup the server's document ran after the update
+	//     goes on next, as an update of its own.
+	//
+	// Use it for side effects on edits (search indexing, webhooks, audit,
+	// external persistence). It fires for every document mutation whether
+	// or not a Store is configured, and NOT for an update a read-only
+	// connection sent (that is dropped before it is applied) nor for
+	// awareness or handshake frames. It runs
 	// synchronously on the originating connection's read goroutine, so
 	// keep it fast and dispatch long-running work elsewhere; a panic
 	// tears down that connection. When a Store is also configured,
@@ -179,7 +194,9 @@ type Options struct {
 	// origin of an HTTP sync POST or a server-side write. It fires where
 	// OnChange fires, after it (a panic in OnChange skips it), on the same
 	// goroutine; an update received from the Backplane fires neither, as it
-	// fired on the instance its client wrote to.
+	// fired on the instance its client wrote to. The format cleanup after
+	// an update is the server's own change (SourceServer, nothing of a
+	// connection), also when the update came from the Backplane.
 	OnChangeFrom func(Change)
 
 	// OnConnectContext is OnConnect returning a value to attach to the

@@ -49,6 +49,11 @@ func transactionChanged(t *doc.TransactionMut) bool {
 	if len(t.DeletedRanges()) > 0 {
 		return true
 	}
+	if t.ClocksUnmoved() {
+		// The usual transaction that changed nothing (a format cleanup
+		// with nothing to clean): no state vector is built for it.
+		return false
+	}
 	before := t.BeforeState()
 	for c, clock := range t.Store().GetStateVector() {
 		if clock != before[c] {

@@ -84,6 +84,9 @@ type TransactionMut struct {
 	// cleanup after a remote transaction: its shallow observers returned,
 	// as yjs YText._callObserver sets _needFormattingCleanup.
 	formatCleanup bool
+	// pushes is the store's Pushes when the transaction opened, with
+	// beforeState (ClocksUnmoved).
+	pushes uint64
 	// collectOwn and collectFollowUps, on a transaction opened by
 	// WriteTxn, make its Commit keep the V1 update of the transaction
 	// itself and of its follow-ups (CollectUpdates), in ownUpdate and
@@ -221,6 +224,7 @@ func (d *Doc) newLockedTxnNoQueue() *TransactionMut {
 		doc:         d,
 		Local:       true,
 		beforeState: d.store.GetStateVector(),
+		pushes:      d.store.Pushes(),
 	}
 	d.store.RecordSplitsInto(&t.mergeStructs)
 	return t
@@ -869,6 +873,12 @@ func advanceClock(clock *uint64, lastInclusive uint64) bool {
 // Together with AfterState, the per-transaction insertion ranges are
 // `afterState[client] - beforeState[client]` per client.
 func (t *TransactionMut) BeforeState() store.StateVector { return t.beforeState }
+
+// ClocksUnmoved reports that no struct was added to the store since t
+// opened, by t or by a follow-up opened after it: every client's clock is
+// still what BeforeState holds. It costs nothing, where comparing the
+// state vector costs a map of every client. false says nothing.
+func (t *TransactionMut) ClocksUnmoved() bool { return t.doc.store.Pushes() == t.pushes }
 
 // AfterState returns the per-client clock-head snapshot taken at the
 // start of Commit. Populated only after Commit runs; before Commit the

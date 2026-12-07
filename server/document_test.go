@@ -259,8 +259,8 @@ func TestApply_ErrorPanicAndNoChange(t *testing.T) {
 }
 
 // TestApplyUpdate: a valid update is applied to the server's copy (a later
-// client syncs it) and sent as given; undecodable and trailing bytes are
-// refused with nothing applied.
+// client syncs it) and, the document having none of it, sent as given;
+// undecodable and trailing bytes are refused with nothing applied.
 func TestApplyUpdate(t *testing.T) {
 	store := memstore.New()
 	url, s := startTestServer(t, server.Options{Store: store})

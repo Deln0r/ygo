@@ -18,6 +18,7 @@ import (
 	"github.com/Deln0r/ygo/internal/memstore"
 	syncpkg "github.com/Deln0r/ygo/internal/sync"
 	"github.com/Deln0r/ygo/internal/types"
+	"github.com/Deln0r/ygo/persist"
 	"github.com/Deln0r/ygo/server"
 	"github.com/Deln0r/ygo/server/backplane"
 )
@@ -1010,5 +1011,109 @@ func TestRelay_ConcurrentWritersConverge(t *testing.T) {
 	}
 	if sv(replayState(t, rows)) != sv(state) {
 		t.Fatal("a reload from the Store differs from the server")
+	}
+}
+
+// heldStore holds back the StoreUpdate of one update until release is
+// closed, signalling entered when it arrives.
+type heldStore struct {
+	*memstore.Store
+	hold    []byte
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (h *heldStore) StoreUpdate(ctx context.Context, name string, u []byte) error {
+	if bytes.Equal(u, h.hold) {
+		close(h.entered)
+		<-h.release
+	}
+	return h.Store.StoreUpdate(ctx, name, u)
+}
+
+// TestRelay_StoreOrderWindow: an update is queued to the connections
+// before it is stored, so another connection's update that builds on it
+// can reach the Store first, now as the transaction's update, which does
+// not repeat what it builds on. A Flush in that window answers
+// ErrIncompleteLog and keeps the log; once the first update is stored the
+// log compacts and a reload equals the server.
+func TestRelay_StoreOrderWindow(t *testing.T) {
+	src, ups := writerEdits(1, 3)
+	st := &heldStore{Store: memstore.New(), hold: ups[0], entered: make(chan struct{}), release: make(chan struct{})}
+	wsURL, s := startTestServer(t, server.Options{Store: st})
+	a, b := dialClient(t, wsURL, "doc", 71), dialClient(t, wsURL, "doc", 72)
+	defer a.close()
+	defer b.close()
+	drain(a)
+	tb := newTap(b)
+	tb.barrier(t)
+	ctx := context.Background()
+
+	a.write(t, syncpkg.EncodeSyncUpdate(ups[0]))
+	<-st.entered // applied and queued, its StoreUpdate held
+	// The other connection sends the state twice as it grows: the first
+	// update is known each time, so only what is new is stored.
+	b.write(t, syncpkg.EncodeSyncStep2(replayState(t, ups[:2])))
+	b.write(t, syncpkg.EncodeSyncStep2(encoding.EncodeStateAsUpdate(src)))
+	tb.barrier(t)
+	rows, _ := st.GetUpdates(ctx, "doc")
+	if !sameUpdates(rows, ups[1:]) {
+		t.Fatalf("the Store holds %v, want the two later edits alone", hexes(rows))
+	}
+	if err := s.Flush(ctx, "doc"); !errors.Is(err, persist.ErrIncompleteLog) {
+		t.Fatalf("Flush before the first update is stored: %v, want ErrIncompleteLog", err)
+	}
+	if rows, _ := st.GetUpdates(ctx, "doc"); !sameUpdates(rows, ups[1:]) {
+		t.Fatalf("the refused Flush changed the log: %v", hexes(rows))
+	}
+	close(st.release)
+	waitFor(t, 5*time.Second, func() bool {
+		rows, _ := st.GetUpdates(ctx, "doc")
+		return len(rows) == 3
+	})
+	if err := s.Flush(ctx, "doc"); err != nil {
+		t.Fatalf("Flush once the first update is stored: %v", err)
+	}
+	if got, want := storeState(t, st, "doc"), serverState(t, s, "doc"); !bytes.Equal(got, want) {
+		t.Fatal("a reload from the Store differs from the server")
+	}
+}
+
+// TestRelay_ApplyFollowUp: Document.Apply sends on the updates of the
+// follow-up transactions its commit ran, after its own. Here the
+// transaction applies an update as one made elsewhere, so a format
+// cleanup follows it.
+func TestRelay_ApplyFollowUp(t *testing.T) {
+	r := newRelayRig(t)
+	ctx := context.Background()
+	start, boldA, boldB := boldTwice(t)
+	cleanup, _ := hex.DecodeString(formatCleanup)
+	for _, u := range [][]byte{start, boldA} {
+		if err := r.s.ApplyUpdate(ctx, "doc", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.want(t, "the start and the first bold", start, boldA)
+
+	own, err := r.s.Apply(ctx, "doc", func(txn *ygo.TransactionMut) error {
+		u, _, err := encoding.DecodeUpdate(boldB)
+		if err != nil {
+			return err
+		}
+		txn.Local = false
+		return u.Apply(txn)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(own, boldB) {
+		t.Fatalf("Apply returned %x, want its transaction's update", own)
+	}
+	got := r.want(t, "Apply and its follow-up", boldB, cleanup)
+	if c := got.from[0]; c.Source != server.SourceServer || c.Origin == nil {
+		t.Fatalf("the write's sender: %+v", c)
+	}
+	if c := got.from[1]; c.Source != server.SourceServer || c.Origin != nil {
+		t.Fatalf("the follow-up's sender: %+v, want the server with no origin", c)
 	}
 }

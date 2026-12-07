@@ -2,15 +2,19 @@ package client_test
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/Deln0r/ygo/client"
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/encoding"
+	syncpkg "github.com/Deln0r/ygo/internal/sync"
 	"github.com/Deln0r/ygo/internal/types"
 	"github.com/Deln0r/ygo/server"
 )
@@ -198,35 +202,26 @@ func TestClient_SyncedCallback(t *testing.T) {
 // also carried the others' changes since the sender's last send, and large
 // ones went past the server's ReadLimit.
 func TestClient_LocalEditCarriesOnlyOwnChanges(t *testing.T) {
-	var mu sync.Mutex
-	var updates [][]byte // every update a client sent, as the server applied it
-	srv := server.New(server.Options{
-		OriginPatterns: []string{"*"},
-		OnChange: func(_ string, update []byte) {
-			mu.Lock()
-			updates = append(updates, append([]byte(nil), update...))
-			mu.Unlock()
-		},
-	})
+	srv := server.New(server.Options{OriginPatterns: []string{"*"}})
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {
 		ts.Close()
 		_ = srv.Close(context.Background())
 	})
-	// sentBy returns the first update the server applied that carries an
-	// item of client cid, or nil. OnChange runs after the update is queued
-	// to the room, so a peer can see an edit before its callback has run.
+	// What a client sent is read off the wire, in front of the server: the
+	// server's OnChange gets what an update changed, so an update that
+	// carried A's change back would reach it as B's edit alone.
+	url, sent := wireTap(t, "ws://"+strings.TrimPrefix(ts.URL, "http://"))
+	// sentBy returns the first update on the wire that carries an item of
+	// client cid, or nil.
 	sentBy := func(cid uint64) []byte {
-		mu.Lock()
-		defer mu.Unlock()
-		for _, u := range updates {
+		for _, u := range sent() {
 			if dec, _, err := encoding.DecodeUpdate(u); err == nil && len(dec.Blocks[cid]) > 0 {
 				return u
 			}
 		}
 		return nil
 	}
-	url := "ws://" + strings.TrimPrefix(ts.URL, "http://")
 	a := dial(t, url, "room", 51)
 	b := dial(t, url, "room", 52)
 	waitFor(t, "a synced", a.Synced)
@@ -238,13 +233,74 @@ func TestClient_LocalEditCarriesOnlyOwnChanges(t *testing.T) {
 	am.Set(txn, "big", big)
 	txn.Commit()
 	waitFor(t, "b sees big", func() bool { return getKey(b, "big") == big })
+	if n := len(sentBy(51)); n < 20000 {
+		t.Fatalf("the wire tap read A's edit as %d bytes: it does not see what clients send", n)
+	}
 
 	txn = b.Doc().WriteTxn()
 	bm.Set(txn, "small", "y")
 	txn.Commit()
-	waitFor(t, "the server applies B's edit", func() bool { return sentBy(52) != nil })
+	waitFor(t, "B's edit is on the wire", func() bool { return sentBy(52) != nil })
 	if n := len(sentBy(52)); n > 1000 {
 		t.Fatalf("B's one small edit went out as a %d-byte update: it carried A's change back", n)
+	}
+}
+
+// wireTap is a WebSocket proxy in front of the server at backend. It
+// returns its own URL and a function giving the document updates clients
+// have sent through it so far (the payloads of their SyncStep2 and
+// SyncUpdate messages), as they were on the wire.
+func wireTap(t *testing.T, backend string) (url string, sent func() [][]byte) {
+	t.Helper()
+	var mu sync.Mutex
+	var updates [][]byte
+	ctx, cancel := context.WithCancel(context.Background())
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cc, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer cc.CloseNow()
+		bc, _, err := websocket.Dial(ctx, backend+r.URL.Path, nil)
+		if err != nil {
+			return
+		}
+		defer bc.CloseNow()
+		cc.SetReadLimit(-1)
+		bc.SetReadLimit(-1)
+		done := make(chan struct{}, 2)
+		pipe := func(from, to *websocket.Conn, record bool) {
+			defer func() { done <- struct{}{} }()
+			for {
+				typ, msg, err := from.Read(ctx)
+				if err != nil {
+					return
+				}
+				if record {
+					if f, _, err := syncpkg.DecodeEnvelope(msg); err == nil && f.Type == syncpkg.MessageSync &&
+						(f.SyncSub == syncpkg.SyncStep2 || f.SyncSub == syncpkg.SyncUpdate) {
+						mu.Lock()
+						updates = append(updates, append([]byte(nil), f.Payload...))
+						mu.Unlock()
+					}
+				}
+				if err := to.Write(ctx, typ, msg); err != nil {
+					return
+				}
+			}
+		}
+		go pipe(bc, cc, false)
+		go pipe(cc, bc, true)
+		<-done
+	}))
+	t.Cleanup(func() {
+		cancel()
+		ts.Close()
+	})
+	return "ws://" + strings.TrimPrefix(ts.URL, "http://"), func() [][]byte {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([][]byte(nil), updates...)
 	}
 }
 

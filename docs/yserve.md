@@ -249,6 +249,13 @@ srv := server.New(server.Options{
 })
 ```
 
+Since 1.62.0 a change is what an update changed in the server's document, and that is what the server sends on everywhere (connections, Store, Backplane, both hooks):
+
+- An update the document already held is not a change. The SyncStep2 every client sends when it connects (its whole delete set, or two zero bytes) and an update delivered twice are not sent, stored, published or reported.
+- An update the document held in part is reported as the part it did not hold, so `len(c.Update)` is the size of the change, not of the message.
+- The bytes are reported as given when the document had none of them (an edit just made, the usual update) or when part of them waits for content the server lacks.
+- After an update that changed formatted text the server's document may run yjs's format cleanup. That deletion is reported as a change of its own with `Source` `SourceServer` and no connection fields: the server made it.
+
 A renewed token that `OnAuthenticateContext` refuses closes that document key (PermissionDenied, then CLOSE). Frames that arrive for the key afterwards are dropped until the key is admitted again (a token accepted and `OnConnectContext` passed) or the client closes it. The provider keeps its document, so once it is authenticated again its sync sends the edits it made before the refusal, under the new token. `Change.Context` is nil for HTTP sync and server writes; read `Change.Request` (HTTP) or `Change.Origin` (`*server.ServerOrigin`) there. An update an instance received from the Backplane fires neither hook: it fired on the instance its client wrote to.
 
 ### Who wrote what (package attribution, Experimental)
@@ -265,7 +272,9 @@ var records sync.Map // document name -> *record
 OnChangeFrom: func(c server.Change) {
     user, ok := c.Context.(*User)
     if !ok {
-        return // an HTTP sync POST or a server write: attribute it as you see fit
+        // An HTTP sync POST, a server write, or the server's own format
+        // cleanup after an update: attribute it as you see fit.
+        return
     }
     now := float64(time.Now().UnixMilli()) // a JavaScript timestamp
     ins := []*attribution.Attribute{attribution.MustAttribute("insert", user.ID), attribution.MustAttribute("insertedAt", now)}
@@ -283,7 +292,7 @@ OnChangeFrom: func(c server.Change) {
 },
 ```
 
-`Stamp` attributes only the IDs the record has not seen: a client that reconnects sends items others made while it was away, and those keep the stamp they have; an update delivered twice stamps nothing. So the record says whose change carrying each item was stamped first, which for a live edit is its author. The order is the order of the `OnChangeFrom` calls. The server makes that call for a change only after it has broadcast the update and then stored it, flushed it when `FlushEvery` says so, published it on the Backplane and called `OnChange`, and any of these can take time: if alice's change waits there while bob reconnects with her edit, which he already received, bob's change can be stamped first and the items become bob's. Nothing in the server orders the stamps more strictly than that. The record and the update are stored separately, not in one write: a crash between the two loses the stamp of that change. `Stamp` refuses what ygo's update utilities refuse (legacy `ContentJSON`, a V2 string cut inside a surrogate pair). A renderer reads a range's attributes with `IdMap.Slice` and turns them into yjs's JSON form with `attribution.Attribution`.
+`Stamp` attributes only the IDs the record has not seen: a client that reconnects sends items others made while it was away, and those keep the stamp they have. Since 1.62.0 the server reports only what an update changed, so an update delivered twice is not reported at all, and items the server already had are not in `c.Update`; content that waited for a missing update is reported twice, as given when it arrives and again with the update that releases it, and keeps its first stamp. So the record says whose change carrying each item was stamped first, which for a live edit is its author. The order is the order of the `OnChangeFrom` calls. The server makes that call for a change only after it has broadcast the update and then stored it, flushed it when `FlushEvery` says so, published it on the Backplane and called `OnChange`, and any of these can take time: if alice's change waits there while bob reconnects with her edit, which he already received, bob's change can be stamped first and the items become bob's. Nothing in the server orders the stamps more strictly than that. The record and the update are stored separately, not in one write: a crash between the two loses the stamp of that change. `Stamp` refuses what ygo's update utilities refuse (legacy `ContentJSON`, a V2 string cut inside a surrogate pair). A renderer reads a range's attributes with `IdMap.Slice` and turns them into yjs's JSON form with `attribution.Attribution`.
 
 ### Changing documents from the server
 
@@ -321,7 +330,9 @@ err = srv.CloseDocument(ctx, "doc-42", true)
   server write changed stays resident until `CloseDocument` or `Close`, so the
   write is not lost.
 - `ApplyUpdate` applies the update to the server's document as well as sending
-  it, so a client that connects later gets it in its sync.
+  it, so a client that connects later gets it in its sync. What is sent is what
+  the update changed: nothing, and no error, when the document already held it.
+  After `ErrNotStored`, call it again with the same update to store it.
 - The transaction of each write has a new `*server.ServerOrigin` as its origin.
   `fn` runs under the document's write lock: it must not call the server for the
   same document or wait on its clients. Edits made before `fn` returns an error

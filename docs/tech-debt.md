@@ -478,11 +478,27 @@
 - **What:** `CloseDocument(ctx, name, true)` waits for every connection of the document to be released, and a connection is released on the goroutine its hooks run on, after they return. So the call returns only when ctx ends, and never with a context that never ends, when it comes from: a hook of a Hocuspocus session that holds the document on any of its keys; a y-websocket `OnConnect` for its own document. A y-websocket `OnDisconnect` runs after the release and is not affected.
 - **When to address:** with the session loop above for Hocuspocus; for y-websocket, by running `OnConnect` before admission. Until then, call `CloseDocument` from a hook on its own goroutine.
 
+### What the server sends on for an update (1.62.0)
+
+- **Where:** `Server.forwardApplied`, `encoding.ApplyUpdateReporting`.
+- **What it does:** for each applied update the server sends on what it changed in its document, to the connections, the Store, the Backplane and the hooks alike: nothing when the document held all of it; the transaction's update (yjs's `update` event) when it held part; the bytes as given when it had none of them, when part of them waits in the pending buffer, or when a block it already had cut an item for good; then the update of each follow-up transaction the commit ran (the format cleanup). y-websocket and Hocuspocus send the document's `update` event in every case.
+- **Where it differs from sending the update event:**
+  - All of an update new: the bytes go on as given and nothing is encoded (encoding the transaction's update walks the first struct to cut it at the start clock: 14 µs on a 10,000-character item, and two more state vectors of every client). The bytes hold what the client's transaction wrote; a deletion the integration itself makes (a map key overwritten by a concurrent write) is not in them, as before 1.62.0, and every peer makes it on its own.
+  - Part of an update parked: the bytes go on as given, so the Store and the other instances hold the parked part too (an eviction would lose it, and an instance that later integrates the missing update from the Backplane does not publish what that released). yjs servers send and store nothing for a parked update. The same parked update sent again goes on again: it is not known to be held.
+  - Content released from the pending buffer goes on with the update that released it, in the transaction's update, whether or not its own bytes reached every destination.
+- **Known gaps:**
+  - A Store that refused an update leaves the copy marked (`storeBehind`) until it is unloaded: from then on the Store is given every received update as given, also one that changes nothing, as before 1.62.0, so that the update sent again is stored. Nothing re-stores the document on its own: an update the Store refused and no one sends again is lost with the copy, as before.
+  - The order updates are sent on in is not the order they were applied in when two connections write at once (the lock is released before the queueing). An update can be stored before one it builds on; `Flush` refuses to compact in that window (`ErrIncompleteLog`) and the log replays in any order.
+  - A format cleanup runs only in a copy that knows the text as a text: nested texts always, a root text only once the application named it (`TextIn` in `Document.Apply`). In a cluster each instance that runs a cleanup stores and publishes its own, usually the same deletion once per instance.
+  - A block released from the pending buffer that hangs off collected content goes on as a GC run; if its reference cut a surrogate pair here, a peer that never held the block makes no such cut (yjs servers behave the same).
+  - No public function applies an update and reports what it changed (reearth's `ApplyUpdateV1Held`); a transport built on the core forwards from `Doc.OnUpdate`, which fires only for a transaction that changed something.
+- **When to address:** a full re-store after a refused update, if a user loses data to it; a public apply-and-report, if a custom transport asks for the parked case.
+
 ### HTTP sync: what it does not do (1.54.0)
 
 - **Where:** `server/http_sync.go`.
 - **What:**
-  - POST takes V1 updates only. A V2 body would be converted to V1 before it is applied and sent (connections are sent the bytes as given), and the conversion changes values yjs's V1 cannot carry and grows without a cap; there is no strict V2 validator either.
+  - POST takes V1 updates only. A V2 body would be converted to V1 before it is applied and sent (connections are sent the bytes as given when all of them are new), and the conversion changes values yjs's V1 cannot carry and grows without a cap; there is no strict V2 validator either.
   - An ETag belongs to one loaded copy of a document. Without `DocIdleTimeout` a document no client holds is loaded for each request, so polls of it never get 304. A tag from the document's content would survive reloads, but kept per revision it could name a newer state than the body it came with.
   - No CORS headers; browsers on other origins need the adopter's middleware.
   - Document names are checked (empty, invalid UTF-8, control characters, over 1,024 bytes) for HTTP requests only; WebSocket requests take whatever `DocNameFn` returns.
@@ -555,7 +571,7 @@
 
 - **Where:** `Options.OnChangeFrom`, `OnConnectContext`, `OnAuthenticateContext`.
 - **What:**
-  - The sender of the bytes, not the author of the items: a reconnecting client's SyncStep2 carries others' items; an update that changed nothing still fires (as `OnChange` does).
+  - The sender of the bytes, not the author of the items: a reconnecting client's SyncStep2 carries others' items, and those the server lacked are reported as its change; content that waited in the pending buffer is reported again with the update that released it, under that update's sender. Since 1.62.0 an update that changed nothing no longer fires (see "What the server sends on for an update").
   - A context replaces the previous one whole. Hocuspocus merges the objects its `onConnect` and `onAuthenticate` return; here the token's context wins over OnConnectContext's on a Hocuspocus key.
   - `AuthenticateInfo` has no `ConnID`: a key's connection is created when it is admitted, after its token is accepted.
   - A refused renewal drops the frames that reach the server afterwards; it cannot take back the provider's document. A provider that authenticates again (or a new token on the same socket) syncs what that document holds, edits made under the refused token included, and they are attributed to the new token, as a reconnecting client's are.
