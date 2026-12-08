@@ -33,9 +33,8 @@ gomobile only (`gomobile/v1.64.1`, which requires the core v1.64.0); the core li
 
 ### Fixed
 
-- **JSON numbers were written as float64.** `encoding/json` reads every number as a float64, and ygo writes a whole float64 as a float64 where lib0 writes a JavaScript integer as a varint. The JSON setters now read the text as `JSON.parse` does (`anyval.ParseJSON`: a key given twice keeps its first place and last value) and store a whole number within ±(2^31-1) as an integer, so the bytes are yjs's (fixture: `{"a":[1,-0,3000000000,1.5],"n":2,"s":"x"}`).
+- **JSON numbers were written as float64.** `encoding/json` reads every number as a float64, and ygo writes a whole float64 as a float64 where lib0 writes a JavaScript integer as a varint. The JSON setters now store a number that is whole and within ±(2^31-1) as an integer, whatever its literal (`1`, `1.0`, `1e0`), as lib0 writes `JSON.parse` of it; `-0` and other numbers stay float64, a literal past the float64 range an infinity. The bytes are yjs's (fixture: `{"a":[1,-0,3000000000,1.5],"n":2,"s":"x"}`). Trailing data after the value is an error.
 - **One NaN or infinity made a whole value `null`** in `GetJSON`, `ToJSON` and `AttributesJSON`, and made a change event's JSON empty; it now renders as `null` where it is, as JSON.stringify writes it.
-- **JSON nested deeper than the decoders read reached the core,** which since 1.64.0 refuses such a value with a panic, and so crashed the app; the JSON setters now return an error.
 
 ## [1.64.0] - 2026-12-08
 

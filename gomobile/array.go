@@ -39,8 +39,7 @@ func (a *Array) PushJSON(valueJSON []byte) error {
 	}
 	txn := a.d.writeTxn()
 	defer txn.Commit()
-	a.inner.Push(txn, v)
-	return nil
+	return setValue(func() { a.inner.Push(txn, v) })
 }
 
 // InsertJSON inserts a scalar JSON value at the given index.
@@ -54,8 +53,7 @@ func (a *Array) InsertJSON(index int, valueJSON []byte) error {
 	}
 	txn := a.d.writeTxn()
 	defer txn.Commit()
-	a.inner.Insert(txn, uint64(index), v)
-	return nil
+	return setValue(func() { a.inner.Insert(txn, uint64(index), v) })
 }
 
 // GetJSON returns the element at index as JSON, or "null" when the

@@ -16,8 +16,7 @@ func (m *Map) SetJSON(key string, valueJSON []byte) error {
 	}
 	txn := m.d.writeTxn()
 	defer txn.Commit()
-	m.inner.Set(txn, key, v)
-	return nil
+	return setValue(func() { m.inner.Set(txn, key, v) })
 }
 
 // GetJSON returns the value at key as JSON, or "null" when the key is

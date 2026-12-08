@@ -198,3 +198,14 @@ func TestJSON_LoneSurrogates(t *testing.T) {
 		t.Errorf("deep string read back as %.40q...", got[len(got)/2-10:])
 	}
 }
+
+// TestJSON_TrailingDataIsAnError: one JSON value per call, as JSON.parse
+// refuses "1 2".
+func TestJSON_TrailingDataIsAnError(t *testing.T) {
+	if err := gomobile.NewDoc().Map("m").SetJSON("k", []byte("1 2")); err == nil {
+		t.Error(`SetJSON("1 2") accepted trailing data`)
+	}
+	if err := gomobile.NewDoc().Map("m").SetJSON("k", []byte("1.0e0")); err != nil {
+		t.Errorf("SetJSON(1.0e0): %v", err)
+	}
+}

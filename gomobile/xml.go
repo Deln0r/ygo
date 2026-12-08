@@ -140,8 +140,7 @@ func (e *XmlElement) SetAttributeJSON(name string, valueJSON []byte) error {
 	}
 	txn := e.d.writeTxn()
 	defer txn.Commit()
-	e.inner.SetAttributeAny(txn, name, v)
-	return nil
+	return setValue(func() { e.inner.SetAttributeAny(txn, name, v) })
 }
 
 // GetAttributeJSON returns the attribute's value as JSON, whatever its
