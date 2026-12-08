@@ -191,7 +191,8 @@ func TestPendingUpdate_ReplaysTheQueue(t *testing.T) {
 }
 
 // TestPending_ConcurrentWithApply: the accessors read under the document's
-// read lock while another goroutine applies updates (run with -race).
+// read lock, two readers at once, while another goroutine applies updates
+// (run with -race).
 func TestPending_ConcurrentWithApply(t *testing.T) {
 	src := ygo.NewDocWithOptions(ygo.Options{ClientID: 1})
 	var updates [][]byte
@@ -214,10 +215,17 @@ func TestPending_ConcurrentWithApply(t *testing.T) {
 			_ = ygo.ApplyUpdate(d, updates[i])
 		}
 	}()
-	for i := 0; i < 200; i++ {
-		_ = ygo.Pending(d)
-		_ = ygo.PendingUpdate(d)
-		_ = ygo.PendingUpdateV2(d)
+	// Two readers at once, besides the writer.
+	for r := 0; r < 2; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 200; i++ {
+				_ = ygo.Pending(d)
+				_ = ygo.PendingUpdate(d)
+				_ = ygo.PendingUpdateV2(d)
+			}
+		}()
 	}
 	wg.Wait()
 	if ygo.HasPending(d) || ygo.PendingUpdate(d) != nil {
