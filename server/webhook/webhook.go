@@ -42,6 +42,8 @@ package webhook
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,9 +52,11 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	ygo "github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/internal/anyval"
@@ -75,6 +79,10 @@ const (
 	// Update sends the V1 updates of a change window, merged into one,
 	// base64 in the payload's "update" (ygo's; Hocuspocus has none).
 	Update Event = "update"
+	// Create asks the receiver for the content of a document that became
+	// resident, and seeds each empty root the answer names (Hocuspocus's
+	// create, sent from onLoadDocument).
+	Create Event = "create"
 )
 
 // Config configures a Webhook. URL is required.
@@ -120,6 +128,14 @@ type Config struct {
 	// Logger gets the lines of requests that failed or were dropped. nil
 	// is slog.Default().
 	Logger *slog.Logger
+	// Schema is the ProseMirror schema a create answer is read against;
+	// nil is StarterKitSchema, as Hocuspocus's TiptapTransformer uses.
+	Schema *Schema
+	// ToYdoc, when set, converts one field of a create answer (its JSON
+	// value) into the V1 update of a document holding that root, in place
+	// of ProseMirrorToYdoc (Hocuspocus's transformer.toYdoc). An error stops
+	// the answer's fields there; the ones before it are seeded.
+	ToYdoc func(field string, value json.RawMessage) ([]byte, error)
 }
 
 const (
@@ -181,7 +197,7 @@ func New(cfg Config) (*Webhook, error) {
 	}
 	for _, e := range cfg.Events {
 		switch e {
-		case Change, Connect, Disconnect, Update:
+		case Change, Connect, Disconnect, Update, Create:
 			events[e] = true
 		default:
 			return nil, fmt.Errorf("webhook: unknown event %q", e)
@@ -261,6 +277,23 @@ func (w *Webhook) Options(o server.Options) server.Options {
 				return nil, err
 			}
 			return mergeContext(answerContext(answer), app), nil
+		}
+	}
+	if w.events[Create] {
+		prev := o.OnSeed
+		o.OnSeed = func(ctx context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			// The webhook's seeds first, as Hocuspocus runs its extensions
+			// before the configured hook; the application's are applied
+			// after them, each into a root still empty then.
+			seeds := w.create(ctx, info)
+			if prev != nil {
+				more, err := prev(ctx, info)
+				if err != nil {
+					return seeds, err
+				}
+				seeds = append(seeds, more...)
+			}
+			return seeds, nil
 		}
 	}
 	if w.events[Disconnect] {
@@ -732,6 +765,114 @@ func (w *Webhook) connect(ci server.ConnectInfo) (any, error) {
 	}
 	return text, nil
 }
+
+// create sends the create request of a document that became resident and
+// converts its answer, as Hocuspocus's onLoadDocument does: for each key of
+// the answer in JavaScript's for...in order (an object's keys, an array's
+// and a string's indexes) whose root is empty, the value converted
+// (ToYdoc, or ProseMirrorToYdoc with Schema). A failed request, an answer
+// other than 2xx or a falsy answer seeds nothing; a conversion error stops
+// the loop, keeping the seeds before it. Every failure is logged, none
+// stops the document (Hocuspocus logs and goes on).
+func (w *Webhook) create(ctx context.Context, info server.SeedInfo) []server.Seed {
+	d := &delivery{event: Create, doc: info.DocName}
+	body := createBody(info.DocName, requestInfoOf(info.Request, w.cfg.NoRequestHeaders))
+	status, header, answer, err := w.post(ctx, body, sign(w.cfg.Secret, body), true)
+	switch {
+	case err == nil && (status < 200 || status > 299):
+		err = fmt.Errorf("webhook: create answered %d", status)
+	case err == nil && len(answer) > maxAnswer:
+		err = fmt.Errorf("webhook: the create answer is longer than %d bytes", maxAnswer)
+	}
+	if err != nil {
+		w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.String("err", err.Error()))
+		return nil
+	}
+	var value any = answerText(answer)
+	if strings.Contains(header.Get("Content-Type"), "application/json") && value != "" {
+		if value, err = anyval.ParseJSON([]byte(value.(string))); err != nil {
+			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.String("err", "the create answer is not JSON: "+err.Error()))
+			return nil
+		}
+	}
+	if !truthy(value) {
+		return nil
+	}
+	keys, vals := forInFields(value)
+	var seeds []server.Seed
+	for _, k := range keys {
+		empty := true
+		info.Doc.Read(func(txn *doc.Transaction) {
+			br := txn.RootBranches()[k]
+			empty = br == nil || (br.Start == nil && len(br.Map) == 0)
+		})
+		if !empty {
+			continue
+		}
+		u, err := w.toYdoc(info.DocName, k, vals[k])
+		if err != nil {
+			w.logf(lineNotSeeded, slog.LevelWarn, "webhook create answer not seeded", d, slog.String("field", cut(k, 256)), slog.String("err", err.Error()))
+			break
+		}
+		seeds = append(seeds, server.Seed{Root: k, Update: u})
+	}
+	return seeds
+}
+
+// forInFields are the keys for...in visits on a create answer and their
+// values: an object's keys (in JavaScript's order, as anyval.ParseJSON
+// keeps them), an array's indexes, a string's (each a one-unit string).
+func forInFields(v any) ([]string, map[string]any) {
+	switch x := v.(type) {
+	case *anyval.Object:
+		return x.Keys, x.Vals
+	case []any:
+		keys := make([]string, len(x))
+		vals := make(map[string]any, len(x))
+		for i, el := range x {
+			keys[i] = strconv.Itoa(i)
+			vals[keys[i]] = el
+		}
+		return keys, vals
+	case string:
+		units := utf16.Encode([]rune(x))
+		keys := make([]string, len(units))
+		vals := make(map[string]any, len(units))
+		for i, u := range units {
+			keys[i] = strconv.Itoa(i)
+			vals[keys[i]] = string(utf16.Decode([]uint16{u}))
+		}
+		return keys, vals
+	}
+	return nil, nil
+}
+
+// toYdoc converts one field of a create answer. With ToYdoc unset it is
+// ProseMirrorToYdoc with a client ID taken from the seed's own bytes (built
+// first with a fixed ID, then hashed: 53 bits, bit 52 set), so two servers
+// converting the same answer seed the same items, which the second apply
+// of either then finds known.
+func (w *Webhook) toYdoc(docName, field string, v any) ([]byte, error) {
+	raw := anyval.AppendStringify(nil, v)
+	if w.cfg.ToYdoc != nil {
+		return w.cfg.ToYdoc(field, json.RawMessage(raw))
+	}
+	if !truthy(v) {
+		// TiptapTransformer.toYdoc throws before Node.fromJSON reads it.
+		return nil, errors.New("webhook: an empty or invalid document passed to the transformer")
+	}
+	probe, err := ProseMirrorToYdoc(w.cfg.Schema, field, raw, seedProbeClient)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(append([]byte(docName+"\x00"), probe...))
+	id := binary.BigEndian.Uint64(sum[:8])&(1<<52-1) | 1<<52
+	return ProseMirrorToYdoc(w.cfg.Schema, field, raw, id)
+}
+
+// seedProbeClient is the client ID a seed is first built with, to take its
+// own ID from its bytes.
+const seedProbeClient = 1
 
 // disconnected queues a disconnect request.
 func (w *Webhook) disconnected(di server.DisconnectInfo) {

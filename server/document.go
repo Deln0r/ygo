@@ -60,7 +60,7 @@ type ServerOrigin struct {
 // ServerWrite describes a server write to Options.OnServerWrite.
 type ServerWrite struct {
 	DocName string
-	// Op is "apply" (Apply) or "applyUpdate" (ApplyUpdate).
+	// Op is "apply" (Apply), "applyUpdate" (ApplyUpdate) or "seed" (OnSeed).
 	Op string
 	// Size is the update's length for ApplyUpdate, 0 for Apply (the update
 	// does not exist yet).
@@ -309,6 +309,11 @@ func (d *Document) State() ([]byte, error) {
 // store failed earlier), Apply stores the whole document as every server
 // write does, also when fn changed nothing, and returns that error too.
 func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) error) ([]byte, error) {
+	return d.apply(ctx, "apply", fn)
+}
+
+// apply is Apply with the ServerWrite.Op OnServerWrite gets.
+func (d *Document) apply(ctx context.Context, op string, fn func(txn *doc.TransactionMut) error) ([]byte, error) {
 	if err := d.begin(); err != nil {
 		return nil, err
 	}
@@ -318,7 +323,7 @@ func (d *Document) Apply(ctx context.Context, fn func(txn *doc.TransactionMut) e
 	}
 	s, st := d.s, d.st
 	if h := s.opts.OnServerWrite; h != nil {
-		if err := h(ctx, ServerWrite{DocName: st.name, Op: "apply"}); err != nil {
+		if err := h(ctx, ServerWrite{DocName: st.name, Op: op}); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrWriteRefused, err)
 		}
 	}

@@ -344,6 +344,7 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 			c.appCtx.set(authCtx)
 		}
 		c.logOpened()
+		s.server.startSeed(c.state, s.request, c.appCtx.get())
 		if opts.ReadOnly != nil && opts.ReadOnly(c.state.name, s.request) {
 			readOnly = true
 		}

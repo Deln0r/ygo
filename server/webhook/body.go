@@ -342,6 +342,14 @@ func connectBody(docName string, req requestInfo) []byte {
 		field{"requestParameters", req.params})
 }
 
+// createBody is a create event's body.
+func createBody(docName string, req requestInfo) []byte {
+	return envelope(Create,
+		field{"documentName", jsonString(docName)},
+		field{"requestHeaders", req.headers},
+		field{"requestParameters", req.params})
+}
+
 // disconnectBody is a disconnect event's body.
 func disconnectBody(docName string, context []byte, req requestInfo) []byte {
 	return envelope(Disconnect,

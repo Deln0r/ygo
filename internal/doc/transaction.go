@@ -888,6 +888,11 @@ func (t *TransactionMut) AfterState() store.StateVector { return t.afterState }
 // Doc returns the Doc this transaction was created from.
 func (t *TransactionMut) Doc() *Doc { return t.doc }
 
+// RootBranches returns the document's root branches by name, without
+// creating one (Transaction.RootBranches). The map is the live one: read
+// it, do not change it.
+func (t *TransactionMut) RootBranches() map[string]*block.Branch { return t.doc.rootBranches }
+
 // Store returns the doc's BlockStore. Safe to mutate from within
 // this transaction; the write lock prevents concurrent access.
 func (t *TransactionMut) Store() *store.BlockStore {

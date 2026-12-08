@@ -258,6 +258,27 @@ type Options struct {
 	// server are stalled, not just this document's creation.
 	OnLoadDocument func(docName string) ([]byte, error)
 
+	// OnSeed, when set, is called once each time a document becomes
+	// resident (again after an eviction and reload), when the first
+	// WebSocket or Hocuspocus connection is admitted to it: after
+	// OnConnectContext / OnConnect and authentication accepted that
+	// connection, so a refused client never seeds. It runs in a goroutine
+	// of its own, outside every server lock, and the connection's sync
+	// starts without waiting for it: a client that syncs meanwhile sees the
+	// document unseeded and gets the seed as an update. ctx ends when the
+	// server closes. HTTP sync requests and server-side opens (OpenDocument,
+	// Apply, ApplyUpdate) do not seed.
+	//
+	// Each returned Seed is applied, in its order, as a server write of the
+	// same residency (stored, sent to the room, published, reported to
+	// OnChange / OnChangeFrom, passed to OnServerWrite as Op "seed"), and
+	// only if its root is still empty: no item ever reached it, deleted ones
+	// included, so a write that came first wins. A result for a document no
+	// longer resident, or after Close began, is dropped. An error is logged
+	// ("seed failed") and nothing is applied. Package server/webhook builds
+	// its create event on it.
+	OnSeed func(ctx context.Context, info SeedInfo) ([]Seed, error)
+
 	// OnServerWrite, if non-nil, is called before each server write
 	// (Apply, ApplyUpdate, on the Server or a Document) with what it is
 	// about to write; a non-nil error refuses the write (ErrWriteRefused
@@ -609,6 +630,13 @@ type Server struct {
 	// one whose document its release already unloaded.
 	leaving hookCount
 
+	// seeding counts the OnSeed calls running; seedCtx is their context,
+	// ended by Close (seedCancel), which then waits for them at most the
+	// close limit.
+	seeding    hookCount
+	seedCtx    context.Context
+	seedCancel context.CancelFunc
+
 	// outboxes counts the documents' outbox goroutines that are running
 	// (queueOwnChange) and outboxIdle, when not nil, is closed as the
 	// last one exits: Close waits for them before it flushes and closes
@@ -713,6 +741,7 @@ func New(opts Options) *Server {
 		closeLimit: defaultCloseHandshakeLimit,
 		closedCh:   make(chan struct{}),
 	}
+	s.seedCtx, s.seedCancel = context.WithCancel(context.Background())
 	s.warnBadOriginPatterns()
 	s.startVersioning()
 	s.startAwarenessSweep()
@@ -860,6 +889,17 @@ func (s *Server) Close(ctx context.Context) error {
 	}
 	s.docsMu.Unlock()
 	var firstErr error
+	// Seeds stop first: their context ends, and a result that comes later
+	// is dropped (closed is set); a seed that ignores its context is waited
+	// for at most the close limit.
+	if s.seedCancel != nil {
+		s.seedCancel()
+	}
+	seedCtx, cancelSeeds := context.WithTimeout(ctx, s.closeLimit)
+	if err := s.seeding.wait(seedCtx); err != nil && ctx.Err() != nil && firstErr == nil {
+		firstErr = fmt.Errorf("server: waiting for seeds: %w", err)
+	}
+	cancelSeeds()
 	opsDone := make(chan struct{})
 	go func() {
 		s.ops.Wait()
@@ -1250,6 +1290,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		accepted = true
 	}
 	c.logOpened()
+	s.startSeed(c.state, r, c.appCtx.get())
 
 	// Resolve read-only status before the read loop starts, so the
 	// handler (read on its own goroutine) sees a settled flag.
@@ -1356,6 +1397,9 @@ type docState struct {
 	// nothing is dropped when the last read lets it go (unpinRead). Guarded
 	// by docsMu.
 	readOnlyLoad bool
+
+	// seedStarted is set when OnSeed is started for this residency.
+	seedStarted atomic.Bool
 }
 
 // errDocClosing is returned by getOrCreateDocLocked when CloseDocument

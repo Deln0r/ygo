@@ -28,6 +28,7 @@ const (
 	lineNotWritten
 	lineContext
 	lineRefused
+	lineNotSeeded
 	numLines
 )
 

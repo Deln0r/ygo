@@ -1,0 +1,247 @@
+package webhook
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	ygo "github.com/Deln0r/ygo"
+	"github.com/Deln0r/ygo/internal/anyval"
+	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/lib0"
+	"github.com/Deln0r/ygo/server"
+)
+
+// parseAnswer is a create answer as the webhook reads JSON.
+func parseAnswer(t *testing.T, text string) (any, string, error) {
+	t.Helper()
+	v, err := anyval.ParseJSON([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v, text, nil
+}
+
+// clientOf is the first client a V1 update writes structs for.
+func clientOf(t *testing.T, u []byte) uint64 {
+	t.Helper()
+	_, n, err := lib0.ReadVarUint(u) // number of clients
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, m, err := lib0.ReadVarUint(u[n:]) // structs of the first
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := lib0.ReadVarUint(u[n+m:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+
+// seededJSON is the server's copy of docName as ProseMirrorJSON writes it,
+// once cond holds for it (or the deadline passes).
+func seededJSON(t *testing.T, s *server.Server, docName string, cond func(string) bool) string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		d, err := s.OpenDocument(context.Background(), docName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := d.State()
+		d.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		local := ygo.NewDoc()
+		if err := ygo.ApplyUpdate(local, state); err != nil {
+			t.Fatal(err)
+		}
+		out, err := ProseMirrorJSON(local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cond(string(out)) || time.Now().After(deadline) {
+			return string(out)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+const pmHello = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold"}]}]}]}`
+
+// TestCreate_SeedsEmptyRoots: the create request carries the document name,
+// the request's headers and parameters, signed; each empty root the answer
+// names is seeded with its ProseMirror JSON, a root already holding content
+// is not.
+func TestCreate_SeedsEmptyRoots(t *testing.T) {
+	rcv := newReceiver(t)
+	rcv.answer = func(event string, _ int) (int, string, string) {
+		if event == "create" {
+			return 200, "application/json", `{"default":` + pmHello + `,"title":` + pmHello + `}`
+		}
+		return 200, "", ""
+	}
+	w, err := New(Config{URL: rcv.URL, Secret: "s", Events: []Event{Create}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, s := startServer(t, w, server.Options{})
+	// "title" holds content before the first connection.
+	d, err := s.OpenDocument(context.Background(), "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Apply(context.Background(), func(txn *doc.TransactionMut) error {
+		f := ygo.XmlFragmentIn(txn, "title")
+		f.InsertXmlElement(txn, 0, "paragraph")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := dial(t, url+"/doc?token=abc")
+	defer c.ws.CloseNow()
+	got := rcv.wait(t, "create", 1)
+	if !VerifySignature(got[0].body, "s", got[0].signature) {
+		t.Error("create request not signed")
+	}
+	p := payload(t, got[0].body)
+	if p["documentName"] != "doc" || p["requestParameters"].(map[string]any)["token"] != "abc" {
+		t.Errorf("payload %v", p)
+	}
+	if _, ok := p["requestHeaders"].(map[string]any)["host"]; !ok {
+		t.Errorf("requestHeaders %v", p["requestHeaders"])
+	}
+	out := seededJSON(t, s, "doc", func(s string) bool { return strings.Contains(s, "Hello") })
+	d.Close()
+	want := `{"default":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold","attrs":{}}]}]}]},"title":{"type":"doc","content":[{"type":"paragraph"}]}}`
+	if out != want {
+		t.Errorf("document\n got %s\nwant %s", out, want)
+	}
+}
+
+// TestCreate_AnswerForms: an array answer seeds root "0"; a text answer, an
+// empty one, a refusal and a body that is not JSON seed nothing; a field
+// that does not convert stops the ones after it.
+func TestCreate_AnswerForms(t *testing.T) {
+	cases := []struct {
+		name, ctype, body, status string
+		want                      func(string) bool
+	}{
+		{"array", "application/json", `[` + pmHello + `]`, "200", func(s string) bool { return strings.HasPrefix(s, `{"0":`) && strings.Contains(s, "Hello") }},
+		{"text", "text/plain", pmHello, "200", func(s string) bool { return s == `{}` }},
+		{"empty", "application/json", ``, "200", func(s string) bool { return s == `{}` }},
+		{"refused", "application/json", `{"default":` + pmHello + `}`, "403", func(s string) bool { return s == `{}` }},
+		{"not JSON", "application/json", `{`, "200", func(s string) bool { return s == `{}` }},
+		{"a bad field stops the rest", "application/json", `{"a":` + pmHello + `,"b":{"type":"nope"},"c":` + pmHello + `}`, "200", func(s string) bool {
+			return strings.HasPrefix(s, `{"a":`) && !strings.Contains(s, `"c":`)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rcv := newReceiver(t)
+			rcv.answer = func(event string, _ int) (int, string, string) {
+				if event == "create" {
+					status := 200
+					if tc.status == "403" {
+						status = 403
+					}
+					return status, tc.ctype, tc.body
+				}
+				return 200, "", ""
+			}
+			w, _ := New(Config{URL: rcv.URL, Events: []Event{Create}})
+			url, s := startServer(t, w, server.Options{})
+			c := dial(t, url+"/doc")
+			defer c.ws.CloseNow()
+			rcv.wait(t, "create", 1)
+			time.Sleep(50 * time.Millisecond)
+			if out := seededJSON(t, s, "doc", tc.want); !tc.want(out) {
+				t.Errorf("document %s", out)
+			}
+		})
+	}
+}
+
+// TestCreate_SameAnswerSameItems: the same answer converts to the same
+// bytes (the client ID comes from them), so two servers seeding one
+// document from it hold one copy.
+func TestCreate_SameAnswerSameItems(t *testing.T) {
+	w, _ := New(Config{URL: "http://127.0.0.1:1/hook", Events: []Event{Create}})
+	v, _, _ := parseAnswer(t, pmHello)
+	a, err := w.toYdoc("doc", "default", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := w.toYdoc("doc", "default", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(a) != string(b) {
+		t.Fatal("two conversions of one answer differ")
+	}
+	other, _ := w.toYdoc("other-doc", "default", v)
+	if string(other) == string(a) {
+		t.Error("another document's seed has the same client ID")
+	}
+	d := ygo.NewDoc()
+	for _, u := range [][]byte{a, b} {
+		if err := ygo.ApplyUpdate(d, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _ := ProseMirrorJSON(d)
+	if strings.Count(string(out), "Hello") != 1 {
+		t.Errorf("both seeds applied: %s", out)
+	}
+	id := clientOf(t, a)
+	if id < 1<<52 || id >= 1<<53 {
+		t.Errorf("seed client ID %d outside [2^52, 2^53)", id)
+	}
+}
+
+// TestCreate_ToYdocAndApplicationSeed: ToYdoc replaces the conversion; the
+// application's OnSeed runs after the webhook's and its seeds land after
+// them, into roots still empty.
+func TestCreate_ToYdocAndApplicationSeed(t *testing.T) {
+	rcv := newReceiver(t)
+	rcv.answer = func(event string, _ int) (int, string, string) {
+		if event == "create" {
+			return 200, "application/json", `{"default":{"any":"thing"}}`
+		}
+		return 200, "", ""
+	}
+	var gotField atomic.Value
+	w, _ := New(Config{URL: rcv.URL, Events: []Event{Create}, ToYdoc: func(field string, value json.RawMessage) ([]byte, error) {
+		gotField.Store(field + "=" + string(value))
+		return ProseMirrorToYdoc(nil, field, []byte(pmHello), 77)
+	}})
+	url, s := startServer(t, w, server.Options{
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			u, err := ProseMirrorToYdoc(nil, "default", []byte(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"app"}]}]}`), 78)
+			if err != nil {
+				return nil, err
+			}
+			v, err := ProseMirrorToYdoc(nil, "notes", []byte(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"app"}]}]}`), 78)
+			return []server.Seed{{Root: "default", Update: u}, {Root: "notes", Update: v}}, err
+		},
+	})
+	c := dial(t, url+"/doc")
+	defer c.ws.CloseNow()
+	out := seededJSON(t, s, "doc", func(s string) bool { return strings.Contains(s, `"notes"`) })
+	if !strings.Contains(out, "Hello") || strings.Contains(out, `"default":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"app"`) {
+		t.Errorf("document %s: the webhook's seed of default first, the application's skipped there", out)
+	}
+	if !strings.Contains(out, `"notes":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"app"}]}]}`) {
+		t.Errorf("document %s: the application's seed of notes", out)
+	}
+	if f, _ := gotField.Load().(string); f != `default={"any":"thing"}` {
+		t.Errorf("ToYdoc got %q", f)
+	}
+}

@@ -1,0 +1,351 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/encoding"
+	"github.com/Deln0r/ygo/internal/memstore"
+	syncpkg "github.com/Deln0r/ygo/internal/sync"
+	"github.com/Deln0r/ygo/internal/types"
+	"github.com/Deln0r/ygo/server"
+)
+
+// seedOf is a V1 update of a document whose array root holds values,
+// written by client 900.
+func seedOf(t *testing.T, root string, values ...any) []byte {
+	t.Helper()
+	d := doc.NewDocWithOptions(doc.Options{ClientID: 900})
+	txn := d.WriteTxn()
+	types.NewArray(txn.GetOrCreateBranch(root)).Push(txn, values...)
+	txn.Commit()
+	return encoding.EncodeStateAsUpdate(d)
+}
+
+// serverValues opens docName on srv and returns its root's array values.
+func serverValues(t *testing.T, srv *server.Server, docName, root string) []any {
+	t.Helper()
+	d, err := srv.OpenDocument(context.Background(), docName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	state, err := d.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := doc.NewDoc()
+	if err := encoding.ApplyUpdate(local, state); err != nil {
+		t.Fatal(err)
+	}
+	return types.NewArray(local.Branch(root)).ToSlice()
+}
+
+func waitSeed(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestSeed_OnceAfterAdmission: OnSeed runs once per residency, for the first
+// admitted connection, with its request and context; a refused connection
+// never seeds. The seed reaches the clients, the Store and OnChangeFrom.
+func TestSeed_OnceAfterAdmission(t *testing.T) {
+	store, err := memstore.Open(filepath.Join(t.TempDir(), "rooms.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var mu sync.Mutex
+	var infos []server.SeedInfo
+	var changes []server.Change
+	url, _ := startTestServer(t, server.Options{
+		Store: store,
+		OnConnectContext: func(ci server.ConnectInfo) (any, error) {
+			if ci.DocName == "deny" {
+				return nil, errors.New("no")
+			}
+			return "ctx-" + ci.DocName, nil
+		},
+		OnSeed: func(_ context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			mu.Lock()
+			infos = append(infos, info)
+			mu.Unlock()
+			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "seeded")}}, nil
+		},
+		OnChangeFrom: func(c server.Change) {
+			mu.Lock()
+			changes = append(changes, c)
+			mu.Unlock()
+		},
+	})
+	denied := dialClient(t, url, "deny", 3)
+	if code := readUntilClosed(t, denied); code != websocket.StatusPolicyViolation {
+		t.Fatalf("refused connection closed with %v", code)
+	}
+	a := dialClient(t, url, "room", 1)
+	defer a.close()
+	readUntilItems(t, "first client", a, 1)
+	b := dialClient(t, url, "room", 2)
+	defer b.close()
+	b.write(t, syncpkg.EncodeSyncStep1([]byte{0})) // ask for the state
+	readUntilItems(t, "second client", b, 1)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(infos) != 1 {
+		t.Fatalf("OnSeed called %d times, want once (the refused connection must not seed)", len(infos))
+	}
+	if infos[0].DocName != "room" || infos[0].Request == nil || infos[0].Context != "ctx-room" || infos[0].Doc == nil {
+		t.Errorf("SeedInfo %+v", infos[0])
+	}
+	updates, err := store.GetUpdates(context.Background(), "room")
+	if err != nil || len(updates) == 0 {
+		t.Fatalf("Store holds %d updates (%v), want the seed", len(updates), err)
+	}
+	seeded := false
+	for _, c := range changes {
+		if c.DocName == "room" && c.Source == server.SourceServer && bytes.Contains(c.Update, []byte("seeded")) {
+			seeded = true
+		}
+	}
+	if !seeded {
+		t.Errorf("OnChangeFrom did not report the seed as a server change: %+v", changes)
+	}
+}
+
+// TestSeed_OnlyIntoEmptyRoots: a seed whose root a client wrote first is
+// not applied; another root of the same answer is.
+func TestSeed_OnlyIntoEmptyRoots(t *testing.T) {
+	release := make(chan struct{})
+	url, srv := startTestServer(t, server.Options{
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			<-release
+			return []server.Seed{
+				{Root: "items", Update: seedOf(t, "items", "seeded")},
+				{Root: "other", Update: seedOf(t, "other", "seeded")},
+			}, nil
+		},
+	})
+	a := dialClient(t, url, "room", 1)
+	defer a.close()
+	pushItem(t, a, "items", "first")
+	waitSeed(t, "the client's item", func() bool { return len(serverValues(t, srv, "room", "items")) == 1 })
+	close(release)
+	waitSeed(t, "the other root's seed", func() bool { return len(serverValues(t, srv, "room", "other")) == 1 })
+	if got := fmt.Sprint(serverValues(t, srv, "room", "items")); got != "[first]" {
+		t.Errorf("items = %s, want [first]: the seed of a root a client wrote first must not apply", got)
+	}
+}
+
+// TestSeed_DroppedForAnotherResidency: a seed that ends after its document
+// was let go and loaded again is dropped; the new residency seeds again.
+func TestSeed_DroppedForAnotherResidency(t *testing.T) {
+	var calls atomic.Int32
+	firstRelease := make(chan struct{})
+	firstDone := make(chan struct{})
+	url, srv := startTestServer(t, server.Options{
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			if calls.Add(1) == 1 {
+				defer close(firstDone)
+				<-firstRelease
+				return []server.Seed{{Root: "items", Update: seedOf(t, "items", "late")}}, nil
+			}
+			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "second")}}, nil
+		},
+	})
+	a := dialClient(t, url, "room", 1)
+	a.close()
+	waitSeed(t, "the first seed to start", func() bool { return calls.Load() == 1 })
+	// The document is evicted once its only connection left (no idle
+	// timeout); a new connection loads it again.
+	var b *wsClient
+	waitSeed(t, "a second residency", func() bool {
+		if b != nil {
+			b.close()
+		}
+		b = dialClient(t, url, "room", 2)
+		time.Sleep(20 * time.Millisecond)
+		return calls.Load() >= 2
+	})
+	defer b.close()
+	b.write(t, syncpkg.EncodeSyncStep1([]byte{0}))
+	readUntilItems(t, "client of the second residency", b, 1)
+	close(firstRelease)
+	<-firstDone
+	time.Sleep(50 * time.Millisecond)
+	if got := fmt.Sprint(serverValues(t, srv, "room", "items")); got != "[second]" {
+		t.Errorf("items = %s, want [second]: a seed for a document let go must be dropped", got)
+	}
+}
+
+// TestSeed_CloseCancelsAndDrops: Close ends the seed's context, and what
+// the hook returns after that is not applied.
+func TestSeed_CloseCancelsAndDrops(t *testing.T) {
+	started := make(chan struct{})
+	var applied atomic.Bool
+	srv := server.New(server.Options{
+		OnSeed: func(ctx context.Context, _ server.SeedInfo) ([]server.Seed, error) {
+			close(started)
+			<-ctx.Done()
+			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "late")}}, nil
+		},
+		OnServerWrite: func(_ context.Context, w server.ServerWrite) error {
+			if w.Op == "seed" {
+				applied.Store(true)
+			}
+			return nil
+		},
+	})
+	httpSrv := httptest.NewServer(srv.Handler())
+	defer httpSrv.Close()
+	c := dialClient(t, "ws"+strings.TrimPrefix(httpSrv.URL, "http"), "room", 1)
+	defer c.close()
+	<-started
+	done := make(chan error, 1)
+	go func() { done <- srv.Close(context.Background()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return")
+	}
+	if applied.Load() {
+		t.Error("a seed returned after Close was applied")
+	}
+}
+
+// TestSeed_NotForHTTPOrServerOpens: HTTP sync requests and server-side
+// opens do not seed.
+func TestSeed_NotForHTTPOrServerOpens(t *testing.T) {
+	var calls atomic.Int32
+	srv := server.New(server.Options{
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			calls.Add(1)
+			return nil, nil
+		},
+	})
+	defer srv.Close(context.Background())
+	d, err := srv.OpenDocument(context.Background(), "open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Apply(context.Background(), func(txn *doc.TransactionMut) error {
+		types.NewArray(txn.GetOrCreateBranch("items")).Push(txn, "x")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	h := httptest.NewServer(srv.HTTPSyncHandler())
+	defer h.Close()
+	resp, err := http.Get(h.URL + "/read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	time.Sleep(50 * time.Millisecond)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("OnSeed called %d times by server opens and HTTP sync", n)
+	}
+}
+
+// TestSeed_HocuspocusKey: a Hocuspocus key seeds once it is admitted, with
+// the context authentication gave it, and gets the seed.
+func TestSeed_HocuspocusKey(t *testing.T) {
+	infos := make(chan server.SeedInfo, 2)
+	url, _ := startTestServer(t, server.Options{
+		OnAuthenticateContext: func(server.AuthenticateInfo) (server.AuthResult, error) {
+			return server.AuthResult{Context: "user-1"}, nil
+		},
+		OnSeed: func(_ context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			infos <- info
+			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "seeded")}}, nil
+		},
+	})
+	c := hpDial(t, url)
+	c.auth(t, "room", "token", syncpkg.ScopeReadWrite)
+	info := <-infos
+	if info.DocName != "room" || info.Context != "user-1" || info.Request == nil {
+		t.Errorf("SeedInfo %+v", info)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			t.Fatal("the key never got the seed")
+		}
+		_, f := c.read(t)
+		if f.Type == syncpkg.MessageSync && (f.SyncSub == syncpkg.SyncUpdate || f.SyncSub == syncpkg.SyncStep2) && len(f.Payload) > 2 {
+			if fmt.Sprint(hpValues(t, f.Payload)) == "[seeded]" {
+				break
+			}
+		}
+	}
+}
+
+// TestSeed_ErrorAndPanicLogged: a failing or panicking OnSeed is logged and
+// the document goes on.
+func TestSeed_ErrorAndPanicLogged(t *testing.T) {
+	var buf syncBuffer
+	var calls atomic.Int32
+	url, _ := startTestServer(t, server.Options{
+		Logger: slog.New(slog.NewTextHandler(&buf, nil)),
+		OnSeed: func(_ context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			if calls.Add(1) == 1 {
+				return nil, errors.New("receiver down")
+			}
+			panic("boom")
+		},
+	})
+	// One document at a time: the line is limited to one a second.
+	for i, want := range []string{"receiver down", "panicked: boom"} {
+		c := dialClient(t, url, fmt.Sprint("doc", i), uint64(i+1))
+		pushItem(t, c, "items", "x")
+		readUntilItems(t, want, c, 1)
+		c.close()
+		waitSeed(t, want, func() bool { return strings.Contains(buf.String(), want) })
+		time.Sleep(1100 * time.Millisecond)
+	}
+	if !strings.Contains(buf.String(), `msg="seed failed"`) {
+		t.Errorf("log:\n%s", buf.String())
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe for the logger's goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
