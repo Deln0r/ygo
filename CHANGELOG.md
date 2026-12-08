@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-08
+
 ### Added
 
 - **Webhook `create` (`server/webhook`):** when a document becomes resident and its first WebSocket or Hocuspocus connection is admitted, the receiver is asked for its content, as Hocuspocus's webhook extension asks from `onLoadDocument`; each root the answer names that is still empty is seeded from its ProseMirror JSON. `webhook.ProseMirrorToYdoc` is the conversion Hocuspocus's TiptapTransformer makes (prosemirror-model's `Node.fromJSON` against Tiptap's StarterKit schema, `webhook.StarterKitSchema`, or `Config.Schema`, then y-prosemirror's `prosemirrorToYXmlFragment`), byte for byte with the same client ID; `Config.ToYdoc` replaces it. The seed's items take a client ID derived from their bytes, so two instances seeding one document from the same answer hold one copy.
@@ -36,6 +38,7 @@ listed in the core's entries.
 
 - 41 more webhook fixture checks (152): 35 ProseMirror documents converted as the TiptapTransformer converts them, and 6 create answers a running Hocuspocus 4 server seeded documents from, compared root by root with ygo's server.
 - `OnSeed`: once per residency and never for a refused connection (y-websocket and Hocuspocus), only into empty roots, a result for a document let go dropped, `Close` during a seed, no seed for HTTP sync and server opens, errors and panics logged, a hook that panics during a seed's write, or a Store's `Flush` when the seeds let the document go, logged instead of ending the process (`panic applying a seed`). `ProseMirrorToYdoc` refuses client ID 0, which a ygo document cannot take, and IDs past 2^53-1.
+- 46 mutation controls, each caught.
 
 ### Known and not fixed
 
@@ -3101,6 +3104,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.66.0]: https://github.com/Deln0r/ygo/releases/tag/v1.66.0
 [1.65.0]: https://github.com/Deln0r/ygo/releases/tag/v1.65.0
 [1.64.1]: https://github.com/Deln0r/ygo/releases/tag/v1.64.1
 [1.64.0]: https://github.com/Deln0r/ygo/releases/tag/v1.64.0
