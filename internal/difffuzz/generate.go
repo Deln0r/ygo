@@ -22,6 +22,9 @@ import (
 //     between ops;
 //   - XML attribute strings other than ASCII (typed attribute values are
 //     drawn as map values are), non-ASCII XML names;
+//   - bytes in embeds and format values: V1 carries those as JSON, so a
+//     V1 receiver holds an object where the writer holds the bytes (yjs
+//     too), and the peers' views never agree;
 //   - subdocuments (random GUIDs), relative positions, snapshots.
 
 var clientPool = []uint64{1, 2, 3, 7, 100, 101, 1<<31 - 1, 1<<32 + 5, 1<<53 - 1}
@@ -77,6 +80,9 @@ func GenerateWith(seed uint64, opts GenOptions) Scenario {
 type gen struct {
 	r    *rand.Rand
 	opts GenOptions
+	// inText is set while a text op's embeds and attributes are drawn:
+	// they draw no bytes (see the list above).
+	inText bool
 }
 
 func (g *gen) pick(n int) int { return g.r.IntN(n) }
@@ -237,6 +243,8 @@ func (g *gen) fill(op *Op) {
 }
 
 func (g *gen) textOp(op *Op) {
+	g.inText = true
+	defer func() { g.inText = false }()
 	switch x := g.pick(20); {
 	case x < 8:
 		op.O, op.Pos, op.S = OpIns, g.pick(60), g.str(1+g.pick(5))
@@ -319,7 +327,7 @@ func (g *gen) values() json.RawMessage {
 }
 
 func (g *gen) value(depth int) json.RawMessage {
-	if g.pick(12) == 0 {
+	if !g.inText && g.pick(12) == 0 {
 		// Bytes: a ContentBinary item of their own at the top of a map
 		// value or an array insert, Any binary inside a container.
 		b := make([]byte, g.pick(4))
