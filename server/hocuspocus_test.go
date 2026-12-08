@@ -506,12 +506,20 @@ func TestHocuspocusAwarenessBackplaneAndSweep(t *testing.T) {
 		t.Fatal(peer.States())
 	}
 	// Periodic sweep broadcasts must retain the recipient's exact key too.
-	f = b.want(t, "room\x00b", syncpkg.MessageAwareness)
-	if _, err := peer.Apply(f.Payload, "test"); err != nil {
-		t.Fatal(err)
-	}
-	if len(peer.States()) != 0 {
-		t.Fatal("sweep did not remove presence")
+	// Another awareness message can come first (a slow CI runner let the
+	// state be relayed again before the sweep, CI run 48012978844), so
+	// read until the removal, a few messages at most.
+	for i := 0; ; i++ {
+		f = b.want(t, "room\x00b", syncpkg.MessageAwareness)
+		if _, err := peer.Apply(f.Payload, "test"); err != nil {
+			t.Fatal(err)
+		}
+		if len(peer.States()) == 0 {
+			break
+		}
+		if i == 4 {
+			t.Fatal("sweep did not remove presence")
+		}
 	}
 }
 
