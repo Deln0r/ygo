@@ -743,7 +743,7 @@ const starterKit = getSchema([StarterKit])
 const custom = new PMSchema({
   nodes: {
     doc: { content: 'block+' },
-    paragraph: { content: 'inline*', group: 'block', attrs: { align: { default: null }, meta: { default: null } } },
+    paragraph: { content: 'inline*', group: 'block', attrs: { align: { default: null }, meta: { default: null }, ychange: { default: null } } },
     image: { inline: true, group: 'inline', attrs: { src: {}, alt: { default: null } } },
     text: { group: 'inline' }
   },
