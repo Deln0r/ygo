@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.64.0] - 2026-12-08
+
 **Upgrade impact**: `Map.Set`, `Array.Insert`, `InsertRange` and `Push` panic on a value lib0 Any cannot write (a `[]string`, a `uint64`, a struct, a shared type), before the document changes. Such a value used to be stored and made every later encode of the document panic, so code that passed one already failed; the panic now comes at the call, with an error wrapping `ygo.ErrUnsupportedValue`. A `[]byte` value is written as binary content, so the update bytes of such a write change (JavaScript peers read a `Uint8Array` either way). `XmlElement.ToString` and `XmlFragment.ToString` now write typed attributes and formatted text as yjs's `toString` does.
 
 ### Fixed
@@ -3048,6 +3050,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.64.0]: https://github.com/Deln0r/ygo/releases/tag/v1.64.0
 [1.63.0]: https://github.com/Deln0r/ygo/releases/tag/v1.63.0
 [1.62.0]: https://github.com/Deln0r/ygo/releases/tag/v1.62.0
 [1.61.0]: https://github.com/Deln0r/ygo/releases/tag/v1.61.0
