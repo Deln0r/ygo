@@ -159,6 +159,10 @@ const (
 // the cause.
 var ErrForbidden = errors.New("Forbidden")
 
+// errConnectNotJSON is the cause of a refusal whose JSON answer did not
+// parse.
+var errConnectNotJSON = errors.New("webhook: the connect answer is not JSON")
+
 type refusal struct{ cause error }
 
 func (r refusal) Error() string        { return ErrForbidden.Error() }
@@ -771,8 +775,9 @@ func (w *Webhook) connect(ci server.ConnectInfo) (any, error) {
 	if strings.Contains(header.Get("Content-Type"), "application/json") && text != "" {
 		var v any
 		if err := json.Unmarshal([]byte(text), &v); err != nil {
-			w.logf(lineRefused, slog.LevelInfo, "webhook refused a connection", &delivery{event: Connect, doc: ci.DocName}, slog.String("err", "the answer is not JSON: "+err.Error()))
-			return nil, refusal{cause: err}
+			// Not the decoder's text: it quotes the answer.
+			w.logf(lineRefused, slog.LevelInfo, "webhook refused a connection", &delivery{event: Connect, doc: ci.DocName}, slog.String("err", errConnectNotJSON.Error()))
+			return nil, refusal{cause: errConnectNotJSON}
 		}
 		return v, nil
 	}
@@ -804,7 +809,7 @@ func (w *Webhook) create(ctx context.Context, info server.SeedInfo) []server.See
 	var value any = answerText(answer)
 	if strings.Contains(header.Get("Content-Type"), "application/json") && value != "" {
 		if value, err = anyval.ParseJSON([]byte(value.(string))); err != nil {
-			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.String("err", "the create answer is not JSON: "+err.Error()))
+			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.String("err", "webhook: the create answer is not JSON"))
 			return nil
 		}
 	}

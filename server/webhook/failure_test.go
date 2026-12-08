@@ -115,6 +115,20 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("custom transport failed for https://x/" + sentinel)
 }
 
+// failingBody is an answer whose body fails to read with the sentinel in
+// the error.
+type failingBody struct{}
+
+func (failingBody) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(sentinelReader{}), Request: r}, nil
+}
+
+type sentinelReader struct{}
+
+func (sentinelReader) Read([]byte) (int, error) {
+	return 0, errors.New("body failed at https://x/" + sentinel)
+}
+
 // TestRequestErrors_NoURL: a receiver URL holding a credential (userinfo,
 // path, query) shows in no error the webhook returns, at any depth of its
 // chain, and in no log line, text or JSON, whatever way the request fails.
@@ -173,6 +187,7 @@ func TestRequestErrors_NoURL(t *testing.T) {
 		{name: "redirect loop", base: loop.URL, kind: failRedirects},
 		{name: "custom client", base: "https://example.invalid", client: &http.Client{Transport: failingTransport{}}, kind: failRequest},
 		{name: "answer cut short", base: shortBody.URL, answer: true, kind: failAnswerRead},
+		{name: "answer read error quoting the credential", base: "https://example.invalid", client: &http.Client{Transport: failingBody{}}, answer: true, kind: failAnswerRead},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -188,6 +203,9 @@ func TestRequestErrors_NoURL(t *testing.T) {
 			}
 			if txt := chainText(err); strings.Contains(txt, sentinel) || txt != "webhook: "+c.kind+"\n" {
 				t.Errorf("post's error chain %q, want only %q", txt, "webhook: "+c.kind)
+			}
+			if c.kind == failTimeout && !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("a timed-out request's error is not context.DeadlineExceeded to errors.Is")
 			}
 			// The connect refusal returned to the server, and its log line.
 			_, err = w.connect(server.ConnectInfo{DocName: "doc"})
@@ -207,14 +225,37 @@ func TestRequestErrors_NoURL(t *testing.T) {
 			}
 		})
 	}
-	t.Run("status 500", func(t *testing.T) {
-		w, _ := New(Config{URL: secretURL(status500.URL)})
-		defer w.Close(context.Background())
-		status, _, _, err := w.post(context.Background(), []byte("{}"), "", false)
-		if err != nil || status != 500 {
-			t.Fatalf("status %d, err %v", status, err)
-		}
-	})
+	// A number too large for float64: the decoder's error quotes it.
+	const numSentinel = "86753098675309"
+	for _, a := range []struct {
+		name, ctype, body, secret string
+		status                    int
+	}{
+		{"status 500", "", "", sentinel, 500},
+		{"connect answer not JSON, quoting a secret", "application/json", "1e" + numSentinel, numSentinel, 200},
+	} {
+		t.Run(a.name, func(t *testing.T) {
+			hs := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				if a.ctype != "" {
+					rw.Header().Set("Content-Type", a.ctype)
+				}
+				rw.WriteHeader(a.status)
+				_, _ = io.WriteString(rw, a.body)
+			}))
+			defer hs.Close()
+			var logs leakLogger
+			w, _ := New(Config{URL: secretURL(hs.URL), Logger: logs.logger(), Events: []Event{Connect, Create}})
+			defer w.Close(context.Background())
+			_, err := w.connect(server.ConnectInfo{DocName: "doc"})
+			if !errors.Is(err, ErrForbidden) || strings.Contains(chainText(err), sentinel) || strings.Contains(chainText(err), a.secret) {
+				t.Errorf("connect's error chain %q", chainText(err))
+			}
+			_ = w.create(context.Background(), server.SeedInfo{DocName: "doc"})
+			if out := logs.String(); !strings.Contains(out, "webhook refused a connection") || strings.Contains(out, sentinel) || strings.Contains(out, a.secret) {
+				t.Errorf("log:\n%s", out)
+			}
+		})
+	}
 	t.Run("cancelled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -265,8 +306,11 @@ func TestRequestErrors_DeliveryAndShutdownLogs(t *testing.T) {
 			if c.slow {
 				<-started
 				ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-				_ = w.Close(ctx)
+				err := w.Close(ctx)
 				cancel()
+				if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(chainText(err), sentinel) {
+					t.Errorf("Close's error chain %q", chainText(err))
+				}
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for !strings.Contains(logs.String(), "webhook request failed") && time.Now().Before(deadline) {
