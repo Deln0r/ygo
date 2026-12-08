@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-08
+
 ### Fixed
 
 - **The webhook no longer writes the receiver's URL into errors and logs.** Since 1.63.0 a failed request was logged with net/http's error, which quotes the whole URL, userinfo and query included, and so does a redirect's error and the `Location` it refused. `New` also quoted an invalid URL in its error. Now a request's error names only the kind of failure (`webhook: request timed out`, `connection refused`, `too many redirects`, ... docs/logging.md); it wraps nothing, so the receiver URL appears at no depth of its chain. `errors.Is` still reports `context.Canceled` and `context.DeadlineExceeded`. `New`'s error no longer quotes the URL. The default client stops after 10 redirects, as net/http's does. A connect or create answer that is not JSON is reported without the decoder's text, which quotes the answer.
@@ -28,8 +30,13 @@ listed in the core's entries.
 
 ### Tests
 
-- A sentinel credential in the receiver URL's userinfo, path and query goes through every failure kind: a refused connection, a timeout, a cancellation, a 500 answer, a redirect to a URL holding it, a malformed `Location`, a redirect loop, a custom `Client` whose error quotes it, and an answer cut short. It also goes through a connect refusal, a create failure, a change request's failure and a request `Close` cancels. It appears in no text or JSON log line and in no error at any depth of its chain.
+- A sentinel credential in the receiver URL's userinfo, path and query goes through every failure kind: a refused connection, a timeout, a cancellation, a 500 answer, a redirect to a URL holding it, a malformed `Location`, a redirect loop, an untrusted certificate, a TLS version the receiver refuses, a custom `Client` whose error quotes it, an answer cut short, an answer whose read error quotes it, and connect and create answers that are not JSON. It also goes through a connect refusal, a create failure, a change request that is refused or answered 500, and a request `Close` cancels. It appears in no text or JSON log line and in no error at any depth of its chain.
 - 20 rounds of 16 concurrent `Close` calls while a forced `CloseDocument` admitted before them is in its final flush, under -race, with versioning, both sweeps and a Backplane that reports two `Close` calls at once. A second `Close` still flushes a document a live connection holds.
+- 16 mutation controls, each caught.
+
+### Known and not fixed
+
+- `Server.Close` still leaves open connections running (docs/tech-debt.md, "Server.Close leaves live connections open"): a `Server.Shutdown` that closes them first, as Hocuspocus's `destroy()` does, is its own item, with the requirements four plan reviews found.
 
 ## [1.66.0] - 2026-12-08
 
@@ -3114,6 +3121,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.67.0]: https://github.com/Deln0r/ygo/releases/tag/v1.67.0
 [1.66.0]: https://github.com/Deln0r/ygo/releases/tag/v1.66.0
 [1.65.0]: https://github.com/Deln0r/ygo/releases/tag/v1.65.0
 [1.64.1]: https://github.com/Deln0r/ygo/releases/tag/v1.64.1
