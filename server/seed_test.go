@@ -473,3 +473,62 @@ func TestDocRef_Seeded(t *testing.T) {
 		t.Errorf("copy items, copy other, document items, document other = %q, want %q", g, want)
 	}
 }
+
+// flushPanicStore is a Store whose next Flush panics once armed.
+type flushPanicStore struct {
+	*memstore.Store
+	armed atomic.Bool
+}
+
+func (s *flushPanicStore) Flush(ctx context.Context, docName string) error {
+	if s.armed.CompareAndSwap(true, false) {
+		panic("flush boom")
+	}
+	return s.Store.Flush(ctx, docName)
+}
+
+// TestSeed_ReleasePanicLogged: the seed's pin is the document's last hold
+// once its only client left, so letting it go evicts the document with a
+// final flush; a Store that panics there is logged, not the end of the
+// process, and Close still returns.
+func TestSeed_ReleasePanicLogged(t *testing.T) {
+	mem, err := memstore.Open(filepath.Join(t.TempDir(), "rooms.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mem.Close()
+	store := &flushPanicStore{Store: mem}
+	var buf syncBuffer
+	writing := make(chan struct{})
+	release := make(chan struct{})
+	srv := server.New(server.Options{
+		Store:  store,
+		Logger: slog.New(slog.NewTextHandler(&buf, nil)),
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "seeded")}}, nil
+		},
+		OnServerWrite: func(_ context.Context, w server.ServerWrite) error {
+			if w.Op == "seed" {
+				close(writing)
+				<-release
+			}
+			return nil
+		},
+	})
+	httpSrv := httptest.NewServer(srv.Handler())
+	defer httpSrv.Close()
+	c := dialClient(t, "ws"+strings.TrimPrefix(httpSrv.URL, "http"), "room", 1)
+	<-writing
+	c.close()
+	waitSeed(t, "the client to leave", func() bool { return srv.Stats().Connections == 0 })
+	store.armed.Store(true)
+	close(release)
+	waitSeed(t, "the panic line", func() bool { return strings.Contains(buf.String(), "panic=\"flush boom\"") })
+	done := make(chan error, 1)
+	go func() { done <- srv.Close(context.Background()) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return: the seed's operation was not ended")
+	}
+}

@@ -164,9 +164,13 @@ func TestProseMirrorToYdoc_Fixtures(t *testing.T) {
 				}
 				return
 			}
-			if reason, ok := readBackKnown[c.Name]; ok {
-				if string(back) == c.Back {
-					t.Errorf("now reads back as yjs does; drop %q from readBackKnown (%s)", c.Name, reason)
+			if k, ok := readBackKnown[c.Name]; ok {
+				switch string(back) {
+				case c.Back:
+					t.Errorf("now reads back as yjs does; drop %q from readBackKnown (%s)", c.Name, k.reason)
+				case k.back:
+				default:
+					t.Errorf("read back\n got %s\nwant %s (yjs: %s; %s)", back, k.back, c.Back, k.reason)
 				}
 				return
 			}
@@ -178,12 +182,15 @@ func TestProseMirrorToYdoc_Fixtures(t *testing.T) {
 }
 
 // readBackKnown names the cases whose bytes are yjs's but which ygo reads
-// back otherwise, and why.
-var readBackKnown = map[string]string{
+// back otherwise: what ygo reads, and why.
+var readBackKnown = map[string]struct{ back, reason string }{
 	// docs/tech-debt.md, "Wire details yjs reads that ygo does not" (2):
 	// the JSON of a format value decodes an escaped lone surrogate as
-	// U+FFFD, so two keys that differ only there become one.
-	"lone surrogate keys stay apart in the hash": "format value keys with lone surrogates merge on decoding",
+	// U+FFFD, so two keys that differ only there become one (the last).
+	"lone surrogate keys stay apart in the hash": {
+		back:   `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"comment","attrs":{"id":null,"data":{"` + "\ufffd" + `":2}}}]}]}]}`,
+		reason: "format value keys with lone surrogates merge on decoding",
+	},
 }
 
 // TestProseMirrorToYdoc_ClientIDRange: a ygo document cannot be given

@@ -185,6 +185,8 @@ func (s *Server) pinReadOnce(ctx context.Context, docName string) (*docState, er
 // document stays parked, and the last read of it lets MaxIdleDocs apply
 // again (a pinned document does not count against it).
 func (s *Server) unpinRead(st *docState) {
+	// Done even when the settle panics (a Store's Flush), as in unpin.
+	defer s.ops.Done()
 	// Read before docsMu, which is not held across a document's lock; a
 	// connection or write that adds content meanwhile clears readOnlyLoad,
 	// and a Backplane update dropped with the copy is held elsewhere.
@@ -217,7 +219,6 @@ func (s *Server) unpinRead(st *docState) {
 	default:
 		s.settle(context.Background(), st)
 	}
-	s.ops.Done()
 }
 
 // docHoldsNothing reports whether d has no structs and nothing pending.
@@ -230,11 +231,13 @@ func docHoldsNothing(d *doc.Doc) bool {
 // unpin drops a hold pin took; the last one settles a document without
 // connections as its last disconnect would.
 func (s *Server) unpin(st *docState) {
+	// Done even when the settle panics (a Store's Flush), so Close does
+	// not wait for an operation that ended.
+	defer s.ops.Done()
 	s.docsMu.Lock()
 	st.pins--
 	s.docsMu.Unlock()
 	s.settle(context.Background(), st)
-	s.ops.Done()
 }
 
 // Name is the document's name.

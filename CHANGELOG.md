@@ -28,10 +28,14 @@ listed in the core's entries.
 - **`server.DocRef.Seeded`:** a private copy of a document with seeds applied as the server applies them, for a hook that composes seeds: the webhook gives the application's `OnSeed` the document with its own seeds in it, as Hocuspocus's configured hook sees what its extensions loaded.
 - **`DeltaOp.AttributeKeys`:** the order of an insert's attribute keys, as a JavaScript attributes object holds them, which decides the order yjs writes the format markers in (it was ascending, README gap). Events leave it unset; it is omitted from JSON.
 
+### Fixed
+
+- **`Document.Close` and the end of an HTTP sync read count their operation done even when letting the document go panics** (a Store whose `Flush` panics on the final flush). `Server.Close` waited for that operation until its context ended, then returned an error.
+
 ### Tests
 
 - 41 more webhook fixture checks (152): 35 ProseMirror documents converted as the TiptapTransformer converts them, and 6 create answers a running Hocuspocus 4 server seeded documents from, compared root by root with ygo's server.
-- `OnSeed`: once per residency and never for a refused connection (y-websocket and Hocuspocus), only into empty roots, a result for a document let go dropped, `Close` during a seed, no seed for HTTP sync and server opens, errors and panics logged, a hook that panics during a seed's write logged instead of ending the process (`panic applying a seed`). `ProseMirrorToYdoc` refuses client ID 0, which a ygo document cannot take, and IDs past 2^53-1.
+- `OnSeed`: once per residency and never for a refused connection (y-websocket and Hocuspocus), only into empty roots, a result for a document let go dropped, `Close` during a seed, no seed for HTTP sync and server opens, errors and panics logged, a hook that panics during a seed's write, or a Store's `Flush` when the seeds let the document go, logged instead of ending the process (`panic applying a seed`). `ProseMirrorToYdoc` refuses client ID 0, which a ygo document cannot take, and IDs past 2^53-1.
 
 ### Known and not fixed
 

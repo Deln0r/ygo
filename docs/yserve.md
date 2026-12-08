@@ -343,7 +343,7 @@ srv := server.New(server.Options{
 
 Each seed is applied as a server write (stored, sent, published, reported to `OnChange`, passed to `OnServerWrite` as `Op: "seed"`) only if its root is still empty, and only to the same residency: a result that comes after the document was let go, or after `Close` began, is dropped. Connections do not wait for it. Unlike `OnLoadDocument`, the seed is stored, so it need not be deterministic; for two instances of a cluster seeding one new document, give its items IDs that do not change between them (package `server/webhook` derives them from the bytes) or they hold both copies.
 
-An error or panic of the hook, and a seed that does not decode, are logged (`seed failed`); a hook that panics during a seed's write (`OnServerWrite`, `OnChange`, the Store, the Backplane) is logged as `panic applying a seed`, and the next seed goes on. The webhook's `create` wraps an application `OnSeed`: the webhook's seeds come first, and the application's hook reads the document with them in it (`DocRef.Seeded`, a private copy), as Hocuspocus's configured hook sees what its extensions loaded.
+An error or panic of the hook, and a seed that does not decode, are logged (`seed failed`); a hook that panics during a seed's write (`OnServerWrite`, `OnChange`, the Store, the Backplane), or a Store whose `Flush` panics when the seeds let the document go, is logged as `panic applying a seed`, and the next seed goes on. The webhook's `create` wraps an application `OnSeed`: the webhook's seeds come first, and the application's hook reads the document with them in it (`DocRef.Seeded`, a private copy), as Hocuspocus's configured hook sees what its extensions loaded.
 
 ### Changing documents from the server
 

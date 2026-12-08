@@ -74,28 +74,37 @@ func (s *Server) applySeeds(st *docState, seeds []Seed) {
 		return
 	}
 	d := &Document{s: s, st: st}
-	defer d.Close()
+	// Letting the pin go may settle the document: its last release flushes
+	// it to the Store, or evicts it.
+	defer s.guardSeed(st.name, d.Close)
 	for _, seed := range seeds {
-		if err := s.applySeed(d, seed); err != nil {
+		var err error
+		s.guardSeed(st.name, func() { err = s.applySeed(d, seed) })
+		if err != nil {
 			s.logLimited(evSeedFailed, slog.LevelWarn, "seed failed", docAttr(st.name), errAttrDoc(st.name, err))
 		}
 	}
 }
 
-// applySeed applies one seed in a server write. A panic of a hook the
-// write calls (OnServerWrite, OnChange, the Store, the Backplane) has no
-// caller to reach on the seed's goroutine and would end the process: it
-// is logged, what the write committed and sent stays, and the next seed
-// goes on.
-func (s *Server) applySeed(d *Document, seed Seed) (err error) {
+// guardSeed runs a step of the seed's goroutine. A panic of a hook it
+// calls (OnServerWrite, OnChange, the Store, the Backplane) has no caller
+// to reach there and would end the process: it is logged, what the step
+// committed and sent stays, and the next seed goes on.
+func (s *Server) guardSeed(name string, fn func()) {
 	done := false
 	defer func() {
 		if !done {
-			s.logLimited(evSeedPanic, slog.LevelError, "panic applying a seed", docAttr(d.st.name),
+			s.logLimited(evSeedPanic, slog.LevelError, "panic applying a seed", docAttr(name),
 				slog.String("panic", cutText(fmt.Sprint(recover()), maxLoggedErr)))
 		}
 	}()
-	_, err = d.apply(s.seedCtx, "seed", func(txn *doc.TransactionMut) error {
+	fn()
+	done = true
+}
+
+// applySeed applies one seed in a server write.
+func (s *Server) applySeed(d *Document, seed Seed) error {
+	_, err := d.apply(s.seedCtx, "seed", func(txn *doc.TransactionMut) error {
 		if !rootEmpty(txn, seed.Root) {
 			return nil
 		}
@@ -105,7 +114,6 @@ func (s *Server) applySeed(d *Document, seed Seed) (err error) {
 		}
 		return u.Apply(txn)
 	})
-	done = true
 	return err
 }
 
