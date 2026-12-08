@@ -77,7 +77,7 @@ Package `server/webhook` writes to `webhook.Config.Logger` (nil: `slog.Default()
 
 | Message | Level | Attributes | When |
 |---|---|---|---|
-| `webhook request failed` | Warn | event, doc, attempts, status or err | A request failed and will not be sent again: an answer other than 2xx, 429 or 5xx, the retries spent, or `Close` before a retry. |
+| `webhook request failed` | Warn | event, doc, attempts, status or err | A request failed and will not be sent again: an answer other than 2xx, 429 or 5xx, the retries spent, or `Close` before a retry. Since 1.67.0 err names the kind of failure only (`request timed out`, `request cancelled`, `connection refused`, `connection closed`, `host not found`, `name resolution failed`, `TLS handshake failed`, `too many redirects`, `reading the answer failed`, `request failed`), never the error's own text, which can quote the receiver URL with its credentials. |
 | `webhook request not written` | Error | event, doc, err | The body could not be written: the document's conversion failed (a root that is not XML, a BigInt) or the `Transformer` returned an error. |
 | `webhook context not written` | Warn | event, doc | A connection's context does not marshal to JSON; `{}` is sent. |
 | `webhook refused a connection` | Info | event, doc, err | The connect request failed or was answered other than 2xx, or its JSON answer did not parse. |

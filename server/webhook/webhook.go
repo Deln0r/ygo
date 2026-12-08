@@ -195,7 +195,9 @@ type Webhook struct {
 func New(cfg Config) (*Webhook, error) {
 	u, err := url.Parse(cfg.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("webhook: URL %q is not an http or https URL with a host", cfg.URL)
+		// Not quoted: the URL can hold credentials (userinfo, a token in
+		// its path or query), and this error is often logged.
+		return nil, errors.New("webhook: Config.URL must be an http or https URL with a host")
 	}
 	events := map[Event]bool{}
 	if cfg.Events == nil {
@@ -235,7 +237,7 @@ func New(cfg Config) (*Webhook, error) {
 		lanes:   map[string]*lane{},
 	}
 	if w.client == nil {
-		w.client = &http.Client{}
+		w.client = &http.Client{CheckRedirect: checkRedirect}
 	}
 	if w.log == nil {
 		w.log = slog.Default()
@@ -929,7 +931,8 @@ func (w *Webhook) disconnected(di server.DisconnectInfo) {
 }
 
 // post sends one request. With answer it returns up to maxAnswer bytes of
-// the answer; otherwise the answer is read and dropped.
+// the answer; otherwise the answer is read and dropped. Its errors name
+// the kind of failure only (requestError): their text never holds the URL.
 func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool) (int, http.Header, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.cfg.Timeout)
 	defer cancel()
@@ -937,7 +940,7 @@ func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool
 	defer stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.URL, bytes.NewReader(body))
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, requestError(err, false)
 	}
 	for k, vs := range w.cfg.Header {
 		for _, v := range vs {
@@ -948,7 +951,7 @@ func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool
 	req.Header.Set(SignatureHeader, sig)
 	resp, err := w.client.Do(req)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, requestError(err, false)
 	}
 	defer resp.Body.Close()
 	var out []byte
@@ -956,7 +959,7 @@ func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool
 		// One byte more than the limit, so a longer answer shows.
 		out, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 		if err != nil {
-			return 0, nil, nil, err
+			return 0, nil, nil, requestError(err, true)
 		}
 	} else {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxAnswer))

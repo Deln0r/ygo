@@ -21,6 +21,16 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The webhook no longer writes the receiver's URL into errors and logs.** Since 1.63.0 a failed request was logged with net/http's error, which quotes the whole URL, userinfo and query included, and so does a redirect's error and the `Location` it refused. `New` also quoted an invalid URL in its error. Now a request's error names only the kind of failure (`webhook: request timed out`, `connection refused`, `too many redirects`, ... docs/logging.md); it wraps nothing, so the receiver URL appears at no depth of its chain. `errors.Is` still reports `context.Canceled` and `context.DeadlineExceeded`. `New`'s error no longer quotes the URL. The default client stops after 10 redirects, as net/http's does.
+- **Two `Server.Close` calls at once no longer panic.** Both stopped the versioning loop, the awareness sweep and the idle sweep, so a stop channel was closed twice. The second call now waits for the first's stops, and the Backplane is closed by one call at a time. What `Close` does is otherwise unchanged.
+
+### Tests
+
+- A sentinel credential in the receiver URL's userinfo, path and query goes through every failure kind: a refused connection, a timeout, a cancellation, a 500 answer, a redirect to a URL holding it, a malformed `Location`, a redirect loop, a custom `Client` whose error quotes it, and an answer cut short. It also goes through a connect refusal, a create failure, a change request's failure and a request `Close` cancels. It appears in no text or JSON log line and in no error at any depth of its chain.
+- 20 rounds of 16 concurrent `Close` calls beside a forced `CloseDocument`, under -race, with versioning, both sweeps and a Backplane on.
+
 ## [1.66.0] - 2026-12-08
 
 ### Added

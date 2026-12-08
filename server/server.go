@@ -621,6 +621,9 @@ type Server struct {
 	// before it flushes and closes the Backplane. Add only under docsMu
 	// while closed is false.
 	ops sync.WaitGroup
+	// stopMu serializes Close's one-time stops (versioning, the sweeps,
+	// the Backplane) between Close calls that overlap.
+	stopMu sync.Mutex
 	// closedCh is closed when Close begins, waking server operations that
 	// wait for a closing document.
 	closedCh chan struct{}
@@ -925,9 +928,14 @@ func (s *Server) Close(ctx context.Context) error {
 		firstErr = fmt.Errorf("server: waiting for disconnect hooks: %w", err)
 	}
 	cancelHooks()
+	// Two Close calls at once would both stop each loop (closing its stop
+	// channel twice, a panic): the second waits for the first's stops,
+	// then finds them done.
+	s.stopMu.Lock()
 	s.stopVersioning()
 	s.stopAwarenessSweep()
 	s.stopIdleSweep()
+	s.stopMu.Unlock()
 	s.docsMu.Lock()
 	names := make([]string, 0, len(s.docs))
 	var parked []*docState
@@ -971,7 +979,12 @@ func (s *Server) Close(ctx context.Context) error {
 	// and stops any that linger). The connection is this server's own; the
 	// shared hub or broker outlives it.
 	if s.opts.Backplane != nil {
-		if err := s.opts.Backplane.Close(); err != nil && firstErr == nil {
+		// One at a time: a Backplane may be closed more than once, not
+		// from two goroutines at once.
+		s.stopMu.Lock()
+		err := s.opts.Backplane.Close()
+		s.stopMu.Unlock()
+		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("backplane close: %w", err)
 		}
 	}

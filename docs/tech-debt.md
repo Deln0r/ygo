@@ -475,6 +475,12 @@
 - **Where:** `server/server.go` `(*Server).Close`.
 - **What:** `Close` flushes every document, evicts the idle ones and closes the Backplane, but does not close connections that are still open; they keep editing in memory, and their updates still go to the Store if it is open. `http.Server.Shutdown` does not close them either, because WebSocket connections are hijacked. yserve exits after `Close`, which ends them.
 - **When to address:** when an adopter closes a server inside a process that keeps running. Closing them (1001, going away) changes what `Close` does to live clients, so it needs its own release note.
+- **Also (8 Dec 2026, from the review of yserve's webhook flags):** with a webhook, the disconnect requests of connections still open at shutdown are never sent, where Hocuspocus's `Server.destroy()` closes every connection first, waits for their hooks and stores, then finishes. A `Server.Shutdown` doing that needs the `Close` lifecycle reworked first. Requirements from four plan review rounds (repro/yserve-webhook/astra_plan_r2.md to r4.md in the docs repo):
+  - bound `Close` itself: `OnLoadDocument` holds docsMu without a context, and the versioning join is unconditional;
+  - count WebSocket handler lifetime apart from `totalConns`, which y-websocket refusals and admitted connections drop before their close and hooks;
+  - seal Backplane callbacks before the outbox wait: a callback can queue a follow-up after `waitOutboxes`, and unsubscribe does not join running callbacks;
+  - count flush failures where the flush happens, recovered panics included;
+  - unwind a document loaded for a connection refused at final insertion.
 
 ### CloseDocument closes whole Hocuspocus sockets (1.52.0, kept in 1.53.0)
 
