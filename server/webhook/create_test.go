@@ -321,7 +321,7 @@ func TestLive_Create(t *testing.T) {
 			c := dial(t, url+"/"+sc.Name)
 			defer c.ws.CloseNow()
 			rcv.wait(t, "create", 1)
-			got := map[string]string{}
+			var got map[string]string
 			deadline := time.Now().Add(3 * time.Second)
 			for {
 				got = rootsJSON(t, s, sc.Name)
