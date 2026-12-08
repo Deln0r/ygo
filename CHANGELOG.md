@@ -21,6 +21,35 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-08
+
+### Added
+
+- **Webhooks in the format of Hocuspocus's webhook extension (package `server/webhook`).** A receiver written for `@hocuspocus/extension-webhook` (a Laravel, Rails or Node backend that saves documents, authorizes connections, reacts to changes) works with a ygo server unchanged:
+  - Every request is a POST of `{"event": ..., "payload": {...}}` with `X-Hocuspocus-Signature-256: sha256=<HMAC-SHA256 of the body>`; `webhook.VerifySignature` checks it in a Go receiver.
+  - `change` carries the document as Hocuspocus's default TiptapTransformer writes it (y-prosemirror's `yDocToProsemirrorJSON` of every root, `webhook.ProseMirrorJSON`), read when the request goes from the copy the change was made to, so a document whose last client left is still sent. It goes once changes pause for 2 seconds, at the latest 10 seconds after the first, with the context and request of the connection that made the last change, as the extension's own debounce sends.
+  - `connect` goes while a connection is admitted: an answer other than 2xx refuses it (y-websocket close 1008; Hocuspocus PermissionDenied "Forbidden"), a JSON object answer becomes its context, merged with what the application's `OnConnectContext` returns.
+  - `disconnect` goes when a connection leaves, with its context.
+  - `update` (ygo's own): the V1 updates of a change window, merged into one, base64. Coalesced updates are merged, not replaced, so nothing in a window is lost.
+  - Beyond Hocuspocus: a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change waits; a document's requests go one at a time, and after a failure its next one waits too; at most 16 MiB of a document's updates wait (merged, then the oldest dropped); `Transformer` writes another form of the document; `Header` adds headers to every request.
+  - reearth/ygo's `provider/webhook` has its own format, which a Hocuspocus receiver does not read, and keeps only the last update of a window.
+- **`server.Change.Doc`** (`*DocRef`): the copy of the document a change was made to, readable after the hook returns (`State`, `Read`), also after that copy was let go.
+- **`Options.OnDisconnectContext(DisconnectInfo)`**: `OnDisconnect` with the connection's upgrade request and its context as it is when it leaves.
+
+### Changed
+
+- **`CloseDocument` and `Close` wait for disconnect hooks:** `CloseDocument` for those of the connections it closed, `Close` for those already running (a connection that left on its own and let its document go first), each at most the close limit (15 seconds) and `Close` within its context. So a shutdown that closes each document with force, the server, then the webhook sends the last disconnects; the package documentation gives the sequence.
+
+### Tests
+
+- 111 webhook fixture checks from the real code (`testdata/gen/gen-webhook.mjs`; CI regenerates them): 86 roots of 72 documents converted by `y-prosemirror@1.3.7`, byte for byte (nested elements, attributes of every value kind in their order, marks set and removed inside runs, overlapping marks, embeds, embedded and formatted types, a ychange attribute, deleted content, several roots, two clients' concurrent edits, an undefined format value in V2, 24 random sessions, and each case where y-prosemirror throws); 5 raw upgrade requests as Node parses their headers (repeats, cookies, bytes outside ASCII) and Hocuspocus 4 their parameters (`+`, bad `%` sequences, malformed UTF-8); 9 requests of `@hocuspocus/extension-webhook@4.10.0` with their signatures; 3 requests of a running Hocuspocus 4 server for one provider session, replayed against a ygo server (the connect request and its signature byte for byte); 8 debounce schedules of the extension's own function on a virtual clock.
+- The scheduler on a fake clock: retries and their backoff, a newer change superseding a failing one (also during the wait) where a disconnect does not, a failed update sent again before the next and given up after its retries, the 16 MiB bound, a lane let go after its backoff, a document's requests in order, a window across two copies of a document, Close sending what waits, a two-instance cluster, the shutdown sequence; the server's `Change.Doc` after eviction and `OnDisconnectContext` on both dialects; under the race detector.
+- 76 mutation controls, each caught by these tests.
+
+### Known and not fixed
+
+- docs/tech-debt.md, "Webhooks: where they depart from Hocuspocus 4 (1.63.0)": no `create` event yet (seeding a new document from the answer); `requestHeaders` are the request's headers as Hocuspocus 2 and 3 sent them (Hocuspocus 4 sends `{}`; `NoRequestHeaders`), names sorted; roots in name order; the format cleanup after a change keeps that change's context; per instance in a cluster.
+
 ## [1.62.0] - 2026-12-08
 
 **Upgrade impact** (`server`): the server sends on what an update changed in its document, not the bytes it received, to the room's connections, the Store, the Backplane, `OnChange` and `OnChangeFrom` alike.
@@ -2992,6 +3021,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.63.0]: https://github.com/Deln0r/ygo/releases/tag/v1.63.0
 [1.62.0]: https://github.com/Deln0r/ygo/releases/tag/v1.62.0
 [1.61.0]: https://github.com/Deln0r/ygo/releases/tag/v1.61.0
 [1.60.0]: https://github.com/Deln0r/ygo/releases/tag/v1.60.0
