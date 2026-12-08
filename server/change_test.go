@@ -791,3 +791,29 @@ func TestClose_WaitsForDisconnectHooks(t *testing.T) {
 		t.Fatalf("Close: %v, hook done %v", err, done.Load())
 	}
 }
+
+// TestClose_DisconnectHookBound: a disconnect hook that does not return
+// holds Close at most the close limit.
+func TestClose_DisconnectHookBound(t *testing.T) {
+	stuck := make(chan struct{})
+	entered := make(chan struct{})
+	wsURL, s := startTestServer(t, server.Options{
+		OnDisconnectContext: func(server.DisconnectInfo) {
+			close(entered)
+			<-stuck
+		},
+	})
+	t.Cleanup(func() { close(stuck) }) // before the server's own cleanup
+	server.SetCloseHandshakeLimit(s, 200*time.Millisecond)
+	c := dialClient(t, wsURL, "doc", 1)
+	syncClient(t, c)
+	c.close()
+	<-entered
+	start := time.Now()
+	if err := s.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("Close took %v with a hook that does not return", d)
+	}
+}
