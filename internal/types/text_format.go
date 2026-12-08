@@ -59,6 +59,15 @@ type DeltaOp struct {
 	// and nil means none. On a Retain, a nil-valued key clears that
 	// attribute over the range and an absent key leaves it as it is.
 	Attributes Attrs
+
+	// AttributeKeys, when set on an Insert or Embed, is the order of
+	// Attributes' keys as a JavaScript caller's attributes object holds
+	// them: each key becomes a format marker, and yjs writes the markers in
+	// that order. It must name each key of Attributes once. Nil means the
+	// keys in ascending order (integer-like keys first), the order a Go map
+	// gives no other way. It is not used by a Retain, and events leave it
+	// unset (omitted from JSON, so a marshaled delta is as before).
+	AttributeKeys []string `json:",omitempty"`
 }
 
 // InsertWithAttributes inserts str at idx carrying exactly attrs, as yjs
@@ -781,15 +790,22 @@ func (t *Text) ApplyDelta(txn *doc.TransactionMut, ops []DeltaOp) error {
 		if attrs == nil {
 			attrs = Attrs{}
 		}
+		keys := sortedAttrKeys(attrs)
+		if op.AttributeKeys != nil && (op.Insert != "" || op.Embed != nil) {
+			var err error
+			if keys, err = orderedAttrKeys(op.AttributeKeys, attrs); err != nil {
+				return fmt.Errorf("ApplyDelta op[%d]: %w", i, err)
+			}
+		}
 		switch {
 		case op.Insert != "":
 			s := utf16.ValidString(op.Insert)
-			insertText(txn, t.branch, pos, block.Content{Kind: block.KindString, Str: s}, utf16.Length(s), attrs, sortedAttrKeys(attrs))
+			insertText(txn, t.branch, pos, block.Content{Kind: block.KindString, Str: s}, utf16.Length(s), attrs, keys)
 		// yjs applyDelta inserts when op.insert !== undefined: an undefined
 		// embed is no insert, and the op's retain or delete applies.
 		case op.Embed != nil && !isUndefined(op.Embed):
 			if content, length := embedContent(op.Embed); length > 0 {
-				insertText(txn, t.branch, pos, content, length, attrs, sortedAttrKeys(attrs))
+				insertText(txn, t.branch, pos, content, length, attrs, keys)
 			}
 		case op.Retain > 0:
 			// Refuse padding that cannot be built before anything is written.
@@ -954,6 +970,28 @@ func sortedAttrKeys(attrs Attrs) []string {
 	}
 	sort.Strings(keys)
 	return jsPropertyOrder(keys)
+}
+
+// orderedAttrKeys is keys, the caller's order of attrs' keys, as attrs
+// holds them after validAttrs (each made valid UTF-8), then reordered the
+// way JavaScript enumerates an object's own string keys, integer-like keys
+// first: the order a JavaScript object built in that insertion order gives.
+// keys must name each key of attrs once.
+func orderedAttrKeys(keys []string, attrs Attrs) ([]string, error) {
+	out := make([]string, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		k = utf16.ValidString(k)
+		if _, ok := attrs[k]; !ok || seen[k] {
+			return nil, fmt.Errorf("AttributeKeys names %q, which Attributes does not hold or which it named before", k)
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	if len(out) != len(attrs) {
+		return nil, fmt.Errorf("AttributeKeys names %d of the %d keys of Attributes", len(out), len(attrs))
+	}
+	return jsPropertyOrder(out), nil
 }
 
 // jsPropertyOrder reorders keys, given in insertion order, the way

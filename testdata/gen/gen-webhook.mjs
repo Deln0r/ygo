@@ -12,6 +12,11 @@
 //     receiver: each request's body and signature header.
 //   - debounce: the extension's own debounce run on a virtual clock: when
 //     each window is sent for a list of call times.
+//   - toYdoc: TiptapTransformer.toYdoc's conversion of ProseMirror JSON
+//     (Node.fromJSON with @tiptap/starter-kit 3.35.2's schema, or a custom
+//     one, then y-prosemirror's prosemirrorToYXmlFragment) into a document
+//     with a fixed client ID: its V1 state and the ProseMirror JSON read
+//     back, or the error; and the schemas as ygo's Schema describes them.
 //
 // usage: node gen-webhook.mjs > ../webhook-fixtures.json
 import * as Y from 'yjs'
@@ -19,6 +24,10 @@ import { yDocToProsemirrorJSON } from 'y-prosemirror'
 import { Webhook, Events } from '@hocuspocus/extension-webhook'
 import { Server } from '@hocuspocus/server'
 import { TiptapTransformer } from '@hocuspocus/transformer'
+import { getSchema } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { Node as PMNode, Schema as PMSchema } from 'prosemirror-model'
+import { prosemirrorToYXmlFragment, yXmlFragmentToProsemirrorJSON } from 'y-prosemirror'
 import * as encoding from 'lib0/encoding'
 import http from 'node:http'
 import net from 'node:net'
@@ -683,6 +692,96 @@ for (const [debounce, maxWait, calls] of patterns) {
   debounces.push({ debounce, maxWait, calls, sent: debounceSchedule(debounce, maxWait, calls) })
 }
 
+// toYdoc: the conversion TiptapTransformer.toYdoc runs, with a fixed client
+// ID in place of the random one prosemirrorToYDoc's new Y.Doc draws.
+const starterKit = getSchema([StarterKit])
+const custom = new PMSchema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { content: 'inline*', group: 'block', attrs: { align: { default: null }, meta: { default: null } } },
+    image: { inline: true, group: 'inline', attrs: { src: {}, alt: { default: null } } },
+    text: { group: 'inline' }
+  },
+  marks: {
+    comment: { attrs: { id: { default: null }, data: { default: null } }, excludes: '' },
+    bold: {},
+    ychange: { attrs: { user: { default: null } } }
+  }
+})
+const schemaOf = (s) => {
+  const attrsOf = (t) => Object.entries(t.attrs).map(([name, a]) => (a.hasDefault ? { name, default: a.default } : { name, required: true }))
+  return {
+    nodes: Object.values(s.nodes).map((n) => ({ name: n.name, attrs: attrsOf(n) })),
+    marks: Object.values(s.marks).map((m) => ({ name: m.name, attrs: attrsOf(m), overlapping: !m.excludes(m) }))
+  }
+}
+const toYdocCases = []
+function toYdocCase (name, schemaName, field, json) {
+  const schema = schemaName === 'custom' ? custom : starterKit
+  const c = { name, schema: schemaName, field, json }
+  try {
+    const node = PMNode.fromJSON(schema, JSON.parse(json))
+    const ydoc = new Y.Doc()
+    ydoc.clientID = 7
+    prosemirrorToYXmlFragment(node, ydoc.getXmlFragment(field))
+    const v1 = Y.encodeStateAsUpdate(ydoc)
+    c.v1 = hex(v1)
+    // Read back from the bytes, as a peer holds it (a lone surrogate the
+    // writer kept is U+FFFD there).
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, v1)
+    c.back = JSON.stringify(yXmlFragmentToProsemirrorJSON(peer.getXmlFragment(field)))
+  } catch (e) {
+    c.error = String(e && e.message ? e.message : e)
+  }
+  toYdocCases.push(c)
+}
+const p = (...content) => ({ type: 'paragraph', content })
+const t = (text, ...marks) => (marks.length ? { type: 'text', text, marks } : { type: 'text', text })
+const doc = (...content) => JSON.stringify({ type: 'doc', content })
+toYdocCase('one paragraph', 'starterkit', 'default', doc(p(t('Hello'))))
+toYdocCase('empty paragraph', 'starterkit', 'default', doc({ type: 'paragraph' }))
+toYdocCase('every node', 'starterkit', 'prosemirror', doc(
+  { type: 'heading', attrs: { level: 2 }, content: [t('Title')] },
+  { type: 'heading', content: [t('default level')] },
+  p(t('a'), { type: 'hardBreak' }, t('b')),
+  { type: 'blockquote', content: [p(t('quoted'))] },
+  { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('one')), { type: 'orderedList', attrs: { start: 3 }, content: [{ type: 'listItem', content: [p(t('nested'))] }] }] }] },
+  { type: 'orderedList', content: [{ type: 'listItem', content: [p(t('x'))] }] },
+  { type: 'codeBlock', attrs: { language: 'go' }, content: [t('fmt.Println(1)')] },
+  { type: 'codeBlock', content: [t('plain')] },
+  { type: 'horizontalRule' }
+))
+toYdocCase('every mark', 'starterkit', 'default', doc(p(
+  t('b', { type: 'bold' }), t('i', { type: 'italic' }), t('s', { type: 'strike' }), t('u', { type: 'underline' }),
+  t('c', { type: 'code' }), t('l', { type: 'link', attrs: { href: 'https://x.example/', target: null } })
+)))
+toYdocCase('link and bold, given out of rank order', 'starterkit', 'default', doc(p(t('x', { type: 'bold' }, { type: 'link', attrs: { href: 'h', title: 't', rel: 'r' } }), t('y'), t('z', { type: 'italic' }, { type: 'bold' }))))
+toYdocCase('adjacent texts with equal marks join', 'starterkit', 'default', doc(p(t('ab', { type: 'bold' }), t('cd', { type: 'bold' }), t('ef'), t('gh'))))
+toYdocCase('formatting transitions', 'starterkit', 'default', doc(p(t('a'), t('b', { type: 'bold' }), t('c', { type: 'bold' }, { type: 'italic' }), t('d', { type: 'italic' }), t('e'))))
+toYdocCase('extra and null attrs', 'starterkit', 'default', doc({ type: 'heading', attrs: { level: null, extra: 1 }, content: [t('h')] }, { type: 'orderedList', attrs: { start: 0, type: 'a' }, content: [{ type: 'listItem', content: [p(t('x'))] }] }))
+toYdocCase('marks on an element are dropped', 'starterkit', 'default', doc({ type: 'paragraph', marks: [{ type: 'bold' }], content: [t('x')] }))
+toYdocCase('a non-doc root writes its content', 'starterkit', 'default', JSON.stringify({ type: 'blockquote', content: [p(t('q'))] }))
+toYdocCase('a text root writes nothing', 'starterkit', 'default', JSON.stringify({ type: 'text', text: 'alone' }))
+toYdocCase('split surrogate halves join', 'starterkit', 'default', '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"\\ud83d"},{"type":"text","text":"\\ude00"}]}]}')
+toYdocCase('a lone surrogate', 'starterkit', 'default', '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a\\ud83db"}]}]}')
+toYdocCase('two fields of one answer', 'starterkit', 'title', doc(p(t('T'))))
+toYdocCase('overlapping marks get hashed names', 'custom', 'default', doc(p(t('x', { type: 'comment', attrs: { id: 1 } }, { type: 'comment', attrs: { id: 2, data: { b: 2, a: 1 } } }, { type: 'bold' }))))
+toYdocCase('the hash depends on nested key order', 'custom', 'default', doc(p(t('x', { type: 'comment', attrs: { id: 1, data: { a: 1, b: 2 } } }))))
+toYdocCase('a ychange mark and attribute are left out', 'custom', 'default', doc({ type: 'paragraph', attrs: { align: 'left', ychange: 'x' }, content: [t('x', { type: 'ychange', attrs: { user: 'u' } }, { type: 'bold' })] }))
+toYdocCase('object and array attrs', 'custom', 'default', doc({ type: 'paragraph', attrs: { align: [1, 'a'], meta: { z: 1, a: 2 } }, content: [{ type: 'image', attrs: { src: 's.png' } }] }))
+toYdocCase('unknown node', 'starterkit', 'default', doc({ type: 'table' }))
+toYdocCase('unknown mark', 'starterkit', 'default', doc(p(t('x', { type: 'highlight' }))))
+toYdocCase('empty text', 'starterkit', 'default', doc(p(t(''))))
+toYdocCase('text without a string', 'starterkit', 'default', doc({ type: 'paragraph', content: [{ type: 'text', text: 5 }] }))
+toYdocCase('missing type', 'starterkit', 'default', doc({ content: [] }))
+toYdocCase('missing attrs object leaves a required attr null', 'custom', 'default', doc(p({ type: 'image' })))
+toYdocCase('missing required attr', 'custom', 'default', doc(p({ type: 'image', attrs: {} })))
+toYdocCase('falsy attrs object', 'custom', 'default', doc(p({ type: 'image', attrs: 0 })))
+toYdocCase('content not an array', 'starterkit', 'default', JSON.stringify({ type: 'doc', content: { type: 'paragraph' } }))
+toYdocCase('marks not an array', 'starterkit', 'default', doc({ type: 'text', text: 'x', marks: { type: 'bold' } }))
+toYdocCase('null node', 'starterkit', 'default', JSON.stringify({ type: 'doc', content: [null] }))
+
 process.stdout.write(JSON.stringify({
   yjs: '13.6.33',
   yProsemirror: '1.3.7',
@@ -694,5 +793,6 @@ process.stdout.write(JSON.stringify({
   headers,
   bodies,
   live: { documentName: 'doc-live', query: liveQuery, connectAnswer: '{"user":{"id":9},"role":"writer"}', requests: liveRequests },
-  debounces
+  debounces,
+  toYdoc: { starterKit: schemaOf(starterKit), custom: schemaOf(custom), cases: toYdocCases }
 }, null, 1) + '\n')
