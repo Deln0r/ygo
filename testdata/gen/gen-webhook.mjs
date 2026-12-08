@@ -631,6 +631,51 @@ ws.close()
 await waitFor(() => received.slice(liveBefore).some((r) => r.body.startsWith('{"event":"disconnect"')), 'the disconnect request')
 await live.destroy()
 const liveRequests = received.slice(liveBefore)
+
+// liveCreate: a Hocuspocus 4 server with the extension's create event loads
+// documents through its own createDocument (the path a connection's first
+// message takes), against a receiver answering each document differently;
+// the roots the load leaves, as ProseMirror JSON.
+const pmA = { type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Seeded', marks: [{ type: 'link', attrs: { href: 'https://x.example/' } }, { type: 'bold' }] }] }, { type: 'paragraph' }] }
+const pmB = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'item' }] }] }] }] }
+const createAnswers = {
+  'c-object': { status: 200, contentType: 'application/json', body: JSON.stringify({ default: pmA, notes: pmB }) },
+  'c-array': { status: 200, contentType: 'application/json', body: JSON.stringify([pmB]) },
+  'c-bad-field': { status: 200, contentType: 'application/json', body: JSON.stringify({ a: pmA, b: { type: 'nope' }, c: pmB }) },
+  'c-text': { status: 200, contentType: 'text/plain', body: JSON.stringify({ default: pmA }) },
+  'c-refused': { status: 403, contentType: 'application/json', body: JSON.stringify({ default: pmA }) },
+  'c-empty': { status: 200, contentType: 'application/json', body: '' }
+}
+const createReceiver = http.createServer((req, res) => {
+  let body = ''
+  req.on('data', (c) => { body += c })
+  req.on('end', () => {
+    const name = JSON.parse(body).payload.documentName
+    const a = createAnswers[name]
+    res.writeHead(a.status, { 'Content-Type': a.contentType })
+    res.end(a.body)
+  })
+})
+await new Promise((resolve) => createReceiver.listen(0, '127.0.0.1', resolve))
+const creator = new Server({
+  port: 0,
+  address: '127.0.0.1',
+  quiet: true,
+  extensions: [new Webhook({ url: `http://127.0.0.1:${createReceiver.address().port}/hook`, debounce: false, events: [Events.onCreate] })]
+})
+await creator.listen() // destroy waits for a listening server
+const liveCreate = []
+for (const [name, answer] of Object.entries(createAnswers)) {
+  const document = await creator.hocuspocus.createDocument(name, { headers: { host: '127.0.0.1' }, url: `/${name}` }, 'socket', { readOnly: false, requiresAuthentication: false, isAuthenticated: true }, {})
+  const roots = {}
+  for (const root of document.share.keys()) roots[root] = JSON.stringify(yXmlFragmentToProsemirrorJSON(document.getXmlFragment(root)))
+  liveCreate.push({ name, answer, roots })
+}
+// destroy waits for the loaded documents to unload, which documents loaded
+// without a connection never do here: give it a moment, then go on.
+await Promise.race([creator.destroy(), new Promise((resolve) => setTimeout(resolve, 500))])
+createReceiver.closeAllConnections()
+createReceiver.close()
 receiver.close()
 
 // ---------- debounce ----------
@@ -794,5 +839,6 @@ process.stdout.write(JSON.stringify({
   bodies,
   live: { documentName: 'doc-live', query: liveQuery, connectAnswer: '{"user":{"id":9},"role":"writer"}', requests: liveRequests },
   debounces,
-  toYdoc: { starterKit: schemaOf(starterKit), custom: schemaOf(custom), cases: toYdocCases }
-}, null, 1) + '\n')
+  toYdoc: { starterKit: schemaOf(starterKit), custom: schemaOf(custom), cases: toYdocCases },
+  liveCreate
+}, null, 1) + '\n', () => process.exit(0)) // Hocuspocus's timers would keep the process alive

@@ -321,8 +321,27 @@ Each request is a POST of `{"event": ..., "payload": {...}}` signed with `X-Hocu
 - `connect` goes while a connection is admitted. An answer that is not 2xx, or longer than 1 MiB, refuses it (y-websocket: close 1008; Hocuspocus: PermissionDenied "Forbidden"). A JSON object answer becomes the connection's context, merged with what your own `OnConnectContext` returns (your keys win).
 - `disconnect` goes when a connection leaves, with its context.
 - `update` (ygo's own) carries the V1 updates of a change window, merged into one, base64.
+- `create` (since 1.66.0) goes when a document becomes resident and its first WebSocket or Hocuspocus connection is admitted (after `connect` and your hooks accepted it). The answer seeds the document: for each key of a JSON object answer (or each index of an array), a root that is still empty gets the value's ProseMirror JSON, read against the StarterKit schema as Hocuspocus's TiptapTransformer reads it (`Schema` for another, `ToYdoc` for another conversion). A failed request or a field that does not convert is logged; the document goes on.
 
-Where it departs from Hocuspocus 4: `requestHeaders` holds the upgrade request's headers as Hocuspocus 2 and 3 sent them, cookies included (Hocuspocus 4 sends `{}`; `NoRequestHeaders` does too); a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change of the document waits (a failed update is sent again before the updates behind it); a document's requests go one at a time, and after a failure its next one waits too; the format cleanup the server's document runs after a change does not replace that change's context in the window; `create` (seeding a new document from the answer) is not supported yet. In a cluster each instance sends the changes its own clients, writes and cleanups made, with its copy of the document; two instances' requests reach the receiver in any order.
+Where it departs from Hocuspocus 4: `requestHeaders` holds the upgrade request's headers as Hocuspocus 2 and 3 sent them, cookies included (Hocuspocus 4 sends `{}`; `NoRequestHeaders` does too); a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change of the document waits (a failed update is sent again before the updates behind it); a document's requests go one at a time, and after a failure its next one waits too; the format cleanup the server's document runs after a change does not replace that change's context in the window. `create` runs beside the first connection's sync, not before it: a client that syncs while the request runs sees the document empty and gets the seed as an update, and a root a client writes first is not seeded. The seed is stored and reported to `OnChange` (Hocuspocus stores it with the next change and reports none), its items take a client ID derived from their bytes (Hocuspocus draws a random one), so two instances seeding one document from the same answer hold one copy, and HTTP sync does not seed. In a cluster each instance sends the changes its own clients, writes and cleanups made, with its copy of the document; two instances' requests reach the receiver in any order.
+
+### Seeding a new document (`OnSeed`)
+
+Since 1.66.0 `Options.OnSeed` fills a document that became resident, once per residency, when its first WebSocket or Hocuspocus connection is admitted (after `OnConnectContext` / authentication accepted it, so a refused client never seeds). It gets the connection's request and context and a read-only view of the document, runs on a goroutine of its own outside the server's locks, and returns one V1 update per root:
+
+```go
+srv := server.New(server.Options{
+    OnSeed: func(ctx context.Context, info server.SeedInfo) ([]server.Seed, error) {
+        content, err := loadTemplate(ctx, info.DocName) // a V1 update of a document holding root "default"
+        if err != nil {
+            return nil, err
+        }
+        return []server.Seed{{Root: "default", Update: content}}, nil
+    },
+})
+```
+
+Each seed is applied as a server write (stored, sent, published, reported to `OnChange`, passed to `OnServerWrite` as `Op: "seed"`) only if its root is still empty, and only to the same residency: a result that comes after the document was let go, or after `Close` began, is dropped. Connections do not wait for it. Unlike `OnLoadDocument`, the seed is stored, so it need not be deterministic; for two instances of a cluster seeding one new document, give its items IDs that do not change between them (package `server/webhook` derives them from the bytes) or they hold both copies.
 
 ### Changing documents from the server
 

@@ -15,6 +15,9 @@
 //     2xx refuses it, a JSON object answer becomes its context.
 //   - disconnect: sent when a connection leaves, with its context.
 //   - update (ygo's own): the V1 updates of the change window, merged.
+//   - create: sent when a document becomes resident and its first
+//     connection is admitted; each empty root the answer names is seeded
+//     from its ProseMirror JSON (ProseMirrorToYdoc, server.Options.OnSeed).
 //
 // Install it on the server's options:
 //
@@ -34,9 +37,11 @@
 // NoRequestHeaders does that); a failed request is retried; requests of
 // one document go one at a time; the format cleanup the server's
 // document runs after a change does not replace that change's context;
-// the event create, which seeds a new document from the answer, is not
-// supported yet. Changes an instance received over the Backplane are sent
-// by the instance their client wrote to.
+// create runs beside the first connection's sync instead of before it, so
+// a client that syncs meanwhile sees the document empty and then gets the
+// seed, which is stored and reported as a change. Changes an instance
+// received over the Backplane are sent by the instance their client wrote
+// to.
 package webhook
 
 import (

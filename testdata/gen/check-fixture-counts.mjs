@@ -68,10 +68,13 @@ const rendering = (() => {
 })();
 // The webhook checks: the documents' roots compared with y-prosemirror,
 // the requests parsed by Node, the extension's bodies, a running
-// Hocuspocus server's requests and the debounce schedules.
+// Hocuspocus server's requests, the debounce schedules, the conversions of
+// ProseMirror JSON as TiptapTransformer.toYdoc makes them, and the create
+// answers a Hocuspocus server seeded documents from.
 const webhook = (() => {
   const d = JSON.parse(readFileSync(resolve(root, "testdata/webhook-fixtures.json"), "utf8"));
-  return d.prosemirror.reduce((n, s) => n + s.roots.length, 0) + d.headers.length + d.bodies.length + d.live.requests.length + d.debounces.length;
+  return d.prosemirror.reduce((n, s) => n + s.roots.length, 0) + d.headers.length + d.bodies.length + d.live.requests.length + d.debounces.length +
+    d.toYdoc.cases.length + d.liveCreate.length;
 })();
 const total = v1Forward + v2Forward + reverse + feature;
 

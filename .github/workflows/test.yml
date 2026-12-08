@@ -643,7 +643,7 @@ jobs:
           go test . -run 'TestAnyValues_'
           go test . -run 'TestTypedAttrs_'
           go test ./attribution/ -run 'TestFixtures|TestRender_|TestDiffDocsToDelta_'
-          go test ./server/webhook/ -run 'TestProseMirror|TestHeaders_|TestBodies_|TestAnswerContext|TestDebounce_|TestLive_'
+          go test ./server/webhook/ -run 'TestProseMirror|TestHeaders_|TestBodies_|TestAnswerContext|TestDebounce_|TestLive_|TestStarterKitSchema_'
       - name: package protocol against y-protocols (fixtures, and a Node peer over stdio)
         # REQUIRE makes a missing node or testdata/gen/node_modules a failure
         # here; elsewhere the peer test skips.

@@ -21,6 +21,21 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Webhook `create` (`server/webhook`):** when a document becomes resident and its first WebSocket or Hocuspocus connection is admitted, the receiver is asked for its content, as Hocuspocus's webhook extension asks from `onLoadDocument`; each root the answer names that is still empty is seeded from its ProseMirror JSON. `webhook.ProseMirrorToYdoc` is the conversion Hocuspocus's TiptapTransformer makes (prosemirror-model's `Node.fromJSON` against Tiptap's StarterKit schema, `webhook.StarterKitSchema`, or `Config.Schema`, then y-prosemirror's `prosemirrorToYXmlFragment`), byte for byte with the same client ID; `Config.ToYdoc` replaces it. The seed's items take a client ID derived from their bytes, so two instances seeding one document from the same answer hold one copy.
+- **`server.Options.OnSeed`:** fills a document once per residency, from the first admitted connection (after its connect and authentication hooks accepted it, with its request and context), on a goroutine of its own; each returned root is applied as a server write if it is still empty, to the same residency only. `Close` ends the seeds and drops what comes after. HTTP sync and server-side opens do not seed.
+- **`DeltaOp.AttributeKeys`:** the order of an insert's attribute keys, as a JavaScript attributes object holds them, which decides the order yjs writes the format markers in (it was ascending, README gap). Events leave it unset; it is omitted from JSON.
+
+### Tests
+
+- 35 more webhook fixture checks (146): 29 ProseMirror documents converted as the TiptapTransformer converts them, and 6 create answers a running Hocuspocus 4 server seeded documents from, compared root by root with ygo's server.
+- `OnSeed`: once per residency and never for a refused connection (y-websocket and Hocuspocus), only into empty roots, a result for a document let go dropped, `Close` during a seed, no seed for HTTP sync and server opens, errors and panics logged.
+
+### Known and not fixed
+
+- docs/tech-debt.md, "Webhooks: where they depart from Hocuspocus 4": `create` runs beside the first sync (a client may see the document empty first), the seed is stored and reported to `OnChange`, object-valued node attributes keep no key order.
+
 ## [1.65.0] - 2026-12-08
 
 ### Added

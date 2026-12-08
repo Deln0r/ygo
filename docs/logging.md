@@ -38,6 +38,7 @@ A line a client or an outage can repeat once per update or per request is writte
 | `auto-flush failed` | Error, limited | doc, err | The `FlushEvery` compaction failed; it backs off. |
 | `flush failed` | Warn, limited | doc, err, `when` (`idle`, `unload`, `close`) | A flush when a document goes idle, is unloaded, or the server closes. The update log is intact. An incomplete log (an update whose dependency is not stored yet) is not a failure. |
 | `document load failed` | Error, limited | doc, transport, err | The Backplane subscription, the Store load or `OnLoadDocument` failed, a timeout inside them included (HTTP answers 503 "the document load timed out"). Not logged for a refusal at a limit, a document or server closing, or a request that ended. |
+| `seed failed` | Warn, limited | doc, err | `OnSeed` returned an error or panicked, or one of its seeds did not decode or apply (the others still apply). The document goes on unseeded. |
 | `auto-version failed` | Error, one line per sweep | doc (the first), `failed` (count), err (the first) | `persist.SaveVersion` failed. An incomplete log (a dependency not stored yet) is retried without a line. |
 | `version prune failed` | Warn, one line per sweep | doc, `failed`, err | |
 | `VersionInterval set but the Store keeps no versions (persist.VersionedStore); auto-versioning disabled` | Warn | | At `New`. |
@@ -79,3 +80,4 @@ Package `server/webhook` writes to `webhook.Config.Logger` (nil: `slog.Default()
 | `webhook request not written` | Error | event, doc, err | The body could not be written: the document's conversion failed (a root that is not XML, a BigInt) or the `Transformer` returned an error. |
 | `webhook context not written` | Warn | event, doc | A connection's context does not marshal to JSON; `{}` is sent. |
 | `webhook refused a connection` | Info | event, doc, err | The connect request failed or was answered other than 2xx, or its JSON answer did not parse. |
+| `webhook create answer not seeded` | Warn | event, doc, field, err | A field of the create answer did not convert (ProseMirror JSON the schema refuses, or `ToYdoc`'s error); it and the fields after it are not seeded, the ones before it are. A failed create request is `webhook request failed`. |

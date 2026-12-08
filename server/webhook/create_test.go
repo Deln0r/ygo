@@ -3,6 +3,8 @@ package webhook
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -42,7 +44,6 @@ func clientOf(t *testing.T, u []byte) uint64 {
 	}
 	return c
 }
-
 
 // seededJSON is the server's copy of docName as ProseMirrorJSON writes it,
 // once cond holds for it (or the deadline passes).
@@ -244,4 +245,95 @@ func TestCreate_ToYdocAndApplicationSeed(t *testing.T) {
 	if f, _ := gotField.Load().(string); f != `default={"any":"thing"}` {
 		t.Errorf("ToYdoc got %q", f)
 	}
+}
+
+// TestLive_Create: for each answer a receiver gave a real Hocuspocus 4
+// server's create event (gen-webhook.mjs liveCreate: createDocument with
+// extension-webhook), ygo's server seeds the same roots with the same
+// ProseMirror JSON. A root Hocuspocus's empty check created without
+// filling it (an answer that failed to convert) holds nothing on the wire,
+// and is left out of the comparison.
+func TestLive_Create(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/webhook-fixtures.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		LiveCreate []struct {
+			Name   string `json:"name"`
+			Answer struct {
+				Status      int    `json:"status"`
+				ContentType string `json:"contentType"`
+				Body        string `json:"body"`
+			} `json:"answer"`
+			Roots map[string]string `json:"roots"`
+		} `json:"liveCreate"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.LiveCreate) < 6 {
+		t.Fatalf("%d live create scenarios", len(f.LiveCreate))
+	}
+	for _, sc := range f.LiveCreate {
+		t.Run(sc.Name, func(t *testing.T) {
+			want := map[string]string{}
+			for root, js := range sc.Roots {
+				if js != `{"type":"doc","content":[]}` {
+					want[root] = js
+				}
+			}
+			rcv := newReceiver(t)
+			rcv.answer = func(event string, _ int) (int, string, string) {
+				return sc.Answer.Status, sc.Answer.ContentType, sc.Answer.Body
+			}
+			w, _ := New(Config{URL: rcv.URL, Events: []Event{Create}})
+			url, s := startServer(t, w, server.Options{})
+			c := dial(t, url+"/"+sc.Name)
+			defer c.ws.CloseNow()
+			rcv.wait(t, "create", 1)
+			got := map[string]string{}
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				got = rootsJSON(t, s, sc.Name)
+				if len(got) >= len(want) && (len(want) > 0 || time.Now().Add(2500*time.Millisecond).After(deadline)) || time.Now().After(deadline) {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("roots\n got %v\nwant %v", got, want)
+			}
+		})
+	}
+}
+
+// rootsJSON is each root of the server's copy of docName as y-prosemirror
+// reads it.
+func rootsJSON(t *testing.T, s *server.Server, docName string) map[string]string {
+	t.Helper()
+	d, err := s.OpenDocument(context.Background(), docName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := d.State()
+	d.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := ygo.NewDoc()
+	if err := ygo.ApplyUpdate(local, state); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	txn := local.ReadTxn()
+	defer txn.Close()
+	for name, br := range txn.RootBranches() {
+		js, err := appendFragment(nil, br)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[name] = string(js)
+	}
+	return out
 }
