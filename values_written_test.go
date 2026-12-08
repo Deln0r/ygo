@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -253,6 +254,12 @@ func TestAttributes_StringAndTypedReads(t *testing.T) {
 	if el.HasAttribute("level") {
 		t.Error("HasAttribute after RemoveAttribute")
 	}
+	if v, ok := el.GetAttributeAny("level"); ok || v != nil {
+		t.Errorf("GetAttributeAny after RemoveAttribute = %v, %v; want nil, false", v, ok)
+	}
+	if _, ok := el.AttributesAny()["level"]; ok {
+		t.Error("AttributesAny after RemoveAttribute holds level")
+	}
 }
 
 // TestXmlText_ToStringPlainAndXML: XmlText.ToString keeps the plain text,
@@ -307,4 +314,93 @@ func typedAttrsFixtureV1(t *testing.T, name string) string {
 	}
 	t.Fatalf("no scenario %q with V1", name)
 	return ""
+}
+
+// TestArray_IndexesAfterBinaryRuns: an insert that holds bytes becomes
+// several items; later inserts by index land where a list model says,
+// whatever search markers the multi-item insert left behind.
+func TestArray_IndexesAfterBinaryRuns(t *testing.T) {
+	d := ygo.NewDoc()
+	txn := d.WriteTxn()
+	a := ygo.ArrayIn(txn, "a")
+	txn.Commit()
+	var model []any
+	insert := func(idx int, vals ...any) {
+		t.Helper()
+		txn := d.WriteTxn()
+		a.InsertRange(txn, uint64(idx), vals)
+		txn.Commit()
+		model = append(model[:idx:idx], append(append([]any(nil), vals...), model[idx:]...)...)
+	}
+	for i := 0; i < 120; i++ {
+		insert(len(model), int64(i))
+	}
+	seq := 1000
+	for step := 0; step < 200; step++ {
+		idx := (step * 37) % (len(model) + 1)
+		switch step % 4 {
+		case 0:
+			insert(idx, int64(seq), []byte{byte(step)}, int64(seq+1))
+		case 1:
+			insert(idx, []byte{byte(step)}, []byte{byte(step + 1)})
+		case 2:
+			insert(idx, int64(seq), int64(seq+1), []byte{byte(step)})
+		default:
+			insert(idx, int64(seq))
+		}
+		seq += 2
+		if got := a.Len(); got != uint64(len(model)) {
+			t.Fatalf("step %d: Len %d, model %d", step, got, len(model))
+		}
+		// Read near the insert, as an editor does, so markers are used.
+		for _, j := range []int{idx, idx + 1, idx + 3, len(model) - 1} {
+			if j < 0 || j >= len(model) {
+				continue
+			}
+			got := a.Get(uint64(j))
+			if fmt.Sprint(got) != fmt.Sprint(model[j]) {
+				t.Fatalf("step %d: Get(%d) = %v, model %v", step, j, got, model[j])
+			}
+		}
+	}
+	for j := range model {
+		if got := a.Get(uint64(j)); fmt.Sprint(got) != fmt.Sprint(model[j]) {
+			t.Fatalf("Get(%d) = %v, model %v", j, got, model[j])
+		}
+	}
+}
+
+// TestNaN_WrittenAsJavaScriptWrites: Go's NaN, a float32 NaN and a NaN
+// inside a container are written with the bits lib0 writes for NaN: a
+// float64 7ff8000000000000.
+func TestNaN_WrittenAsJavaScriptWrites(t *testing.T) {
+	goNaN := math.NaN()
+	if math.Float64bits(goNaN) == 0x7ff8000000000000 {
+		t.Skip("this Go's math.NaN has JavaScript's bits; nothing to check")
+	}
+	jsNaN := []byte{0x7b, 0x7f, 0xf8, 0, 0, 0, 0, 0, 0}
+	for name, v := range map[string]any{
+		"float64":           goNaN,
+		"float32":           float32(goNaN),
+		"in an array":       []any{goNaN},
+		"in an object":      map[string]any{"x": goNaN},
+		"in a nested array": []any{map[string]any{"y": []any{float32(goNaN)}}},
+	} {
+		for _, via := range []string{"map", "array"} {
+			t.Run(name+"/"+via, func(t *testing.T) {
+				d := ygo.NewDocWithOptions(ygo.Options{ClientID: 1})
+				txn := d.WriteTxn()
+				if via == "map" {
+					ygo.MapIn(txn, "m").Set(txn, "k", v)
+				} else {
+					ygo.ArrayIn(txn, "a").Push(txn, v)
+				}
+				txn.Commit()
+				u := ygo.EncodeStateAsUpdate(d)
+				if !bytes.Contains(u, jsNaN) {
+					t.Errorf("update %x does not hold JavaScript's NaN %x", u, jsNaN)
+				}
+			})
+		}
+	}
 }
