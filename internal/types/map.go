@@ -1,6 +1,8 @@
 package types
 
 import (
+	"fmt"
+
 	"github.com/Deln0r/ygo/internal/anyval"
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
@@ -35,15 +37,41 @@ func (m *Map) Branch() *block.Branch { return m.branch }
 // different replicas converge to the same final value — the writer
 // with the higher (clientID, clock) wins per YATA.
 //
-// value may be of any type; the encoding-layer port (deferred per
-// tech-debt.md) will decide how each Go type maps to a wire variant.
-// For now value is stored as ContentAny, which round-trips through
-// reflection.
+// value is one of the values lib0 Any writes: nil, Undefined, BigInt,
+// bool, string, int, int32, int64, float32, float64, []byte, and []any /
+// map[string]any of those. A []byte is stored as binary content
+// (ContentBinary), as yjs typeMapSet stores a Uint8Array; everything else
+// as ContentAny. Any other value panics with an error wrapping
+// ErrUnsupportedValue before the document changes, where yjs throws
+// "Unexpected content type". Nested shared types and subdocuments have
+// their own setters (SetMap, SetArray, SetText, SetDoc).
 //
 // Mirrors yrs Map::insert (yrs/src/types/map.rs ~line 73).
 func (m *Map) Set(txn *doc.TransactionMut, key string, value any) {
+	mustWritable("Map.Set", value)
+	m.set(txn, key, valueContent(value))
+}
+
+// mustWritable panics, before anything changes, when value cannot be
+// stored as an Any value (anyval.CheckWritable).
+func mustWritable(op string, value any) {
+	if err := anyval.CheckWritable(value); err != nil {
+		panic(fmt.Errorf("ygo: %s: %w", op, err))
+	}
+}
+
+// valueContent is the content yjs typeMapSet gives a value: binary for a
+// []byte (a copy, never nil, so an empty buffer stays one), Any otherwise.
+func valueContent(value any) block.Content {
+	if b, ok := value.([]byte); ok {
+		return block.Content{Kind: block.KindBinary, Bytes: append(make([]byte, 0, len(b)), b...)}
+	}
+	return block.Content{Kind: block.KindAny, Anys: []block.Any{anyval.Valid(value)}}
+}
+
+// set integrates content under key, after whatever the key holds.
+func (m *Map) set(txn *doc.TransactionMut, key string, content block.Content) {
 	key = utf16.ValidString(key)
-	value = anyval.Valid(value)
 	clientID := txn.Doc().ClientID()
 	clock := txn.Store().GetClock(clientID)
 
@@ -63,7 +91,7 @@ func (m *Map) Set(txn *doc.TransactionMut, key string, value any) {
 		Len:       1,
 		Origin:    origin,
 		Left:      left,
-		Content:   block.Content{Kind: block.KindAny, Anys: []block.Any{value}},
+		Content:   content,
 		Parent:    block.Parent{Kind: block.ParentBranch, Branch: m.branch},
 		ParentSub: &keyCopy,
 		Flags:     block.FlagCountable,
@@ -192,7 +220,7 @@ func (m *Map) SetText(txn *doc.TransactionMut, key string) *Text {
 // update stream, while the parent stores only the reference (GUID +
 // options). Mirrors yjs `map.set(key, new Y.Doc())`.
 func (m *Map) SetDoc(txn *doc.TransactionMut, key string) *doc.Doc {
-	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true})
+	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true, ClientIDBits: txn.Doc().ClientIDBits()})
 	m.setDocRefWithOpts(txn, key, sub.GUID(), map[string]any{})
 	txn.Doc().PutSubdoc(sub)
 	return sub
@@ -203,7 +231,7 @@ func (m *Map) SetDoc(txn *doc.TransactionMut, key string) *doc.Doc {
 // that decode it mark the subdocument to load automatically (it appears
 // in their SubdocsLoaded set).
 func (m *Map) SetDocWithOptions(txn *doc.TransactionMut, key string, autoLoad bool) *doc.Doc {
-	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true})
+	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true, ClientIDBits: txn.Doc().ClientIDBits()})
 	if autoLoad {
 		sub.Load()
 	}
@@ -295,9 +323,9 @@ func (m *Map) setNested(txn *doc.TransactionMut, key string, inner *block.Branch
 // extractValue unpacks a Content into the user-visible value.
 //
 // For KindType the returned wrapper is the right concrete type
-// based on Branch.TypeRef — *Map for TypeRefMap, *Array for
-// TypeRefArray, *Text for TypeRefText. Returns nil for branch
-// types we have not implemented yet (Xml*, Doc).
+// based on Branch.TypeRef: *Map, *Array, *Text, *XmlElement,
+// *XmlFragment or *XmlText. Returns nil for a subdocument (KindDoc; read
+// it with GetDoc) and for an XmlHook branch.
 func extractValue(c block.Content) any {
 	switch c.Kind {
 	case block.KindAny:
@@ -329,6 +357,12 @@ func extractValue(c block.Content) any {
 			return &Array{branch: c.Branch}
 		case block.TypeRefText:
 			return &Text{branch: c.Branch}
+		case block.TypeRefXmlElement:
+			return &XmlElement{branch: c.Branch}
+		case block.TypeRefXmlFragment:
+			return &XmlFragment{branch: c.Branch}
+		case block.TypeRefXmlText:
+			return &XmlText{Text: Text{branch: c.Branch}}
 		}
 	}
 	return nil

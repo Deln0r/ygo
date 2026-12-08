@@ -15,6 +15,7 @@ package doc
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"fmt"
 	"sync"
 	"sync/atomic"
 
@@ -22,10 +23,11 @@ import (
 	"github.com/Deln0r/ygo/internal/store"
 )
 
-// MaxClientID is the upper bound on Doc.ClientID values: 2^53-1, the
-// JavaScript safe-integer range, which bounds every client ID on the
-// wire. Generated IDs are smaller: NewDoc draws them from [1, 2^32-1],
-// as yjs 13 and 14 draw a uint32.
+// MaxClientID is 2^53-1, the JavaScript safe-integer range: the largest
+// client ID a JavaScript peer reads exactly. Generated IDs are smaller:
+// NewDoc draws them from [1, 2^32-1], as yjs 13 and 14 draw a uint32, or
+// from [1, 2^ClientIDBits-1]. An explicit Options.ClientID is not checked
+// against it.
 const MaxClientID uint64 = (1 << 53) - 1
 
 // Options bundles per-Doc settings. The zero value (Options{}) gives
@@ -48,6 +50,16 @@ type Options struct {
 	// Doc.ClientID), loading the document's own history included.
 	ClientID uint64
 
+	// ClientIDBits is the width of the random client IDs the document
+	// draws: when ClientID is zero, and every time a commit finds the
+	// document's ID in use by another writer. Zero means 32, as yjs
+	// draws a uint32; 32 to 53 are accepted, 53 as yrs draws
+	// (ClientID::random) and the most a JavaScript peer reads exactly.
+	// Update bytes list clients from the highest ID down, so a wider ID
+	// sorts first. Subdocuments the document creates or receives draw
+	// with the same width. NewDocWithOptions panics on any other value.
+	ClientIDBits int
+
 	// GUID is the document's stable string identity. Subdocuments are
 	// referenced by GUID on the wire. When empty (the default), a
 	// random GUID is generated. Two Docs sharing a GUID are treated as
@@ -64,6 +76,8 @@ type Doc struct {
 	// clientID is read outside the doc lock (Doc.ClientID) and written by
 	// a commit that finds the ID in use elsewhere.
 	clientID atomic.Uint64
+	// clientIDBits is the width of the random IDs it draws (32..53).
+	clientIDBits int
 	// followUps are the transactions the running Commit has yet to run
 	// (OpenFollowUp), under the write lock and followMu.
 	followUps    []*TransactionMut
@@ -371,6 +385,10 @@ func (d *Doc) runQueued(t *TransactionMut) {
 	}
 }
 
+// ClientIDBits is the width of the random client IDs d draws (32 to 53;
+// Options.ClientIDBits).
+func (d *Doc) ClientIDBits() int { return d.clientIDBits }
+
 // NewDoc returns a fresh Doc with default options and a random
 // client identifier in [1, 2^32-1].
 func NewDoc() *Doc {
@@ -380,9 +398,16 @@ func NewDoc() *Doc {
 // NewDocWithOptions returns a fresh Doc with the given options.
 // A zero Options{} is equivalent to NewDoc().
 func NewDocWithOptions(opts Options) *Doc {
+	bits := opts.ClientIDBits
+	switch {
+	case bits == 0:
+		bits = 32
+	case bits < 32 || bits > 53:
+		panic(fmt.Sprintf("ygo: Options.ClientIDBits is %d; want 0 or 32 to 53", opts.ClientIDBits))
+	}
 	cid := opts.ClientID
 	if cid == 0 {
-		cid = newClientID()
+		cid = newClientID(bits)
 	}
 	guid := opts.GUID
 	if guid == "" {
@@ -394,6 +419,7 @@ func NewDocWithOptions(opts Options) *Doc {
 		gc:           !opts.DisableGC,
 		rootBranches: map[string]*block.Branch{},
 		subdocs:      map[string]*Doc{},
+		clientIDBits: bits,
 	}
 	d.clientID.Store(cid)
 	return d
@@ -430,7 +456,7 @@ func (d *Doc) Subdoc(guid string) *Doc {
 	if sub, ok := d.subdocs[guid]; ok {
 		return sub
 	}
-	sub := NewDocWithOptions(Options{GUID: guid, DisableGC: true})
+	sub := NewDocWithOptions(Options{GUID: guid, DisableGC: true, ClientIDBits: d.clientIDBits})
 	d.subdocs[guid] = sub
 	return sub
 }
@@ -611,26 +637,31 @@ func (d *Doc) WithRoot(name string, fn func(*block.Branch)) {
 	fn(b)
 }
 
-// newClientID returns a random client ID in [1, 2^32-1], as yjs 13
-// and 14 draw random.uint32: an ID of up to 32 bits takes at most 5
-// bytes as a varuint on the wire, where a 53-bit one takes up to 8.
-// Zero is redrawn (it is reserved, as yrs's NonZeroU64).
-func newClientID() uint64 {
-	var b [4]byte
+// newClientID returns a random client ID in [1, 2^bits-1]. With 32 bits,
+// as yjs 13 and 14 draw random.uint32, an ID takes at most 5 bytes as a
+// varuint on the wire; with 53, as yrs draws, up to 8. Zero is redrawn
+// (it is reserved, as yrs's NonZeroU64).
+func newClientID(bits int) uint64 {
+	if bits < 32 || bits > 53 {
+		bits = 32 // a Doc not built by NewDocWithOptions
+	}
+	var b [8]byte
+	mask := uint64(1)<<bits - 1
 	for {
 		if _, err := rand.Read(b[:]); err != nil {
 			panic("ygo: crypto/rand failed: " + err.Error())
 		}
-		if id := uint64(binary.BigEndian.Uint32(b[:])); id != 0 {
+		if id := binary.BigEndian.Uint64(b[:]) & mask; id != 0 {
 			return id
 		}
 	}
 }
 
-// newClientIDOtherThan returns a new random client ID different from old.
-func newClientIDOtherThan(old uint64) uint64 {
+// newClientIDOtherThan returns a new random client ID of the given width
+// different from old.
+func newClientIDOtherThan(old uint64, bits int) uint64 {
 	for {
-		if id := newClientID(); id != old {
+		if id := newClientID(bits); id != old {
 			return id
 		}
 	}

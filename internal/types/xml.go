@@ -1,11 +1,9 @@
 package types
 
 import (
-	"sort"
-	"strings"
-
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/jsview"
 	"github.com/Deln0r/ygo/internal/utf16"
 )
 
@@ -74,25 +72,19 @@ func (f *XmlFragment) Range(fn func(idx uint64, child any) bool) {
 	rangeXmlChildren(f.branch, fn)
 }
 
-// ToString renders the fragment as an XML-like string by
-// concatenating child renderings. Attribute keys are sorted
-// ascending for deterministic output (tests and snapshots compare
-// stable strings).
-func (f *XmlFragment) ToString() string {
-	var sb strings.Builder
-	f.Range(func(_ uint64, child any) bool {
-		sb.WriteString(stringifyXmlChild(child))
-		return true
-	})
-	return sb.String()
-}
+// ToString is yjs's YXmlFragment.toString: each child's toString,
+// joined (an element as XmlElement.ToString writes it, a text as
+// XmlText.ToXMLString). Where yjs throws (a null child, an object value
+// with its own toString key) it writes what String() gives a null or a
+// plain object and goes on.
+func (f *XmlFragment) ToString() string { return jsview.ToString(f.branch) }
 
 // XmlElement is an XML element — a tag name (NodeName), an
 // attribute map (Map-like), and a list of children (Array-like) —
 // all backed by the same Branch.
 //
-// Attributes are stored as map-keyed Items with ContentAny string
-// values. Children are stored as positional Items. The two
+// Attributes are stored as map-keyed Items, as yjs typeMapSet stores
+// them: a string (SetAttribute) or any value SetAttributeAny takes. Children are stored as positional Items. The two
 // surfaces (map and positional) coexist on the same Branch because
 // they use disjoint fields (branch.Map vs branch.Start).
 type XmlElement struct {
@@ -124,8 +116,10 @@ func (e *XmlElement) NodeName() string { return e.branch.Name }
 // Length returns the number of live children.
 func (e *XmlElement) Length() uint64 { return e.branch.BlockLen }
 
-// GetAttribute returns the value of the named attribute. The
-// second return reports whether the attribute is set.
+// GetAttribute returns the value of the named attribute when it is a
+// string. The second return reports whether a string is set: a typed
+// attribute (a number, a boolean, ...) reads as ("", false); read it with
+// GetAttributeAny.
 func (e *XmlElement) GetAttribute(name string) (string, bool) {
 	item, ok := e.branch.Map[utf16.ValidString(name)]
 	if !ok || item.IsDeleted() {
@@ -155,8 +149,9 @@ func (e *XmlElement) RemoveAttribute(txn *doc.TransactionMut, name string) {
 	asMap(e.branch).Delete(txn, name)
 }
 
-// Attributes returns a snapshot of all live attribute (name, value)
-// pairs. Returned map is a copy; mutate freely.
+// Attributes returns a snapshot of the live attributes that hold a
+// string. Returned map is a copy; mutate freely. AttributesAny returns
+// every attribute.
 func (e *XmlElement) Attributes() map[string]string {
 	out := make(map[string]string, len(e.branch.Map))
 	for k, v := range e.branch.Map {
@@ -173,6 +168,66 @@ func (e *XmlElement) Attributes() map[string]string {
 		out[k] = s
 	}
 	return out
+}
+
+// GetAttributeAny returns the named attribute's value whatever its type,
+// as yjs getAttribute reads it: a string, float64, int64, bool, nil (a
+// stored null), Undefined, BigInt, []any, map[string]any, []byte (binary
+// content), or the wrapper of a nested shared type (*XmlElement,
+// *XmlText, *XmlFragment, *Map, *Array, *Text). A subdocument reads as a
+// SubdocRef. The second return reports whether the attribute is set, so a
+// stored null reads as (nil, true).
+func (e *XmlElement) GetAttributeAny(name string) (any, bool) {
+	item, ok := e.branch.Map[utf16.ValidString(name)]
+	if !ok || item.IsDeleted() {
+		return nil, false
+	}
+	return attributeValue(item), true
+}
+
+// SetAttributeAny sets the named attribute to value, as yjs setAttribute
+// does: value is one of the values Map.Set takes, a []byte stored as
+// binary content. Any other value (a nested shared type or a subdocument
+// included, which yjs accepts) panics with an error wrapping
+// ErrUnsupportedValue before the document changes.
+func (e *XmlElement) SetAttributeAny(txn *doc.TransactionMut, name string, value any) {
+	mustWritable("XmlElement.SetAttributeAny", value)
+	asMap(e.branch).set(txn, name, valueContent(value))
+}
+
+// HasAttribute reports whether the named attribute is set, whatever its
+// type (yjs hasAttribute).
+func (e *XmlElement) HasAttribute(name string) bool {
+	item, ok := e.branch.Map[utf16.ValidString(name)]
+	return ok && !item.IsDeleted()
+}
+
+// AttributesAny returns every live attribute with its value as
+// GetAttributeAny reads it (yjs getAttributes). Returned map is a copy.
+func (e *XmlElement) AttributesAny() map[string]any {
+	out := make(map[string]any, len(e.branch.Map))
+	for k, item := range e.branch.Map {
+		if item.IsDeleted() {
+			continue
+		}
+		out[k] = attributeValue(item)
+	}
+	return out
+}
+
+// SubdocRef is the value GetAttributeAny and AttributesAny give for an
+// attribute that holds a subdocument: its GUID. Open it with the parent
+// document's Subdoc(GUID).
+type SubdocRef struct {
+	GUID string
+}
+
+// attributeValue is the value an attribute item holds (yjs typeMapGet).
+func attributeValue(item *block.Item) any {
+	if item.Content.Kind == block.KindDoc {
+		return SubdocRef{GUID: item.Content.DocGuid}
+	}
+	return extractValue(item.Content)
 }
 
 // InsertXmlElement inserts a new XmlElement child with nodeName at
@@ -209,44 +264,14 @@ func (e *XmlElement) Range(fn func(idx uint64, child any) bool) {
 	rangeXmlChildren(e.branch, fn)
 }
 
-// ToString renders the element as yjs YXmlElement.toString does:
-//
-//	<nodename attr1="value1" attr2="value2">...children...</nodename>
-//
-// The tag is lower-cased, an empty element still gets a closing tag
-// (never self-closing), and attribute keys are sorted. Attribute
-// values are inlined without escaping, as in yjs; an HTML encoder
-// would escape them.
-func (e *XmlElement) ToString() string {
-	var sb strings.Builder
-	name := strings.ToLower(e.branch.Name)
-	sb.WriteString("<")
-	sb.WriteString(name)
-
-	attrs := e.Attributes()
-	keys := make([]string, 0, len(attrs))
-	for k := range attrs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		sb.WriteString(" ")
-		sb.WriteString(k)
-		sb.WriteString(`="`)
-		sb.WriteString(attrs[k])
-		sb.WriteString(`"`)
-	}
-
-	sb.WriteString(">")
-	e.Range(func(_ uint64, child any) bool {
-		sb.WriteString(stringifyXmlChild(child))
-		return true
-	})
-	sb.WriteString("</")
-	sb.WriteString(name)
-	sb.WriteString(">")
-	return sb.String()
-}
+// ToString is yjs's YXmlElement.toString: the tag lower-cased, the
+// attributes in UTF-16 order of their names, each written name="value"
+// with the value as JavaScript's String() gives it (2, true, null,
+// undefined, 1,2 for an array, [object Object] for an object) and not
+// escaped, then the children as XmlFragment.ToString writes them, and a
+// closing tag even when empty. An attribute named __proto__ holding an
+// object adds that object's keys, as the prototype it becomes in yjs.
+func (e *XmlElement) ToString() string { return jsview.ToString(e.branch) }
 
 // XmlText is rich-text content within an XML tree. Embeds the
 // regular Text wrapper, so every Insert / InsertWithAttributes /
@@ -265,9 +290,15 @@ func NewXmlText(branch *block.Branch) *XmlText {
 	return &XmlText{Text: Text{branch: branch}}
 }
 
-// ToString returns the underlying text — alias for Text.String()
-// kept for parity with XmlElement/XmlFragment ToString.
+// ToString returns the plain text, as Text.String does. ToXMLString
+// gives yjs's YXmlText.toString, with the formats as tags.
 func (x *XmlText) ToString() string { return x.String() }
+
+// ToXMLString is yjs's YXmlText.toString: each run of the delta wrapped
+// in a tag per format (<bold>, <link href="...">), tags and their
+// attributes in UTF-16 order. XmlElement and XmlFragment ToString write
+// their text children this way.
+func (x *XmlText) ToXMLString() string { return jsview.ToString(x.branch) }
 
 // asArray and asMap are tiny adapters that let XML wrappers reuse
 // the Array and Map machinery on their own Branch. The XML
@@ -341,18 +372,4 @@ func wrapXmlContent(c block.Content) any {
 		return &XmlText{Text: Text{branch: c.Branch}}
 	}
 	return extractValueAt(c, 0)
-}
-
-// stringifyXmlChild formats one wrapped XML child for the ToString
-// output. Unknown types render as the empty string.
-func stringifyXmlChild(child any) string {
-	switch c := child.(type) {
-	case *XmlElement:
-		return c.ToString()
-	case *XmlText:
-		return c.ToString()
-	case *XmlFragment:
-		return c.ToString()
-	}
-	return ""
 }

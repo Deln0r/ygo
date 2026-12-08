@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Deln0r/ygo/internal/anyval"
+	"github.com/Deln0r/ygo/internal/jsview"
 )
 
 // SignatureHeader is the request header that carries the body's
@@ -377,7 +378,7 @@ func answerContext(answer any) map[string]any {
 			out[itoa(i)] = v
 		}
 	case string:
-		for i, u := range stringUnits(x) {
+		for i, u := range jsview.StringUnits(x) {
 			s := u.(string)
 			if s == "" {
 				// The second unit of a pair: JavaScript holds it alone.

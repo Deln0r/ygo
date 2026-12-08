@@ -483,7 +483,7 @@ func (t *TransactionMut) commitLocked() {
 	// was opened under does not matter.
 	if !t.Local {
 		if id := t.doc.ClientID(); t.afterState[id] != t.beforeState[id] {
-			t.doc.clientID.Store(newClientIDOtherThan(id))
+			t.doc.clientID.Store(newClientIDOtherThan(id, t.doc.clientIDBits))
 		}
 	}
 	// Update events last, as yjs emits 'update' / 'updateV2' after GC

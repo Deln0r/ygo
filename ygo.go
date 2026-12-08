@@ -92,6 +92,9 @@ type (
 	XmlFragment = types.XmlFragment
 	XmlElement  = types.XmlElement
 	XmlText     = types.XmlText
+	// SubdocRef is what XmlElement.GetAttributeAny reads for an attribute
+	// holding a subdocument: its GUID.
+	SubdocRef = types.SubdocRef
 
 	// Attrs is the format-attribute map used by Text's rich-text
 	// API and DeltaOp. Keys are arbitrary strings; values are
@@ -628,6 +631,13 @@ var ErrUpdateTooDense = encoding.ErrUpdateTooDense
 // anything changes. yjs throws on insertEmbed(undefined). An undefined embed
 // a peer sent (V2) stays in the document and reads as Undefined{}.
 var ErrUndefinedEmbed = types.ErrUndefinedEmbed
+
+// ErrUnsupportedValue is wrapped by the panic of Map.Set, Array.Insert,
+// InsertRange, Push and XmlElement.SetAttributeAny for a value lib0 Any
+// cannot write (a []string, a uint64, a struct, a shared type, ...),
+// raised before the document changes, where yjs throws "Unexpected
+// content type". Recover it with errors.Is.
+var ErrUnsupportedValue = anyval.ErrUnsupported
 
 // ValidateUpdate returns an error unless raw is a well-formed V1 update that
 // is consumed in its entirety, WITHOUT integrating it into any document. Use

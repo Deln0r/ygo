@@ -60,6 +60,7 @@ func (a *Array) Push(txn *doc.TransactionMut, values ...any) {
 	if len(values) == 0 {
 		return
 	}
+	mustWritableValues("Array.Push", values)
 	last, _ := startFromMarker(a.branch, a.Len())
 	if last == nil {
 		last = a.branch.Start
@@ -70,9 +71,15 @@ func (a *Array) Push(txn *doc.TransactionMut, values ...any) {
 	a.insertBetween(txn, a.Len(), last, nil, values)
 }
 
-// InsertRange inserts every value at idx in order, packed into a
-// single ContentAny Item with Len == len(values). Per types-array.md
-// finding 3, this matches yrs's RangePrelim squash-on-insert.
+// InsertRange inserts every value at idx in order, as yjs
+// typeListInsertGenericsAfter does: consecutive values packed into one
+// ContentAny item, each []byte in a ContentBinary item of its own.
+//
+// The values are those Map.Set takes. Any other value panics with an error
+// wrapping ErrUnsupportedValue before the document changes, nothing of the
+// slice inserted (yjs keeps the values packed before a value it rejects,
+// except before an undefined). ygo writes Undefined and BigInt at the top
+// of the slice, which yjs rejects there and reads from a peer.
 //
 // Mid-block inserts trigger Store.SplitBlock to materialize a clean
 // boundary at idx.
@@ -80,6 +87,7 @@ func (a *Array) InsertRange(txn *doc.TransactionMut, idx uint64, values []any) {
 	if len(values) == 0 {
 		return
 	}
+	mustWritableValues("Array.InsertRange", values)
 
 	left, right := findInsertPosition(a.branch, txn, idx)
 	a.insertBetween(txn, idx, left, right, values)
@@ -103,12 +111,52 @@ func validValues(values []any) []any {
 	return out
 }
 
-// insertBetween integrates values as one item between left and right,
-// at user index idx (for the search markers). An idx past the end is
-// recorded as Len, where the item lands.
+// mustWritableValues is mustWritable for each of values, all of them
+// checked before the caller changes anything.
+func mustWritableValues(op string, values []any) {
+	for _, v := range values {
+		mustWritable(op, v)
+	}
+}
+
+// insertBetween integrates values between left and right, at user index
+// idx (for the search markers), as yjs typeListInsertGenericsAfter does:
+// each run of values that are not []byte in one ContentAny item, each
+// []byte in a ContentBinary item, every item after the one before it. An
+// idx past the end is recorded as Len, where the items land.
 func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *block.Item, values []any) {
 	idx = min(idx, a.Len())
+	start := 0
+	for i, v := range values {
+		b, ok := v.([]byte)
+		if !ok {
+			continue
+		}
+		if start < i {
+			left = a.insertItem(txn, idx, left, right, anyContent(values[start:i]))
+			idx += uint64(i - start)
+		}
+		left = a.insertItem(txn, idx, left, right, valueContent(b))
+		idx++
+		start = i + 1
+	}
+	if start < len(values) {
+		a.insertItem(txn, idx, left, right, anyContent(values[start:]))
+	}
+}
+
+// anyContent packs values into one ContentAny, anyval.Valid applied to
+// each (the caller's slice is not modified).
+func anyContent(values []any) block.Content {
 	values = validValues(values)
+	anys := make([]block.Any, len(values))
+	copy(anys, values)
+	return block.Content{Kind: block.KindAny, Anys: anys}
+}
+
+// insertItem integrates one item of content between left and right at
+// user index idx and returns it, the left neighbour of what follows.
+func (a *Array) insertItem(txn *doc.TransactionMut, idx uint64, left, right *block.Item, content block.Content) *block.Item {
 	var origin, rightOrigin *block.ID
 	if left != nil {
 		lid := left.LastID()
@@ -124,17 +172,14 @@ func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *
 	clientID := txn.Doc().ClientID()
 	clock := txn.Store().GetClock(clientID)
 
-	anys := make([]block.Any, len(values))
-	copy(anys, values)
-
 	item := &block.Item{
 		ID:          block.ID{Client: clientID, Clock: clock},
-		Len:         uint64(len(values)),
+		Len:         content.Len(block.OffsetUtf16),
 		Origin:      origin,
 		Left:        left,
 		RightOrigin: rightOrigin,
 		Right:       right,
-		Content:     block.Content{Kind: block.KindAny, Anys: anys},
+		Content:     content,
 		Parent:      block.Parent{Kind: block.ParentBranch, Branch: a.branch},
 		// ParentSub: nil — positional, not map-key.
 		Flags: block.FlagCountable,
@@ -143,7 +188,7 @@ func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *
 	txn.Store().PushBlock(item)
 	if dropped := item.IntegrateTracked(txn); dropped {
 		txn.Delete(item)
-		return
+		return item
 	}
 	// Shift markers past the insertion point so they keep pointing
 	// at the right user-facing index.
@@ -151,6 +196,7 @@ func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *
 	// Remember the just-inserted item so the next call near idx
 	// short-circuits the walk.
 	rememberMarker(a.branch, item, idx)
+	return item
 }
 
 // Get returns the value at idx, or nil if idx is out of range or

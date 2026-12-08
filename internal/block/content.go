@@ -161,7 +161,10 @@ func (c Content) Copy() Content {
 		out.JSONStrs = append([]string(nil), c.JSONStrs...)
 	}
 	if c.Bytes != nil {
-		out.Bytes = append([]byte(nil), c.Bytes...)
+		// make, not append to nil: an empty buffer stays a non-nil one
+		// (yjs's Uint8Array(0), which renders as {} where nil is null).
+		out.Bytes = make([]byte, len(c.Bytes))
+		copy(out.Bytes, c.Bytes)
 	}
 	if c.DocOpts != nil {
 		m := make(map[string]any, len(c.DocOpts))
