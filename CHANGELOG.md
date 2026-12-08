@@ -21,6 +21,8 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-08
+
 ### Added
 
 - **What a document holds that it cannot integrate yet:** `ygo.Pending(d)` (`PendingStats`: the structs and delete ranges queued and the clients they wait on, ascending, as reearth/ygo's `Doc.PendingStats` reports them) and `ygo.PendingUpdate(d)` / `PendingUpdateV2(d)` (the queue as one update: yjs's `pendingStructs.update` and `pendingDs` merged as `mergeUpdatesV2` merges them, an empty update first). The length of the update measures what a peer left waiting, for a server that bounds it. Call them after `ApplyUpdate` returns.
@@ -28,6 +30,12 @@ listed in the core's entries.
 ### Tests
 
 - The 84 pending state and pending merge scenarios record yjs's queue after their updates (`testdata/gen/pending-of.mjs`); `PendingUpdate`, `PendingUpdateV2` and `Pending` are checked against it after V1 and V2 replays, byte for byte, with two new scenarios written by hand (touching delete ranges, a zero-length item at clock 0 waiting on another client). A cyclic history no yjs writer produces is pinned where ygo keeps more than yjs.
+- `TestHocuspocusAwarenessBackplaneAndSweep` took the first awareness message after the relay for the sweep's removal; on a slow runner another one comes first. A CI flake, fixed in the test.
+- 8 mutation controls, each caught.
+
+### Known and not fixed
+
+- docs/tech-debt.md, "What a document cannot integrate yet (1.65.0)": the update is the merged form, not yjs's raw buffers; a cyclic history no yjs writer produces leaves more in ygo's queue; gomobile has no accessor yet.
 
 ## [1.64.1] - 2026-12-08
 
@@ -3073,6 +3081,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.65.0]: https://github.com/Deln0r/ygo/releases/tag/v1.65.0
 [1.64.1]: https://github.com/Deln0r/ygo/releases/tag/v1.64.1
 [1.64.0]: https://github.com/Deln0r/ygo/releases/tag/v1.64.0
 [1.63.0]: https://github.com/Deln0r/ygo/releases/tag/v1.63.0
