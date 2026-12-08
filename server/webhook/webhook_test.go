@@ -176,10 +176,22 @@ type receiver struct {
 	got    []received
 	answer func(event string, n int) (status int, contentType, body string)
 	arrive chan struct{}
+	// stop is closed when the test ends, before the server closes: an
+	// answer held on a channel (block) lets go then, so a test that
+	// failed does not hang in the server's Close.
+	stop chan struct{}
+}
+
+// block waits for ch, or the end of the test.
+func (r *receiver) block(ch chan struct{}) {
+	select {
+	case <-ch:
+	case <-r.stop:
+	}
 }
 
 func newReceiver(t *testing.T) *receiver {
-	r := &receiver{arrive: make(chan struct{}, 1024)}
+	r := &receiver{arrive: make(chan struct{}, 1024), stop: make(chan struct{})}
 	r.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		body, _ := io.ReadAll(req.Body)
 		var env struct {
@@ -208,6 +220,7 @@ func newReceiver(t *testing.T) *receiver {
 		r.arrive <- struct{}{}
 	}))
 	t.Cleanup(r.Close)
+	t.Cleanup(func() { close(r.stop) }) // runs first
 	return r
 }
 
@@ -615,9 +628,9 @@ func TestRetries(t *testing.T) {
 	t.Run("a newer window supersedes", func(t *testing.T) {
 		rcv := newReceiver(t)
 		release := make(chan struct{})
-		rcv.answer = func(_ string, n int) (int, string, string) {
-			if n == 1 {
-				<-release
+		rcv.answer = func(event string, n int) (int, string, string) {
+			if event == "change" && n == 1 {
+				rcv.block(release)
 				return 503, "", ""
 			}
 			return 200, "", ""
@@ -629,26 +642,30 @@ func TestRetries(t *testing.T) {
 		c := dial(t, url+"/doc")
 		e := newEditor(1)
 		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
-		waitFor(t, func() bool { return len(rcv.events("change")) == 1 && len(rcv.events("update")) == 1 })
+		rcv.wait(t, "change", 1)
+		// The first change is in flight; its update and the second
+		// window wait behind it: one update holding both, one change.
 		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
 		waitFor(t, func() bool { return w.queued("doc", Change) == 1 && w.queued("doc", Update) == 1 })
 		close(release)
+		// The failed change is moot; the lane backs off once, then sends.
+		waitPending(t, clk, 1)
+		clk.add(time.Second)
 		changes := rcv.wait(t, "change", 2)
-		updates := rcv.wait(t, "update", 2)
+		updates := rcv.wait(t, "update", 1)
 		if !strings.Contains(documentOf(t, changes[1].body), "second") {
 			t.Fatal("the second change request lacks the second paragraph")
 		}
 		waitFor(t, func() bool { return w.lanesIdle() })
-		if n := len(rcv.events("change")); n != 2 || clk.pending() != 0 {
-			t.Fatalf("%d change requests, %d timers: the failed one was retried", n, clk.pending())
+		if n := len(rcv.events("change")); n != 2 {
+			t.Fatalf("%d change requests: the failed one was retried", n)
 		}
-		// The failed update's bytes went with the next one.
 		var env struct {
 			Payload struct {
 				Update string `json:"update"`
 			} `json:"payload"`
 		}
-		_ = json.Unmarshal(updates[1].body, &env)
+		_ = json.Unmarshal(updates[0].body, &env)
 		raw, _ := base64.StdEncoding.DecodeString(env.Payload.Update)
 		got := ygo.NewDoc()
 		if err := ygo.ApplyUpdate(got, raw); err != nil {
@@ -658,24 +675,110 @@ func TestRetries(t *testing.T) {
 		state, _ := d.State()
 		d.Close()
 		if string(ygo.EncodeStateAsUpdate(got)) != string(state) {
+			t.Fatal("the update request does not hold both windows")
+		}
+	})
+	t.Run("a failed update goes with the next", func(t *testing.T) {
+		rcv := newReceiver(t)
+		release := make(chan struct{})
+		rcv.answer = func(event string, n int) (int, string, string) {
+			if n == 1 {
+				rcv.block(release)
+				return 500, "", ""
+			}
+			return 200, "", ""
+		}
+		w, _ := New(Config{URL: rcv.URL, Debounce: -1, Events: []Event{Update}})
+		clk := newFakeClock()
+		w.clk = clk
+		url, s := startServer(t, w, server.Options{})
+		c := dial(t, url+"/doc")
+		e := newEditor(1)
+		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
+		rcv.wait(t, "update", 1)
+		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
+		waitFor(t, func() bool { return w.queued("doc", Update) == 1 })
+		close(release)
+		waitPending(t, clk, 1)
+		clk.add(time.Second)
+		got := rcv.wait(t, "update", 2)
+		var env struct {
+			Payload struct {
+				Update string `json:"update"`
+			} `json:"payload"`
+		}
+		_ = json.Unmarshal(got[1].body, &env)
+		raw, _ := base64.StdEncoding.DecodeString(env.Payload.Update)
+		check := ygo.NewDoc()
+		if err := ygo.ApplyUpdate(check, raw); err != nil {
+			t.Fatal(err)
+		}
+		d, _ := s.OpenDocument(context.Background(), "doc")
+		state, _ := d.State()
+		d.Close()
+		if string(ygo.EncodeStateAsUpdate(check)) != string(state) {
 			t.Fatal("the update request after a failed one does not hold both")
+		}
+	})
+	t.Run("a newer window during the wait", func(t *testing.T) {
+		rcv := newReceiver(t)
+		rcv.answer = func(event string, n int) (int, string, string) {
+			if n == 1 {
+				return 503, "", ""
+			}
+			return 200, "", ""
+		}
+		w, _ := New(Config{URL: rcv.URL, Debounce: -1})
+		clk := newFakeClock()
+		w.clk = clk
+		url, _ := startServer(t, w, server.Options{})
+		c := dial(t, url+"/doc")
+		e := newEditor(1)
+		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
+		rcv.wait(t, "change", 1)
+		waitPending(t, clk, 1) // waiting to retry
+		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
+		// The newer change ends the wait and makes the first moot; the
+		// lane backs off once before sending it.
+		waitPending(t, clk, 1)
+		waitFor(t, func() bool { return w.queued("doc", Change) == 1 })
+		clk.add(time.Second)
+		got := rcv.wait(t, "change", 2)
+		if !strings.Contains(documentOf(t, got[1].body), "second") {
+			t.Fatal("the request after the wait is not the newer change")
+		}
+		waitFor(t, func() bool { return w.lanesIdle() })
+		if n := len(rcv.events("change")); n != 2 {
+			t.Fatalf("%d change requests, want the failed one and the newer one", n)
 		}
 	})
 }
 
+// queued is how many requests of event wait in doc's lane.
 func (w *Webhook) queued(doc string, e Event) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if l := w.lanes[laneKey{doc, e}]; l != nil {
-		return len(l.queue)
+	n := 0
+	if l := w.lanes[doc]; l != nil {
+		for _, d := range l.queue {
+			if d.event == e {
+				n++
+			}
+		}
 	}
-	return 0
+	return n
 }
 
+// lanesIdle reports that no lane has a request queued or in flight.
 func (w *Webhook) lanesIdle() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return len(w.lanes) == 0
+	for _, l := range w.lanes {
+		if l.busy || len(l.queue) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // TestConnect: the connect request decides: a JSON object answer is
@@ -760,6 +863,22 @@ func TestConnect(t *testing.T) {
 			break
 		}
 	}
+	// An application's OnConnect (not the Context form) runs first too.
+	w2, _ := New(Config{URL: rcv.URL, Events: []Event{Connect}})
+	before := len(rcv.events("connect"))
+	url2, _ := startServer(t, w2, server.Options{OnConnect: func(_, _ string, r *http.Request) error {
+		return errors.New("the application says no")
+	}})
+	ws, _, err = websocket.Dial(ctx2, url2+"/doc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = ws.Read(ctx2); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Fatalf("refused by the application's OnConnect: %v", err)
+	}
+	if n := len(rcv.events("connect")); n != before {
+		t.Fatalf("a connect request went for a connection the application's OnConnect refused")
+	}
 	var r error = refusal{cause: errors.New("x")}
 	if !errors.Is(r, ErrForbidden) || r.Error() != "Forbidden" {
 		t.Fatal("refusal is not ErrForbidden")
@@ -811,9 +930,19 @@ func TestCluster(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // A's copy loads with B's edit over the Backplane or not: either way A's change comes after
 	a.send(t, syncpkg.EncodeSyncUpdate(ub))
 	a.send(t, syncpkg.EncodeSyncUpdate(ea.paragraph("from a")))
-	got := rcvA.wait(t, "change", 1)
-	last := got[len(got)-1]
-	if doc := documentOf(t, last.body); !strings.Contains(doc, "from a") || !strings.Contains(doc, "from b") {
+	// A may first send B's paragraph (when its copy loaded before it
+	// came over the Backplane); its own change comes after, holding both.
+	var doc string
+	waitFor(t, func() bool {
+		for _, g := range rcvA.events("change") {
+			if d := documentOf(t, g.body); strings.Contains(d, "from a") {
+				doc = d
+				return true
+			}
+		}
+		return false
+	})
+	if !strings.Contains(doc, "from b") {
 		t.Fatalf("A's document %s", doc)
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -921,5 +1050,151 @@ func TestChange_LatestCopy(t *testing.T) {
 	got := rcv.wait(t, "change", 1)
 	if doc := documentOf(t, got[0].body); !strings.Contains(doc, "second copy") || strings.Contains(doc, "first copy") {
 		t.Fatalf("document %s, want the second copy's", doc)
+	}
+}
+
+// TestConnect_Answers: a connect answer is read as fetch reads it (a
+// byte order mark dropped, UTF-8 decoded); an answer past 1 MiB or JSON
+// that does not parse refuses the connection.
+func TestConnect_Answers(t *testing.T) {
+	var answer atomic.Value
+	rcv := newReceiver(t)
+	rcv.answer = func(string, int) (int, string, string) {
+		a := answer.Load().([2]string)
+		return 200, a[0], a[1]
+	}
+	w, _ := New(Config{URL: rcv.URL, Events: []Event{Connect}})
+	for _, c := range []struct {
+		ctype, body string
+		want        any
+		refused     bool
+	}{
+		{"application/json", "\xef\xbb\xbf{\"role\":\"editor\"}", map[string]any{"role": "editor"}, false},
+		{"text/plain", "\xef\xbb\xbfok", "ok", false},
+		{"text/plain", "caf\xe9", "caf�", false},
+		{"application/json", "", "", false},
+		{"application/json", "{not json", nil, true},
+		{"application/json", "{}" + strings.Repeat(" ", 1<<20), nil, true},
+		{"text/plain", strings.Repeat("x", 1<<20), strings.Repeat("x", 1<<20), false},
+	} {
+		answer.Store([2]string{c.ctype, c.body})
+		got, err := w.connect(server.ConnectInfo{DocName: "d"})
+		if c.refused {
+			if !errors.Is(err, ErrForbidden) {
+				t.Errorf("%q: %v, want a refusal", c.body[:min(len(c.body), 20)], err)
+			}
+			continue
+		}
+		if err != nil || !jsonEqual(got, c.want) {
+			t.Errorf("%q: %v %v, want %v", c.body[:min(len(c.body), 20)], got, err, c.want)
+		}
+	}
+}
+
+func jsonEqual(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}
+
+// TestLane_BackoffAndOrder: after a failure the document's next request
+// waits the backoff, also a newer window's (a receiver that is down is
+// not sent every window at once); a disconnect waits for the change in
+// flight before it.
+func TestLane_BackoffAndOrder(t *testing.T) {
+	rcv := newReceiver(t)
+	release := make(chan struct{})
+	rcv.answer = func(event string, n int) (int, string, string) {
+		switch {
+		case event == "change" && n == 1:
+			return 503, "", ""
+		case event == "change" && n == 2:
+			rcv.block(release)
+		}
+		return 200, "", ""
+	}
+	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Retries: -1, Events: []Event{Change, Disconnect}})
+	clk := newFakeClock()
+	w.clk = clk
+	url, _ := startServer(t, w, server.Options{})
+	c := dial(t, url+"/doc")
+	e := newEditor(1)
+	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
+	rcv.wait(t, "change", 1)
+	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
+	waitPending(t, clk, 1)
+	time.Sleep(20 * time.Millisecond)
+	if n := len(rcv.events("change")); n != 1 {
+		t.Fatalf("%d change requests before the backoff ended", n)
+	}
+	clk.add(time.Second)
+	rcv.wait(t, "change", 2) // in flight, held
+	_ = c.ws.Close(websocket.StatusNormalClosure, "")
+	waitFor(t, func() bool { return w.queued("doc", Disconnect) == 1 })
+	time.Sleep(20 * time.Millisecond)
+	if n := len(rcv.events("disconnect")); n != 0 {
+		t.Fatal("the disconnect went while the change before it was in flight")
+	}
+	close(release)
+	rcv.wait(t, "disconnect", 1)
+}
+
+// TestUpdates_CarriedAttempts: a failed update's bytes go with the next
+// update together with the attempts they took, so a receiver that keeps
+// failing makes them run out instead of carrying them for ever.
+func TestUpdates_CarriedAttempts(t *testing.T) {
+	rcv := newReceiver(t)
+	gate := make(chan struct{}, 8)
+	rcv.answer = func(string, int) (int, string, string) {
+		rcv.block(gate)
+		return 500, "", ""
+	}
+	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Retries: 1, Events: []Event{Update}})
+	clk := newFakeClock()
+	w.clk = clk
+	url, _ := startServer(t, w, server.Options{})
+	c := dial(t, url+"/doc")
+	e := newEditor(1)
+	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
+	rcv.wait(t, "update", 1)
+	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
+	waitFor(t, func() bool { return w.queued("doc", Update) == 1 })
+	gate <- struct{}{} // the first fails: carried, one attempt spent
+	waitPending(t, clk, 1)
+	clk.add(time.Second)
+	rcv.wait(t, "update", 2)
+	gate <- struct{}{} // the second fails: its two attempts are spent
+	waitFor(t, func() bool { return w.lanesIdle() })
+	clk.add(time.Hour)
+	if n := len(rcv.events("update")); n != 2 {
+		t.Fatalf("%d update requests, want 2", n)
+	}
+}
+
+// TestShutdown: the sequence the package documents sends the last
+// change and the disconnect of a client still connected: each document
+// closed with force (its connections leave through the hooks), the
+// server closed, then the webhook.
+func TestShutdown(t *testing.T) {
+	rcv := newReceiver(t)
+	w, _ := New(Config{URL: rcv.URL, Debounce: time.Hour, Events: []Event{Change, Disconnect}})
+	url, s := startServer(t, w, server.Options{})
+	c := dial(t, url+"/doc")
+	c.send(t, syncpkg.EncodeSyncUpdate(newEditor(1).paragraph("x")))
+	waitFor(t, func() bool { return w.windowGen("doc") == 1 })
+	ctx := context.Background()
+	for _, d := range s.Stats().Docs {
+		if err := s.CloseDocument(ctx, d.Name, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(rcv.events("change")) != 1 || len(rcv.events("disconnect")) != 1 {
+		t.Fatalf("change %d, disconnect %d, want both", len(rcv.events("change")), len(rcv.events("disconnect")))
 	}
 }

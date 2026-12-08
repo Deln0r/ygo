@@ -1148,7 +1148,11 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	accepted := s.opts.OnConnect == nil && s.opts.OnConnectContext == nil
 	c.request = r
 	defer func() {
-		pre := c.queue.terminalCause()       // before the release sets its own
+		pre := c.queue.terminalCause() // before the release sets its own
+		// Counted before the connection leaves conns, so CloseDocument,
+		// which waits for conns to empty, sees it and waits for its hooks.
+		state.leaving.Add(1)
+		defer state.leaving.Done()
 		s.releaseConn(r.Context(), state, c) // joins the writer
 		if accepted {
 			c.logClosed(c.endCause(pre))
@@ -1239,6 +1243,12 @@ type docState struct {
 	// lastWhole is when a connection's update last tried that (monoNow),
 	// so an outage costs one whole-document encoding a second.
 	lastWhole atomic.Int64
+
+	// leaving counts the connections of this copy between their removal
+	// from conns and the end of their disconnect hooks: CloseDocument
+	// waits for them, so the hooks of the connections it closed have run
+	// when it returns.
+	leaving sync.WaitGroup
 
 	// outQueue holds the changes this copy made while applying Backplane
 	// messages (follow-ups' updates) until its outbox goroutine has

@@ -9,6 +9,7 @@
   {
    "name": "a paragraph (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e907010b48656c6c6f20776f726c6400"
@@ -18,11 +19,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}}"
   },
   {
    "name": "a paragraph (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e907010b48656c6c6f20776f726c6400"
@@ -32,11 +35,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}}"
   },
   {
    "name": "tiptap-like: heading, marks, link, list, code block (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "010fe9070007010764656661756c74030768656164696e670700e90700062800e90700056c6576656c017d0187e9070003097061726167726170680700e907030687e90703030a62756c6c65744c6973740700e9070503086c6973744974656d0700e9070603097061726167726170680700e907070687e9070603086c6973744974656d0700e9070903097061726167726170680700e9070a0687e907050309636f6465426c6f636b0700e9070c062800e9070c086c616e6775616765017702676f00",
     "0112e9070f0400e90701055469746c650400e9070406706c61696e2086e9071904626f6c64027b7d84e9071a04626f6c6486e9071e04626f6c64046e756c6cc4e9071ee9071f0120c6e90720e9071f066974616c6963027b7dc4e90721e9071f04626f7468c6e90725e9071f066974616c6963046e756c6cc4e90725e90726012086e9071f046c696e6b6d7b2268726566223a2268747470733a2f2f6578616d706c652e636f6d2f3f613d3126623d3c323e222c22746172676574223a225f626c616e6b222c2272656c223a226e6f6f70656e6572206e6f7265666572726572206e6f666f6c6c6f77222c22636c617373223a6e756c6c7d84e90728046c696e6b86e9072c046c696e6b046e756c6c0400e90708036f6e650600e9070b04636f6465027b7d84e907310374776f86e9073404636f6465046e756c6c0400e9070d0778203a3d20310a00"
@@ -46,11 +51,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}}"
   },
   {
    "name": "tiptap-like: heading, marks, link, list, code block (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "010fe9070007010764656661756c74030768656164696e670700e90700062800e90700056c6576656c017d0187e9070003097061726167726170680700e907030687e90703030a62756c6c65744c6973740700e9070503086c6973744974656d0700e9070603097061726167726170680700e907070687e9070603086c6973744974656d0700e9070903097061726167726170680700e9070a0687e907050309636f6465426c6f636b0700e9070c062800e9070c086c616e6775616765017702676f00",
     "0112e9070f0400e90701055469746c650400e9070406706c61696e2086e9071904626f6c64027b7d84e9071a04626f6c6486e9071e04626f6c64046e756c6cc4e9071ee9071f0120c6e90720e9071f066974616c6963027b7dc4e90721e9071f04626f7468c6e90725e9071f066974616c6963046e756c6cc4e90725e90726012086e9071f046c696e6b6d7b2268726566223a2268747470733a2f2f6578616d706c652e636f6d2f3f613d3126623d3c323e222c22746172676574223a225f626c616e6b222c2272656c223a226e6f6f70656e6572206e6f7265666572726572206e6f666f6c6c6f77222c22636c617373223a6e756c6c7d84e90728046c696e6b86e9072c046c696e6b046e756c6c0400e90708036f6e650600e9070b04636f6465027b7d84e907310374776f86e9073404636f6465046e756c6c0400e9070d0778203a3d20310a00"
@@ -60,11 +67,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}}"
   },
   {
    "name": "attribute values and order (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c7403046e6f646500",
     "010ce907012800e9070001620177107365636f6e642d66697273742d7365742800e907000161017c3fc000002800e9070002313001770374656e2800e90700013201770374776f2800e9070004666c616701782800e90700036f626a017603013177036f6e65017a7d01016175037d017701787e2800e90700036e756c017e2800e90700036e6567017d402800e9070003626967017b444b1ae4d6e2ef502800e9070005736d616c6c017b3e7ad7f29abcaf482800e90700036e616e017b7ff80000000000002800e907000373747201771a61202271756f7465222026203c7461673e20e280a820f09f988000",
@@ -76,11 +85,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}}"
   },
   {
    "name": "attribute values and order (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c7403046e6f646500",
     "010ce907012800e9070001620177107365636f6e642d66697273742d7365742800e907000161017c3fc000002800e9070002313001770374656e2800e90700013201770374776f2800e9070004666c616701782800e90700036f626a017603013177036f6e65017a7d01016175037d017701787e2800e90700036e756c017e2800e90700036e6567017d402800e9070003626967017b444b1ae4d6e2ef502800e9070005736d616c6c017b3e7ad7f29abcaf482800e90700036e616e017b7ff80000000000002800e907000373747201771a61202271756f7465222026203c7461673e20e280a820f09f988000",
@@ -92,11 +103,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}}"
   },
   {
    "name": "an element with no attributes and no children (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030e686f72697a6f6e74616c52756c6500"
    ],
@@ -105,11 +118,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}}"
   },
   {
    "name": "an element with no attributes and no children (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030e686f72697a6f6e74616c52756c6500"
    ],
@@ -118,11 +133,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}}"
   },
   {
    "name": "marks set, removed and restored inside a run (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e907010a6162636465666768696a00",
@@ -136,11 +153,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "marks set, removed and restored inside a run (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e907010a6162636465666768696a00",
@@ -154,11 +173,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "a marker set and removed with no text between (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e9070102616200",
@@ -170,11 +191,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}}"
   },
   {
    "name": "a marker set and removed with no text between (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e9070102616200",
@@ -186,11 +209,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}}"
   },
   {
    "name": "overlapping mark names (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0109e907020600e9070111636f6d6d656e742d2d4162436431322b2f087b226964223a317d86e9070211636f6d6d656e742d2d5a5a5a5a5a5a5a5a087b226964223a327d86e907030a6e6f742d2d73686f7274027b7d86e907040f782d2d746f6f6c6f6e676e616d6531027b7d84e9070509636f6d6d656e74656486e9070e11636f6d6d656e742d2d4162436431322b2f046e756c6c86e9070f11636f6d6d656e742d2d5a5a5a5a5a5a5a5a046e756c6c86e907100a6e6f742d2d73686f7274046e756c6c86e907110f782d2d746f6f6c6f6e676e616d6531046e756c6c00"
@@ -200,11 +225,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "overlapping mark names (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0109e907020600e9070111636f6d6d656e742d2d4162436431322b2f087b226964223a317d86e9070211636f6d6d656e742d2d5a5a5a5a5a5a5a5a087b226964223a327d86e907030a6e6f742d2d73686f7274027b7d86e907040f782d2d746f6f6c6f6e676e616d6531027b7d84e9070509636f6d6d656e74656486e9070e11636f6d6d656e742d2d4162436431322b2f046e756c6c86e9070f11636f6d6d656e742d2d5a5a5a5a5a5a5a5a046e756c6c86e907100a6e6f742d2d73686f7274046e756c6c86e907110f782d2d746f6f6c6f6e676e616d6531046e756c6c00"
@@ -214,11 +241,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "embeds and an embedded element (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0105e907020400e90701076265666f72652086e9070804626f6c64027b7d85e907091e7b22696d616765223a22782e706e67222c2273697a65223a5b312c325d7d86e9070a04626f6c64046e756c6cc4e9070ae9070b0620616674657200",
@@ -229,11 +258,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "embeds and an embedded element (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0105e907020400e90701076265666f72652086e9070804626f6c64027b7d85e907091e7b22696d616765223a22782e706e67222c2273697a65223a5b312c325d7d86e9070a04626f6c64046e756c6cc4e9070ae9070b0620616674657200",
@@ -244,11 +275,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "deleted children and text (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0106e9070007010764656661756c7403097061726167726170680700e907000687e9070003097061726167726170680700e907020687e9070203097061726167726170680700e907040600",
     "0103e907060400e907010566697273740400e90703107365636f6e64207061726167726170680400e9070505746869726400",
@@ -262,11 +295,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}}"
   },
   {
    "name": "deleted children and text (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0106e9070007010764656661756c7403097061726167726170680700e907000687e9070003097061726167726170680700e907020687e9070203097061726167726170680700e907040600",
     "0103e907060400e907010566697273740400e90703107365636f6e64207061726167726170680400e9070505746869726400",
@@ -280,11 +315,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}}"
   },
   {
    "name": "a text directly in the root, and one in an element (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0105e9070007010764656661756c740687e9070003097061726167726170680700e907010687e90702030968617264427265616b87e907030600",
     "0104e907050600e9070004626f6c64027b7d84e9070503746f7086e9070804626f6c64046e756c6c0400e9070202696e00"
@@ -294,11 +331,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}}"
   },
   {
    "name": "a text directly in the root, and one in an element (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0105e9070007010764656661756c740687e9070003097061726167726170680700e907010687e90702030968617264427265616b87e907030600",
     "0104e907050600e9070004626f6c64027b7d84e9070503746f7086e9070804626f6c64046e756c6c0400e9070202696e00"
@@ -308,11 +347,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}}"
   },
   {
    "name": "several roots: fragments, a map, an empty fragment (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e9070104626f647900",
@@ -339,11 +380,13 @@
      "root": "emptied",
      "json": "{\"type\":\"doc\",\"content\":[]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"body\"}]}]},\"title\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A title\"}]}]},\"meta\":{\"type\":\"doc\",\"content\":[]},\"emptied\":{\"type\":\"doc\",\"content\":[]}}"
   },
   {
    "name": "several roots: fragments, a map, an empty fragment (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e9070104626f647900",
@@ -370,11 +413,13 @@
      "root": "emptied",
      "json": "{\"type\":\"doc\",\"content\":[]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"body\"}]}]},\"title\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A title\"}]}]},\"meta\":{\"type\":\"doc\",\"content\":[]},\"emptied\":{\"type\":\"doc\",\"content\":[]}}"
   },
   {
    "name": "a text root (y-prosemirror throws) (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030970617261677261706800",
     "0101e907010401056e6f74657305706c61696e00"
@@ -388,11 +433,13 @@
      "root": "notes",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "a text root (y-prosemirror throws) (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030970617261677261706800",
     "0101e907010401056e6f74657305706c61696e00"
@@ -406,11 +453,13 @@
      "root": "notes",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "an array root (y-prosemirror throws) (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e907000801046c697374027701787d0100"
    ],
@@ -419,11 +468,13 @@
      "root": "list",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "an array root (y-prosemirror throws) (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e907000801046c697374027701787d0100"
    ],
@@ -432,11 +483,13 @@
      "root": "list",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "an xml hook (y-prosemirror throws) (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c740506637573746f6d00",
     "0101e907012800e90700016b0177017600"
@@ -446,11 +499,13 @@
      "root": "default",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "an xml hook (y-prosemirror throws) (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c740506637573746f6d00",
     "0101e907012800e90700016b0177017600"
@@ -460,11 +515,13 @@
      "root": "default",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "a map inside an element (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030666696775726500",
     "0101e907010700e907000100",
@@ -475,11 +532,13 @@
      "root": "default",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "a map inside an element (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030666696775726500",
     "0101e907010700e907000100",
@@ -490,11 +549,13 @@
      "root": "default",
      "error": "Unexpected case"
     }
-   ]
+   ],
+   "fullError": "Unexpected case"
   },
   {
    "name": "two clients set attributes and marks concurrently (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030970617261677261706800",
     "0101e907010700e907000600",
@@ -512,11 +573,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}}"
   },
   {
    "name": "two clients set attributes and marks concurrently (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c74030970617261677261706800",
     "0101e907010700e907000600",
@@ -534,11 +597,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}}"
   },
   {
    "name": "values JavaScript writes its own way (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0103e9070007010764656661756c7403046e6f646587e9070003097061726167726170680700e907010600",
     "0105e907032300e907000362696e030102ff2800e9070005756e646566017f2800e90700066e657374656401760201627501760201797d0101787d0201617602013177036f6e650132770374776f2800e90700095f5f70726f746f5f5f01772064726f7070656420627920746865206f626a6563742061737369676e6d656e742800e907000b636f6e7374727563746f720177046b65707400",
@@ -549,11 +614,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}}"
   },
   {
    "name": "values JavaScript writes its own way (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0103e9070007010764656661756c7403046e6f646587e9070003097061726167726170680700e907010600",
     "0105e907032300e907000362696e030102ff2800e9070005756e646566017f2800e90700066e657374656401760201627501760201797d0101787d0201617602013177036f6e650132770374776f2800e90700095f5f70726f746f5f5f01772064726f7070656420627920746865206f626a6563742061737369676e6d656e742800e907000b636f6e7374727563746f720177046b65707400",
@@ -564,11 +631,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}}"
   },
   {
    "name": "a big integer value (JSON.stringify throws) (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c7403046e6f646500",
     "0101e907012800e90700016e017aab54a98ceb1f0ad200"
@@ -578,11 +647,13 @@
      "root": "default",
      "error": "Do not know how to serialize a BigInt"
     }
-   ]
+   ],
+   "fullError": "Do not know how to serialize a BigInt"
   },
   {
    "name": "a big integer value (JSON.stringify throws) (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0101e9070007010764656661756c7403046e6f646500",
     "0101e907012800e90700016e017aab54a98ceb1f0ad200"
@@ -592,11 +663,13 @@
      "root": "default",
      "error": "Do not know how to serialize a BigInt"
     }
-   ]
+   ],
+   "fullError": "Do not know how to serialize a BigInt"
   },
   {
    "name": "an embedded formatted text and nested elements (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e90701017800",
@@ -608,11 +681,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}}"
   },
   {
    "name": "an embedded formatted text and nested elements (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0101e907020400e90701017800",
@@ -624,11 +699,161 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}}"
+  },
+  {
+   "name": "a ychange attribute, which toDelta clears before a string (gc on)",
+   "gc": true,
+   "v2": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "010be907020600e9070107796368616e6765107b2274797065223a226164646564227d86e9070204626f6c64027b7d84e90703017886e9070407796368616e6765046e756c6c86e9070504626f6c64046e756c6cc6e90704e9070507796368616e6765127b2274797065223a2272656d6f766564227dc6e90707e9070504626f6c64046e756c6cc5e90708e90705097b22696d67223a317dc6e90709e9070507796368616e6765107b2274797065223a226164646564227dc6e9070ae9070504626f6c64027b7dc4e90709e9070a017900"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"img\":1},\"marks\":[{\"type\":\"ychange\",\"attrs\":{\"type\":\"removed\"}}]},{\"type\":\"text\",\"text\":\"y\"}]}]}"
+    }
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"img\":1},\"marks\":[{\"type\":\"ychange\",\"attrs\":{\"type\":\"removed\"}}]},{\"type\":\"text\",\"text\":\"y\"}]}]}}"
+  },
+  {
+   "name": "a ychange attribute, which toDelta clears before a string (gc off)",
+   "gc": false,
+   "v2": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "010be907020600e9070107796368616e6765107b2274797065223a226164646564227d86e9070204626f6c64027b7d84e90703017886e9070407796368616e6765046e756c6c86e9070504626f6c64046e756c6cc6e90704e9070507796368616e6765127b2274797065223a2272656d6f766564227dc6e90707e9070504626f6c64046e756c6cc5e90708e90705097b22696d67223a317dc6e90709e9070507796368616e6765107b2274797065223a226164646564227dc6e9070ae9070504626f6c64027b7dc4e90709e9070a017900"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"img\":1},\"marks\":[{\"type\":\"ychange\",\"attrs\":{\"type\":\"removed\"}}]},{\"type\":\"text\",\"text\":\"y\"}]}]}"
+    }
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"img\":1},\"marks\":[{\"type\":\"ychange\",\"attrs\":{\"type\":\"removed\"}}]},{\"type\":\"text\",\"text\":\"y\"}]}]}}"
+  },
+  {
+   "name": "an undefined format value (V2; y-prosemirror throws) (gc on)",
+   "gc": true,
+   "v2": true,
+   "updates": [
+    "00010003e90f000100000107131064656661756c747061726167726170680709030100000203060001020000",
+    "000300030103e90f040403010602000706008600840086130d6d626f6c646162636d626f6c640104030104010000000105027f76007e7e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Cannot convert undefined or null to object"
+    }
+   ],
+   "fullError": "Cannot convert undefined or null to object"
+  },
+  {
+   "name": "an undefined format value (V2; y-prosemirror throws) (gc off)",
+   "gc": false,
+   "v2": true,
+   "updates": [
+    "00010003e90f000100000107131064656661756c747061726167726170680709030100000203060001020000",
+    "000300030103e90f040403010602000706008600840086130d6d626f6c646162636d626f6c640104030104010000000105027f76007e7e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Cannot convert undefined or null to object"
+    }
+   ],
+   "fullError": "Cannot convert undefined or null to object"
+  },
+  {
+   "name": "a root named __proto__ and one named 0 (gc on)",
+   "gc": true,
+   "v2": false,
+   "updates": [
+    "0101e907000701095f5f70726f746f5f5f030970617261677261706800",
+    "0102e9070107010130030768656164696e672800e90701056c6576656c017d0300",
+    "0101e9070307010764656661756c74030970617261677261706800"
+   ],
+   "roots": [
+    {
+     "root": "__proto__",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    },
+    {
+     "root": "0",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":3}}]}"
+    },
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    }
+   ],
+   "full": "{\"0\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":3}}]},\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}}"
+  },
+  {
+   "name": "a root named __proto__ and one named 0 (gc off)",
+   "gc": false,
+   "v2": false,
+   "updates": [
+    "0101e907000701095f5f70726f746f5f5f030970617261677261706800",
+    "0102e9070107010130030768656164696e672800e90701056c6576656c017d0300",
+    "0101e9070307010764656661756c74030970617261677261706800"
+   ],
+   "roots": [
+    {
+     "root": "__proto__",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    },
+    {
+     "root": "0",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":3}}]}"
+    },
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    }
+   ],
+   "full": "{\"0\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":3}}]},\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}}"
+  },
+  {
+   "name": "an object attribute with its own toString (toString throws) (gc on)",
+   "gc": true,
+   "v2": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020700e907010303626f7800",
+    "0101e907032800e90702016f01760108746f537472696e67770c6e6f742063616c6c61626c6500"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Cannot convert object to primitive value"
+    }
+   ],
+   "fullError": "Cannot convert object to primitive value"
+  },
+  {
+   "name": "an object attribute with its own toString (toString throws) (gc off)",
+   "gc": false,
+   "v2": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020700e907010303626f7800",
+    "0101e907032800e90702016f01760108746f537472696e67770c6e6f742063616c6c61626c6500"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Cannot convert object to primitive value"
+    }
+   ],
+   "fullError": "Cannot convert object to primitive value"
   },
   {
    "name": "random session 1 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -677,11 +902,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 1 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -730,11 +957,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 2 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -782,11 +1011,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}}"
   },
   {
    "name": "random session 2 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -834,11 +1065,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}}"
   },
   {
    "name": "random session 3 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -888,11 +1121,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}}"
   },
   {
    "name": "random session 3 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -942,11 +1177,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}}"
   },
   {
    "name": "random session 4 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -996,11 +1233,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}}"
   },
   {
    "name": "random session 4 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1050,11 +1289,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}}"
   },
   {
    "name": "random session 5 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1098,11 +1339,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 5 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1146,11 +1389,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 6 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1197,11 +1442,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 6 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1248,11 +1495,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 7 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1301,11 +1550,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}}"
   },
   {
    "name": "random session 7 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
@@ -1354,11 +1605,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}}"
   },
   {
    "name": "random session 8 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1405,11 +1658,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 8 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1456,11 +1711,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 9 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1508,11 +1765,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}}"
   },
   {
    "name": "random session 9 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1560,11 +1819,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}}"
   },
   {
    "name": "random session 10 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1613,11 +1874,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}}"
   },
   {
    "name": "random session 10 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1666,11 +1929,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}}"
   },
   {
    "name": "random session 11 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1716,11 +1981,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}}"
   },
   {
    "name": "random session 11 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1766,11 +2033,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}}"
   },
   {
    "name": "random session 12 (gc on)",
    "gc": true,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1818,11 +2087,13 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}}"
   },
   {
    "name": "random session 12 (gc off)",
    "gc": false,
+   "v2": false,
    "updates": [
     "0102e9070007010764656661756c7403097061726167726170680700e907000600",
     "0102e9070287e9070003097061726167726170680700e907020600",
@@ -1870,24 +2141,37 @@
      "root": "default",
      "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}"
     }
-   ]
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}}"
   }
  ],
  "headers": [
   {
-   "raw": "GET /doc-1?token=abc+def&x=%41%zz&x=2&empty=&flag&q=a?b=c HTTP/1.1\r\nHost: collab.example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: a=1\r\nX-Multi: one\r\nSet-Cookie: s=1\r\nUser-Agent: first\r\nCookie: b=2\r\nX-Multi: two\r\nSet-Cookie: s=2\r\nUser-Agent: second\r\nAuthorization: Bearer t\r\nAuthorization: Bearer u\r\nX-Empty:\r\nContent-Type: text/plain\r\nContent-Type: application/json\r\nAccept: a\r\naccept: b\r\nX-CaSe: Mixed\r\nSec-WebSocket-Protocol: p1\r\nSec-WebSocket-Protocol: p2\r\nContent-Length: 0\r\n\r\n",
+   "raw": "R0VUIC9kb2MtMT90b2tlbj1hYmMrZGVmJng9JTQxJXp6Jng9MiZlbXB0eT0mZmxhZyZxPWE/Yj1jIEhUVFAvMS4xDQpIb3N0OiBjb2xsYWIuZXhhbXBsZS5jb20NClVwZ3JhZGU6IHdlYnNvY2tldA0KQ29ubmVjdGlvbjogVXBncmFkZQ0KQ29va2llOiBhPTENClgtTXVsdGk6IG9uZQ0KU2V0LUNvb2tpZTogcz0xDQpVc2VyLUFnZW50OiBmaXJzdA0KQ29va2llOiBiPTINClgtTXVsdGk6IHR3bw0KU2V0LUNvb2tpZTogcz0yDQpVc2VyLUFnZW50OiBzZWNvbmQNCkF1dGhvcml6YXRpb246IEJlYXJlciB0DQpBdXRob3JpemF0aW9uOiBCZWFyZXIgdQ0KWC1FbXB0eToNCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQpBY2NlcHQ6IGENCmFjY2VwdDogYg0KWC1DYVNlOiBNaXhlZA0KU2VjLVdlYlNvY2tldC1Qcm90b2NvbDogcDENClNlYy1XZWJTb2NrZXQtUHJvdG9jb2w6IHAyDQpDb250ZW50LUxlbmd0aDogMA0KDQo=",
    "headers": "{\"host\":\"collab.example.com\",\"upgrade\":\"websocket\",\"connection\":\"Upgrade\",\"cookie\":\"a=1; b=2\",\"x-multi\":\"one, two\",\"set-cookie\":[\"s=1\",\"s=2\"],\"user-agent\":\"first\",\"authorization\":\"Bearer t\",\"x-empty\":\"\",\"content-type\":\"text/plain\",\"accept\":\"a, b\",\"x-case\":\"Mixed\",\"sec-websocket-protocol\":\"p1, p2\",\"content-length\":\"0\"}",
    "url": "/doc-1?token=abc+def&x=%41%zz&x=2&empty=&flag&q=a?b=c",
    "parameters": "{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"}"
   },
   {
-   "raw": "GET /plain HTTP/1.1\r\nHost: h\r\n\r\n",
+   "raw": "R0VUIC9wbGFpbiBIVFRQLzEuMQ0KSG9zdDogaA0KDQo=",
    "headers": "{\"host\":\"h\"}",
    "url": "/plain",
    "parameters": "{}"
   },
   {
-   "raw": "GET /q?%E2%82%AC=%F0%9F%98%80&a=%2&b=%G1&c=1%2B1&d=x%20y+z&%=v&==&&k=v1&k=v2&k=v3 HTTP/1.1\r\nHost: h\r\n\r\n",
+   "raw": "R0VUIC9sYXRpbiBIVFRQLzEuMQ0KSG9zdDogaA0KWC1OYW1lOiBjYWbpDQpYLVV0Zjg6IMOp4oKsDQoNCg==",
+   "headers": "{\"host\":\"h\",\"x-name\":\"café\",\"x-utf8\":\"Ã©â¬\"}",
+   "url": "/latin",
+   "parameters": "{}"
+  },
+  {
+   "raw": "R0VUIC9iYWQ/JUZGPWEmJUZGJUZGPWImJUUyJTgyPWMmJUUyJTgyJTQxPWQmJUYwJTlGJTk4PWUmJUMwJUFGPWYmJUVEJUEwJTgwPWcgSFRUUC8xLjENCkhvc3Q6IGgNCg0K",
+   "headers": "{\"host\":\"h\"}",
+   "url": "/bad?%FF=a&%FF%FF=b&%E2%82=c&%E2%82%41=d&%F0%9F%98=e&%C0%AF=f&%ED%A0%80=g",
+   "parameters": "{\"�\":\"e\",\"��\":\"f\",\"�A\":\"d\",\"���\":\"g\"}"
+  },
+  {
+   "raw": "R0VUIC9xPyVFMiU4MiVBQz0lRjAlOUYlOTglODAmYT0lMiZiPSVHMSZjPTElMkIxJmQ9eCUyMHkreiYlPXYmPT0mJms9djEmaz12MiZrPXYzIEhUVFAvMS4xDQpIb3N0OiBoDQoNCg==",
    "headers": "{\"host\":\"h\"}",
    "url": "/q?%E2%82%AC=%F0%9F%98%80&a=%2&b=%G1&c=1%2B1&d=x%20y+z&%=v&==&&k=v1&k=v2&k=v3",
    "parameters": "{\"€\":\"😀\",\"a\":\"%2\",\"b\":\"%G1\",\"c\":\"1+1\",\"d\":\"x y z\",\"%\":\"v\",\"\":\"=\",\"k\":\"v3\"}"
@@ -1952,6 +2236,18 @@
     }
    ],
    "result": "\"\"",
+   "error": null
+  },
+  {
+   "name": "connect, a JSON answer after a BOM",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{},\"requestParameters\":{}}}",
+     "signature": "sha256=bc1cbc4829485d713a8a6fe365c1eed6c4d77dcd1a7ec6782e3ad41b53a6e769",
+     "contentType": "application/json"
+    }
+   ],
+   "result": "{\"role\":\"editor\"}",
    "error": null
   },
   {

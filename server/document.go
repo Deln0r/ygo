@@ -453,8 +453,10 @@ func (s *Server) ApplyUpdate(ctx context.Context, docName string, update []byte)
 // providers do after any drop (docs/tech-debt.md says why one document of a
 // socket is not closed alone). Do not call it from a hook for a document the
 // hook's own connection holds: it would wait until ctx ends. It then waits
-// for those connections and any open
-// Document to go, evicts the document as after its last disconnect
+// for those connections and any open Document to go, and for the
+// connections' OnDisconnect and OnDisconnectContext hooks to return (at
+// most the close limit, 15 seconds by default), evicts the document as
+// after its last disconnect
 // (Backplane unsubscribe, final flush; a retained document is dropped) and
 // returns. Connections and OpenDocument calls for the name wait meanwhile
 // and then load it afresh. A cancelled ctx returns early; the close then
@@ -538,6 +540,19 @@ func (s *Server) closeDocument(st *docState) {
 		case <-wake:
 		case <-time.After(100 * time.Millisecond):
 		}
+	}
+	// The connections it closed run their disconnect hooks after they left
+	// conns; wait for those too (a webhook sends them), at most the close
+	// limit: a hook that waits for this document would otherwise hold it
+	// closing for ever.
+	hooks := make(chan struct{})
+	go func() {
+		st.leaving.Wait()
+		close(hooks)
+	}()
+	select {
+	case <-hooks:
+	case <-time.After(s.closeLimit):
 	}
 	// The document stays registered (closing) until its eviction is done,
 	// so nothing loads a fresh copy before the final flush.

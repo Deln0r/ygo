@@ -308,17 +308,21 @@ if err != nil {
     log.Fatal(err)
 }
 srv := server.New(wh.Options(server.Options{Store: store}))
-// On shutdown: srv.Close(ctx), then wh.Close(ctx), which sends what is waiting.
+// On shutdown: stop taking connections (http.Server.Shutdown), close each
+// document with force so its connections leave through the hooks, close
+// the server, then the webhook, which sends what is waiting:
+//   for _, d := range srv.Stats().Docs { srv.CloseDocument(ctx, d.Name, true) }
+//   srv.Close(ctx); wh.Close(ctx)
 ```
 
 Each request is a POST of `{"event": ..., "payload": {...}}` signed with `X-Hocuspocus-Signature-256: sha256=<hex HMAC-SHA256 of the body>`; `webhook.VerifySignature` checks it in a Go receiver.
 
 - `change` carries the document, by default as Hocuspocus's TiptapTransformer writes it (`{"default": {"type": "doc", "content": [...]}}`, one entry per root), with the context and request of the connection that made the last change. It goes once a document's changes have paused for `Debounce` (2 s), at the latest `DebounceMaxWait` (10 s) after the first. The document is read when the request goes, from the copy the change was made to, so a document whose last client left meanwhile is still sent. `Transformer` writes another form.
-- `connect` goes while a connection is admitted. An answer that is not 2xx refuses it (y-websocket: close 1008; Hocuspocus: PermissionDenied "Forbidden"). A JSON object answer becomes the connection's context, merged with what your own `OnConnectContext` returns (your keys win).
+- `connect` goes while a connection is admitted. An answer that is not 2xx, or longer than 1 MiB, refuses it (y-websocket: close 1008; Hocuspocus: PermissionDenied "Forbidden"). A JSON object answer becomes the connection's context, merged with what your own `OnConnectContext` returns (your keys win).
 - `disconnect` goes when a connection leaves, with its context.
 - `update` (ygo's own) carries the V1 updates of a change window, merged into one, base64.
 
-Where it departs from Hocuspocus 4: `requestHeaders` holds the upgrade request's headers as Hocuspocus 2 and 3 sent them, cookies included (Hocuspocus 4 sends `{}`; `NoRequestHeaders` does too); a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change of the document waits; a document's requests go one at a time; the format cleanup the server's document runs after a change does not replace that change's context in the window; `create` (seeding a new document from the answer) is not supported yet. In a cluster each instance sends the changes its own clients, writes and cleanups made, with its copy of the document; two instances' requests reach the receiver in any order.
+Where it departs from Hocuspocus 4: `requestHeaders` holds the upgrade request's headers as Hocuspocus 2 and 3 sent them, cookies included (Hocuspocus 4 sends `{}`; `NoRequestHeaders` does too); a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change of the document waits (a failed update's bytes go with the next update, keeping the attempts they took); a document's requests go one at a time, and after a failure its next one waits too; the format cleanup the server's document runs after a change does not replace that change's context in the window; `create` (seeding a new document from the answer) is not supported yet. In a cluster each instance sends the changes its own clients, writes and cleanups made, with its copy of the document; two instances' requests reach the receiver in any order.
 
 ### Changing documents from the server
 

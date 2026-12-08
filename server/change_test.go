@@ -713,3 +713,52 @@ func TestDisconnectContext(t *testing.T) {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
+
+// TestCloseDocument_WaitsForDisconnectHooks: CloseDocument with force
+// returns once the hooks of the connections it closed have returned, on
+// both dialects; a hook that waits for the document itself holds it at
+// most the close limit.
+func TestCloseDocument_WaitsForDisconnectHooks(t *testing.T) {
+	var done atomic.Int32
+	var s *server.Server
+	var wsURL string
+	wsURL, s = startTestServer(t, server.Options{
+		OnDisconnectContext: func(di server.DisconnectInfo) {
+			time.Sleep(50 * time.Millisecond)
+			done.Add(1)
+		},
+	})
+	c := dialClient(t, wsURL, "doc", 1)
+	syncClient(t, c)
+	h := hpDial(t, wsURL)
+	h.auth(t, "doc", "", syncpkg.ScopeReadWrite)
+	hpAwaitStats(t, s, 1, 2)
+	if err := s.CloseDocument(context.Background(), "doc", true); err != nil {
+		t.Fatal(err)
+	}
+	if n := done.Load(); n != 2 {
+		t.Fatalf("CloseDocument returned with %d of 2 disconnect hooks done", n)
+	}
+
+	// A hook that opens the document it leaves: bounded by the close limit.
+	var s2 *server.Server
+	wsURL2, s2 := startTestServer(t, server.Options{
+		OnDisconnectContext: func(di server.DisconnectInfo) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if d, err := s2.OpenDocument(ctx, di.DocName); err == nil {
+				d.Close()
+			}
+		},
+	})
+	server.SetCloseHandshakeLimit(s2, 200*time.Millisecond)
+	c2 := dialClient(t, wsURL2, "doc", 2)
+	syncClient(t, c2)
+	start := time.Now()
+	if err := s2.CloseDocument(context.Background(), "doc", true); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("CloseDocument took %v with a hook waiting for the document", d)
+	}
+}

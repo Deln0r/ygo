@@ -23,6 +23,13 @@ var errBigInt = errors.New("Do not know how to serialize a BigInt")
 // throws for content that is neither an XmlElement nor an XmlText.
 var errUnexpected = errors.New("Unexpected case")
 
+// errNotObject is the TypeError of Object.keys(undefined).
+var errNotObject = errors.New("Cannot convert undefined or null to object")
+
+// errPrimitive is the TypeError String(obj) throws for an object whose own
+// toString is not a function (a value stored from JSON can hold one).
+var errPrimitive = errors.New("Cannot convert object to primitive value")
+
 // jsValue is a JavaScript value the writer below serializes: a stored
 // value (anyValue), a shared type (*block.Branch: its toJSON), or one of
 // the values built here (jsObject, []jsValue, string).
@@ -166,6 +173,9 @@ func jsString(v jsValue) (string, error) {
 	case string:
 		return x, nil
 	case jsObject:
+		if _, own := x.vals["toString"]; own {
+			return "", errPrimitive
+		}
 		return "[object Object]", nil
 	case []jsValue:
 		parts := make([]string, len(x))
@@ -181,11 +191,31 @@ func jsString(v jsValue) (string, error) {
 		}
 		return strings.Join(parts, ","), nil
 	case anyValue:
+		if ownToString(x.v) {
+			return "", errPrimitive
+		}
 		return anyString(x.v), nil
 	case *block.Branch:
 		return typeToString(x)
 	}
 	return "", errors.New("webhook: a value of an unknown kind")
+}
+
+// ownToString reports whether String(v) meets an object with its own
+// toString key: v itself, or an element of an array String joins.
+func ownToString(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		_, own := x["toString"]
+		return own
+	case []any:
+		for _, el := range x {
+			if ownToString(el) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // anyString is String(v) for a stored value.

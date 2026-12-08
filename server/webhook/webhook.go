@@ -21,9 +21,12 @@
 //	wh, err := webhook.New(webhook.Config{URL: "https://api.example.com/collab", Secret: secret,
 //		Events: []webhook.Event{webhook.Connect, webhook.Change, webhook.Disconnect}})
 //	srv := server.New(wh.Options(server.Options{Store: store}))
-//	...
-//	srv.Close(ctx)
-//	wh.Close(ctx) // sends what is still waiting
+//
+// On shutdown, stop taking connections (http.Server.Shutdown), close each
+// document with force so its connections leave through the hooks
+// (srv.CloseDocument(ctx, name, true) for each of srv.Stats().Docs), close
+// the server, then the webhook, which sends what is still waiting. An
+// event that comes after the webhook's Close is not sent.
 //
 // Where it departs from Hocuspocus 4 (the package's tests compare with
 // the extension's own requests): requestHeaders holds the upgrade
@@ -125,7 +128,7 @@ const (
 	defaultRetries  = 3
 	defaultTimeout  = 10 * time.Second
 	retryBase       = time.Second
-	maxAnswer       = 1 << 20 // the most of a connect answer read
+	maxAnswer       = 1 << 20 // the longest connect answer taken
 )
 
 // ErrForbidden is what a connection refused by the connect request fails
@@ -152,7 +155,7 @@ type Webhook struct {
 
 	mu      sync.Mutex
 	windows map[string]*window
-	lanes   map[laneKey]*lane
+	lanes   map[string]*lane
 	closed  bool
 	running sync.WaitGroup
 
@@ -207,7 +210,7 @@ func New(cfg Config) (*Webhook, error) {
 		clk:     realClock{},
 		backup:  retryBase,
 		windows: map[string]*window{},
-		lanes:   map[laneKey]*lane{},
+		lanes:   map[string]*lane{},
 	}
 	if w.client == nil {
 		w.client = &http.Client{}
@@ -356,18 +359,21 @@ func (w *Webhook) fire(name string, win *window, gen uint64) {
 	w.dispatchLocked(name, win)
 }
 
-// laneKey names the requests of one event of one document, which go one
-// at a time and in order.
-type laneKey struct {
-	doc   string
-	event Event
-}
-
-// lane holds a document's requests of one event that wait for the one in
-// flight.
+// lane holds a document's requests that wait for the one in flight:
+// they go one at a time, in the order they were queued.
 type lane struct {
 	queue []*delivery
 	busy  bool
+	// wake is signalled when a request is queued, ending a wait between
+	// retries early so a newer request can make the failing one moot.
+	wake chan struct{}
+	// delay is the wait after the lane's last failure (doubling up to
+	// maxBackoff), 0 after a success, and retryAt when it ends: a
+	// receiver that keeps failing is not sent each new window at once. A
+	// lane whose wait has not ended stays in Webhook.lanes when it runs
+	// out of requests, so the next one still waits.
+	delay   time.Duration
+	retryAt time.Time
 }
 
 // delivery is one request to send.
@@ -379,6 +385,9 @@ type delivery struct {
 	request *http.Request
 	updates [][]byte
 	body    []byte // disconnect: written when queued
+	// attempts already spent on what the delivery carries: a failed
+	// update's bytes merged into a later one keep their count.
+	attempts int
 }
 
 func (w *Webhook) dispatchLocked(name string, win *window) {
@@ -394,89 +403,125 @@ func (w *Webhook) dispatchLocked(name string, win *window) {
 	}
 }
 
-// queueLocked adds d to its lane: a change replaces a change still
-// waiting (it carries a newer state), an update is merged into one still
-// waiting, a disconnect waits its turn. It starts the lane's goroutine
-// when none runs.
-func (w *Webhook) queueLocked(d *delivery) {
-	key := laneKey{d.doc, d.event}
-	l := w.lanes[key]
-	if l == nil {
-		l = &lane{}
-		w.lanes[key] = l
+// lastQueued is the index of the last request of event in queue, -1 for
+// none.
+func lastQueued(queue []*delivery, event Event) int {
+	for i := len(queue) - 1; i >= 0; i-- {
+		if queue[i].event == event {
+			return i
+		}
 	}
-	switch {
-	case d.event == Change && len(l.queue) > 0:
-		l.queue[0] = d
-	case d.event == Update && len(l.queue) > 0:
-		q := l.queue[0]
+	return -1
+}
+
+// queueLocked adds d to its document's lane: a change takes the place of
+// a change still waiting (it carries a newer state) at the end of the
+// queue, an update is merged into one still waiting, a disconnect waits
+// its turn. It starts the lane's goroutine when none runs.
+func (w *Webhook) queueLocked(d *delivery) {
+	l := w.lanes[d.doc]
+	if l == nil {
+		l = &lane{wake: make(chan struct{}, 1)}
+		w.lanes[d.doc] = l
+	}
+	switch i := lastQueued(l.queue, d.event); {
+	case d.event == Change && i >= 0:
+		l.queue = append(l.queue[:i:i], l.queue[i+1:]...)
+		l.queue = append(l.queue, d)
+	case d.event == Update && i >= 0:
+		q := l.queue[i]
 		q.updates = append(q.updates, d.updates...)
 		q.context, q.request = d.context, d.request
 	default:
 		l.queue = append(l.queue, d)
 	}
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
 	if !l.busy {
 		l.busy = true
 		w.running.Add(1)
-		go w.runLane(key, l)
+		go w.runLane(d.doc, l)
 	}
 }
 
-func (w *Webhook) runLane(key laneKey, l *lane) {
+func (w *Webhook) runLane(doc string, l *lane) {
 	defer w.running.Done()
 	for {
 		w.mu.Lock()
 		if len(l.queue) == 0 {
 			l.busy = false
-			if w.lanes[key] == l {
-				delete(w.lanes, key)
+			if w.lanes[doc] == l && (l.delay == 0 || !w.clk.now().Before(l.retryAt)) {
+				delete(w.lanes, doc)
 			}
 			w.mu.Unlock()
 			return
 		}
+		pause := time.Duration(0)
+		if l.delay > 0 {
+			pause = l.retryAt.Sub(w.clk.now())
+		}
+		w.mu.Unlock()
+		if pause > 0 && !w.wait(l, pause, false) {
+			// Closing: what waits goes now, once.
+			w.mu.Lock()
+			l.delay = 0
+			w.mu.Unlock()
+			continue
+		}
+		w.mu.Lock()
 		d := l.queue[0]
 		l.queue[0] = nil
 		l.queue = l.queue[1:]
 		w.mu.Unlock()
-		w.deliver(l, d)
+		ok := w.deliver(l, d)
+		w.mu.Lock()
+		switch {
+		case ok:
+			l.delay = 0
+		case l.delay == 0:
+			l.delay = w.backup
+		case l.delay < maxBackoff:
+			l.delay *= 2
+		}
+		l.retryAt = w.clk.now().Add(l.delay)
+		w.mu.Unlock()
 	}
 }
 
+// maxBackoff bounds a lane's wait after failures.
+const maxBackoff = time.Minute
+
+// maxCarried bounds the update bytes a failing receiver keeps queued for
+// a document: past it they are dropped with a line.
+const maxCarried = 16 << 20
+
 // deliver writes d's body once and sends it, again after a failure that
 // may pass, until it succeeds, the retries are spent, or a newer request
-// of the lane makes it moot.
-func (w *Webhook) deliver(l *lane, d *delivery) {
+// of the lane makes it moot (a change waiting carries a newer state; an
+// update waiting takes d's bytes with it). It reports false after a
+// failure that may pass, which makes the lane back off.
+func (w *Webhook) deliver(l *lane, d *delivery) bool {
 	body, err := w.body(d)
 	if err != nil {
 		w.logf(lineNotWritten, slog.LevelError, "webhook request not written", d, slog.String("err", err.Error()))
-		return
+		return true // nothing to retry: the receiver is not at fault
 	}
 	sig := sign(w.cfg.Secret, body)
 	delay := w.backup
-	for attempt := 0; ; attempt++ {
+	for attempt := d.attempts; ; attempt++ {
 		status, _, _, err := w.post(w.stop, body, sig, false)
 		if err == nil && status >= 200 && status < 300 {
-			return
+			return true
 		}
 		retry := err != nil || status == http.StatusTooManyRequests || status >= 500
 		w.mu.Lock()
 		stopping := w.closed
-		superseded := false
-		if retry && !stopping && attempt < w.cfg.Retries && len(l.queue) > 0 {
-			switch d.event {
-			case Change:
-				// The change waiting carries a newer state.
-				superseded = true
-			case Update:
-				// Sent with the update waiting, which comes after it.
-				q := l.queue[0]
-				q.updates = append(append([][]byte(nil), d.updates...), q.updates...)
-				superseded = true
-			}
-		}
+		moot := retry && !stopping && w.supersededLocked(l, d, attempt+1)
 		w.mu.Unlock()
-		if superseded {
-			return
+		if moot {
+			return false
 		}
 		if !retry || stopping || attempt >= w.cfg.Retries {
 			attrs := []slog.Attr{slog.Int("attempts", attempt+1)}
@@ -486,27 +531,81 @@ func (w *Webhook) deliver(l *lane, d *delivery) {
 				attrs = append(attrs, slog.Int("status", status))
 			}
 			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, attrs...)
-			return
+			// A refusal (4xx) is the receiver's answer to this request,
+			// not a sign it is down: the lane does not back off for it.
+			return !retry
 		}
 		jitter := time.Duration((rand.Float64()*0.4 - 0.2) * float64(delay))
-		if !w.sleep(delay + jitter) {
+		if !w.wait(l, delay+jitter, true) {
 			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.Int("attempts", attempt+1), slog.String("err", "closed before a retry"))
-			return
+			return false
+		}
+		w.mu.Lock()
+		moot = w.supersededLocked(l, d, attempt+1)
+		w.mu.Unlock()
+		if moot {
+			return false
 		}
 		delay *= 2
 	}
 }
 
-// sleep waits d, or less when the webhook closes; it reports whether it
-// waited all of d.
-func (w *Webhook) sleep(d time.Duration) bool {
+// supersededLocked reports whether a request queued in l makes d, which
+// failed after spent attempts, moot: a change waiting, or an update
+// waiting, which then carries d's bytes and their count.
+func (w *Webhook) supersededLocked(l *lane, d *delivery, spent int) bool {
+	i := lastQueued(l.queue, d.event)
+	if i < 0 {
+		return false
+	}
+	switch d.event {
+	case Change:
+		return true
+	case Update:
+		q := l.queue[i]
+		q.updates = append(append([][]byte(nil), d.updates...), q.updates...)
+		if spent > q.attempts {
+			q.attempts = spent
+		}
+		size := 0
+		for _, u := range q.updates {
+			size += len(u)
+		}
+		if size > maxCarried {
+			if merged, err := ygo.MergeUpdates(q.updates); err == nil && len(merged) <= maxCarried {
+				q.updates = [][]byte{merged}
+			} else {
+				q.updates = q.updates[len(d.updates):]
+				w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.Int("attempts", spent), slog.String("err", "updates dropped: more than 16 MiB waiting"))
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// wait waits d, or less when the webhook closes; with early, a request
+// queued in l ends it too. It reports false when closing ended it.
+func (w *Webhook) wait(l *lane, d time.Duration, early bool) bool {
 	done := make(chan struct{})
 	t := w.clk.afterFunc(d, func() { close(done) })
+	defer t.Stop()
+	var wake chan struct{}
+	if early {
+		// A signal left from a request queued before the failure is not
+		// news: what was queued then was checked under the lock.
+		select {
+		case <-l.wake:
+		default:
+		}
+		wake = l.wake
+	}
 	select {
 	case <-done:
 		return true
+	case <-wake:
+		return true
 	case <-w.closing:
-		t.Stop()
 		return false
 	}
 }
@@ -570,22 +669,26 @@ func (w *Webhook) connect(ci server.ConnectInfo) (any, error) {
 		ctx = ci.Request.Context()
 	}
 	status, header, answer, err := w.post(ctx, body, sign(w.cfg.Secret, body), true)
-	if err == nil && (status < 200 || status > 299) {
+	switch {
+	case err == nil && (status < 200 || status > 299):
 		err = fmt.Errorf("webhook: connect answered %d", status)
+	case err == nil && len(answer) > maxAnswer:
+		err = fmt.Errorf("webhook: the connect answer is longer than %d bytes", maxAnswer)
 	}
 	if err != nil {
 		w.logf(lineRefused, slog.LevelInfo, "webhook refused a connection", &delivery{event: Connect, doc: ci.DocName}, slog.String("err", err.Error()))
 		return nil, refusal{cause: err}
 	}
-	if strings.Contains(header.Get("Content-Type"), "application/json") && len(answer) > 0 {
+	text := answerText(answer)
+	if strings.Contains(header.Get("Content-Type"), "application/json") && text != "" {
 		var v any
-		if err := json.Unmarshal(answer, &v); err != nil {
+		if err := json.Unmarshal([]byte(text), &v); err != nil {
 			w.logf(lineRefused, slog.LevelInfo, "webhook refused a connection", &delivery{event: Connect, doc: ci.DocName}, slog.String("err", "the answer is not JSON: "+err.Error()))
 			return nil, refusal{cause: err}
 		}
 		return v, nil
 	}
-	return string(answer), nil
+	return text, nil
 }
 
 // disconnected queues a disconnect request.
@@ -629,7 +732,8 @@ func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool
 	defer resp.Body.Close()
 	var out []byte
 	if answer {
-		out, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+		// One byte more than the limit, so a longer answer shows.
+		out, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 		if err != nil {
 			return 0, nil, nil, err
 		}
@@ -643,8 +747,9 @@ func (w *Webhook) post(ctx context.Context, body []byte, sig string, answer bool
 // debounce at once, waits for the requests in flight (a failed one is not
 // retried from now on), and takes no event after. When ctx ends first,
 // the requests still running are cancelled and ctx's error returned.
-// Close the server first: its connections' last changes and disconnects
-// come through it.
+// Close the server's documents and the server first (see the package
+// documentation): their connections' last changes and disconnects come
+// through them.
 func (w *Webhook) Close(ctx context.Context) error {
 	w.mu.Lock()
 	if !w.closed {

@@ -18,6 +18,7 @@ import * as Y from 'yjs'
 import { yDocToProsemirrorJSON } from 'y-prosemirror'
 import { Webhook, Events } from '@hocuspocus/extension-webhook'
 import { Server } from '@hocuspocus/server'
+import { TiptapTransformer } from '@hocuspocus/transformer'
 import * as encoding from 'lib0/encoding'
 import http from 'node:http'
 import net from 'node:net'
@@ -52,15 +53,16 @@ function txt (parts) {
 // build runs fn on a fresh document and returns it with the update of
 // every transaction, in order: what a server applies one by one. fn may
 // make other documents with peer(), whose transactions are recorded too.
-function build (gc, fn) {
+function build (gc, fn, v2 = false) {
   const updates = []
+  const event = v2 ? 'updateV2' : 'update'
   const doc = new Y.Doc({ gc })
   doc.clientID = 1001
-  doc.on('update', (u) => updates.push(u))
+  doc.on(event, (u) => updates.push(u))
   const peer = (clientID) => {
     const p = new Y.Doc({ gc })
     p.clientID = clientID
-    p.on('update', (u) => updates.push(u))
+    p.on(event, (u) => updates.push(u))
     return p
   }
   fn(doc, peer)
@@ -87,9 +89,9 @@ function fillTexts (doc, list) {
 }
 
 const scenarios = []
-function scenario (name, fn) {
+function scenario (name, fn, v2 = false) {
   for (const gc of [true, false]) {
-    scenarios.push({ name: `${name} (gc ${gc ? 'on' : 'off'})`, gc, fn })
+    scenarios.push({ name: `${name} (gc ${gc ? 'on' : 'off'})`, gc, fn, v2 })
   }
 }
 
@@ -311,6 +313,37 @@ scenario('an embedded formatted text and nested elements', (doc) => {
   })
 })
 
+scenario('a ychange attribute, which toDelta clears before a string', (doc) => {
+  const f = doc.getXmlFragment('default')
+  const t = new Y.XmlText()
+  f.insert(0, [el('paragraph', {}, [t])])
+  doc.transact(() => {
+    t.insert(0, 'x', { ychange: { type: 'added' }, bold: {} })
+    t.insertEmbed(1, { img: 1 }, { ychange: { type: 'removed' } })
+    t.insert(2, 'y')
+  })
+})
+
+scenario('an undefined format value (V2; y-prosemirror throws)', (doc) => {
+  const t = new Y.XmlText()
+  doc.getXmlFragment('default').insert(0, [el('paragraph', {}, [t])])
+  doc.transact(() => t.insert(0, 'abc', { m: undefined, bold: {} }))
+}, true)
+
+scenario('a root named __proto__ and one named 0', (doc) => {
+  doc.getXmlFragment('__proto__').insert(0, [el('paragraph')])
+  doc.getXmlFragment('0').insert(0, [el('heading', { level: 3 })])
+  doc.getXmlFragment('default').insert(0, [el('paragraph')])
+})
+
+scenario('an object attribute with its own toString (toString throws)', (doc) => {
+  const t = new Y.XmlText()
+  doc.getXmlFragment('default').insert(0, [el('paragraph', {}, [t])])
+  const box = new Y.XmlElement('box')
+  doc.transact(() => t.insertEmbed(0, box))
+  doc.transact(() => box.setAttribute('o', { toString: 'not callable' }))
+})
+
 // Seeded random edits of formatted text in nested paragraphs.
 function rng (seed) {
   let s = seed >>> 0
@@ -355,16 +388,22 @@ for (let seed = 1; seed <= 12; seed++) {
 
 const prosemirror = []
 for (const s of scenarios) {
-  const { updates } = build(s.gc, s.fn)
+  const { updates } = build(s.gc, s.fn, s.v2)
   // The server's copy: the updates applied one by one to a document no
   // one typed, as a server receives them.
   const serve = () => {
     const d = new Y.Doc({ gc: s.gc })
-    for (const u of updates) Y.applyUpdate(d, u)
+    for (const u of updates) (s.v2 ? Y.applyUpdateV2 : Y.applyUpdate)(d, u)
     return d
   }
   const roots = Array.from(serve().share.keys())
-  const out = { name: s.name, gc: s.gc, updates: updates.map(hex), roots: [] }
+  const out = { name: s.name, gc: s.gc, v2: s.v2, updates: updates.map(hex), roots: [] }
+  // What Hocuspocus sends: every root, assigned into one object.
+  try {
+    out.full = JSON.stringify(TiptapTransformer.fromYdoc(serve()))
+  } catch (e) {
+    out.fullError = String(e && e.message ? e.message : e)
+  }
   for (const root of roots) {
     try {
       out.roots.push({ root, json: JSON.stringify(yDocToProsemirrorJSON(serve(), root)) })
@@ -403,6 +442,9 @@ const rawRequests = [
     'Content-Length: 0\r\n' +
     '\r\n',
   'GET /plain HTTP/1.1\r\nHost: h\r\n\r\n',
+  // Bytes outside ASCII in a header value: Node reads them as Latin-1.
+  Buffer.concat([Buffer.from('GET /latin HTTP/1.1\r\nHost: h\r\nX-Name: caf'), Buffer.from([0xe9]), Buffer.from('\r\nX-Utf8: '), Buffer.from('é€', 'utf8'), Buffer.from('\r\n\r\n')]),
+  'GET /bad?%FF=a&%FF%FF=b&%E2%82=c&%E2%82%41=d&%F0%9F%98=e&%C0%AF=f&%ED%A0%80=g HTTP/1.1\r\nHost: h\r\n\r\n',
   'GET /q?%E2%82%AC=%F0%9F%98%80&a=%2&b=%G1&c=1%2B1&d=x%20y+z&%=v&==&&k=v1&k=v2&k=v3 HTTP/1.1\r\nHost: h\r\n\r\n'
 ]
 
@@ -428,7 +470,7 @@ for (const raw of rawRequests) {
   // Hocuspocus 4: getParameters on the full URL crossws builds.
   const full = `http://${h.host || 'localhost'}${url}`
   const params = Object.fromEntries(getParameters({ url: full }).entries())
-  headers.push({ raw, headers: JSON.stringify(h), url, parameters: JSON.stringify(params) })
+  headers.push({ raw: Buffer.from(raw).toString('base64'), headers: JSON.stringify(h), url, parameters: JSON.stringify(params) })
 }
 
 // ---------- bodies ----------
@@ -511,6 +553,11 @@ await capture('connect, an empty JSON answer', () => hook.onConnect({
   requestHeaders: {},
   requestParameters: new URLSearchParams()
 }), { status: 204, type: 'application/json', body: '' })
+await capture('connect, a JSON answer after a BOM', () => hook.onConnect({
+  documentName: 'doc-1',
+  requestHeaders: {},
+  requestParameters: new URLSearchParams()
+}), { status: 200, type: 'application/json', body: '\ufeff{"role":"editor"}' })
 await capture('connect, refused', () => hook.onConnect({
   documentName: 'doc-1',
   requestHeaders: {},

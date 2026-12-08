@@ -100,10 +100,14 @@ func nodeHeaders(r *http.Request) []byte {
 		f.values = append(f.values, values...)
 	}
 	if r.Host != "" {
-		add("host", []string{r.Host})
+		add("host", []string{latin1(r.Host)})
 	}
 	for name, values := range r.Header {
-		add(name, values)
+		vs := make([]string, len(values))
+		for i, v := range values {
+			vs[i] = latin1(v)
+		}
+		add(name, vs)
 	}
 	names := make([]string, 0, len(byName))
 	for n := range byName {
@@ -136,6 +140,21 @@ func nodeHeaders(r *http.Request) []byte {
 	return append(b, '}')
 }
 
+// latin1 is a header value as Node reads it: each byte one character
+// (Latin-1), whatever UTF-8 it may hold.
+func latin1(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			r := make([]rune, len(s))
+			for j := 0; j < len(s); j++ {
+				r[j] = rune(s[j])
+			}
+			return string(r)
+		}
+	}
+	return s
+}
+
 // urlSearchParams writes Object.fromEntries(new URLSearchParams(query))
 // for a query, as Hocuspocus 4's requestParameters: the WHATWG
 // application/x-www-form-urlencoded parser ('&' separates, the first '='
@@ -164,7 +183,7 @@ func urlSearchParams(query string) []byte {
 func formDecode(s string) string {
 	s = strings.ReplaceAll(s, "+", " ")
 	if !strings.Contains(s, "%") {
-		return strings.ToValidUTF8(s, "�")
+		return decodeUTF8([]byte(s))
 	}
 	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
@@ -176,10 +195,79 @@ func formDecode(s string) string {
 		}
 		out = append(out, c)
 	}
-	if utf8.Valid(out) {
-		return string(out)
+	return decodeUTF8(out)
+}
+
+// decodeUTF8 is the WHATWG Encoding standard's UTF-8 decode: each
+// maximal sequence of bytes that cannot be a character's start becomes
+// one U+FFFD (so %FF%FF is two, %E2%82 one).
+func decodeUTF8(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
 	}
-	return strings.ToValidUTF8(string(out), "�")
+	var out strings.Builder
+	need, seen := 0, 0
+	var cp rune
+	lower, upper := byte(0x80), byte(0xBF)
+	for i := 0; i < len(b); {
+		c := b[i]
+		if need == 0 {
+			i++
+			switch {
+			case c <= 0x7F:
+				out.WriteByte(c)
+			case c >= 0xC2 && c <= 0xDF:
+				need, cp = 1, rune(c&0x1F)
+			case c >= 0xE0 && c <= 0xEF:
+				if c == 0xE0 {
+					lower = 0xA0
+				}
+				if c == 0xED {
+					upper = 0x9F
+				}
+				need, cp = 2, rune(c&0x0F)
+			case c >= 0xF0 && c <= 0xF4:
+				if c == 0xF0 {
+					lower = 0x90
+				}
+				if c == 0xF4 {
+					upper = 0x8F
+				}
+				need, cp = 3, rune(c&0x07)
+			default:
+				out.WriteRune(utf8.RuneError)
+			}
+			continue
+		}
+		if c < lower || c > upper {
+			// The byte is read again as a start.
+			need, seen, cp = 0, 0, 0
+			lower, upper = 0x80, 0xBF
+			out.WriteRune(utf8.RuneError)
+			continue
+		}
+		i++
+		lower, upper = 0x80, 0xBF
+		cp = cp<<6 | rune(c&0x3F)
+		seen++
+		if seen == need {
+			out.WriteRune(cp)
+			need, seen, cp = 0, 0, 0
+		}
+	}
+	if need != 0 {
+		out.WriteRune(utf8.RuneError)
+	}
+	return out.String()
+}
+
+// answerText is a response body as fetch's Response.text() gives it: a
+// leading byte order mark dropped, decoded as UTF-8.
+func answerText(b []byte) string {
+	if len(b) >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF {
+		b = b[3:]
+	}
+	return decodeUTF8(b)
 }
 
 func isHex(c byte) bool {

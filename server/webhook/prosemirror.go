@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	ygo "github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/internal/anyval"
@@ -41,21 +42,27 @@ func proseMirror(t *doc.Transaction) (json.RawMessage, error) {
 	sort.Strings(names)
 	names = anyval.JSOrder(names)
 	b := []byte{'{'}
-	for i, name := range names {
+	for _, name := range names {
 		r := roots[name]
 		switch r.TypeRef {
 		case block.TypeRefMap, block.TypeRefText, block.TypeRefXmlText, block.TypeRefXmlHook, block.TypeRefXmlElement:
 			return nil, fmt.Errorf("Type with the name %s has already been defined with a different constructor", name)
 		}
-		if i > 0 {
+		one, err := appendFragment(nil, r)
+		if err != nil {
+			return nil, err
+		}
+		if name == "__proto__" {
+			// data[field] = ... sets the object's prototype: the root is
+			// converted (it can fail) and not written.
+			continue
+		}
+		if len(b) > 1 {
 			b = append(b, ',')
 		}
 		b = anyval.AppendStringify(b, name)
 		b = append(b, ':')
-		var err error
-		if b, err = appendFragment(b, r); err != nil {
-			return nil, err
-		}
+		b = append(b, one...)
 	}
 	return append(b, '}'), nil
 }
@@ -97,6 +104,10 @@ func serialize(v jsValue) (jsValue, error) {
 			if op.attrs != nil {
 				marks := make([]jsValue, 0, len(op.attrs.keys))
 				for _, k := range op.attrs.keys {
+					if isUndefined(op.attrs.vals[k]) {
+						// Object.keys(undefined) in y-prosemirror.
+						return nil, errNotObject
+					}
 					marks = append(marks, newObject([]string{"type", "attrs"}, map[string]jsValue{
 						"type":  markName(k),
 						"attrs": op.attrs.vals[k],
@@ -246,7 +257,7 @@ func toDelta(br *block.Branch) ([]deltaOp, error) {
 	var ops []deltaOp
 	var curKeys []string
 	cur := map[string]jsValue{}
-	str := ""
+	var str strings.Builder
 	current := func() *jsObject {
 		if len(curKeys) == 0 {
 			return nil
@@ -259,9 +270,18 @@ func toDelta(br *block.Branch) ([]deltaOp, error) {
 		return &o
 	}
 	packStr := func() {
-		if str != "" {
-			ops = append(ops, deltaOp{insert: str, attrs: current()})
-			str = ""
+		if str.Len() > 0 {
+			ops = append(ops, deltaOp{insert: str.String(), attrs: current()})
+			str.Reset()
+		}
+	}
+	remove := func(key string) {
+		delete(cur, key)
+		for i, k := range curKeys {
+			if k == key {
+				curKeys = append(curKeys[:i:i], curKeys[i+1:]...)
+				break
+			}
 		}
 	}
 	for it := br.Start; it != nil; it = it.Right {
@@ -271,7 +291,13 @@ func toDelta(br *block.Branch) ([]deltaOp, error) {
 		c := it.Content
 		switch c.Kind {
 		case block.KindString:
-			str += c.Str
+			// yjs clears a ychange attribute (snapshot rendering's own)
+			// before a string, when no snapshot is given.
+			if v, ok := cur["ychange"]; ok && !isUndefined(v) {
+				packStr()
+				remove("ychange")
+			}
+			str.WriteString(c.Str)
 		case block.KindType, block.KindEmbed:
 			packStr()
 			ops = append(ops, deltaOp{insert: contentValues(it)[0], attrs: current()})
@@ -283,13 +309,7 @@ func toDelta(br *block.Branch) ([]deltaOp, error) {
 			}
 			if v == nil {
 				if _, ok := cur[c.FormatKey]; ok {
-					delete(cur, c.FormatKey)
-					for i, k := range curKeys {
-						if k == c.FormatKey {
-							curKeys = append(curKeys[:i:i], curKeys[i+1:]...)
-							break
-						}
-					}
+					remove(c.FormatKey)
 				}
 				continue
 			}
@@ -351,13 +371,13 @@ func typeToJSON(br *block.Branch) (jsValue, error) {
 
 // textString is YText.toString: the visible strings.
 func textString(br *block.Branch) string {
-	s := ""
+	var s strings.Builder
 	for it := br.Start; it != nil; it = it.Right {
 		if !it.IsDeleted() && it.IsCountable() && it.Content.Kind == block.KindString {
-			s += it.Content.Str
+			s.WriteString(it.Content.Str)
 		}
 	}
-	return s
+	return s.String()
 }
 
 // typeToString is a shared type's toString in yjs 13.6.33.

@@ -2,6 +2,8 @@ package webhook
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -65,10 +67,15 @@ func sameBody(t *testing.T, what, got, want string) {
 	}
 }
 
-// readRaw parses a raw HTTP request as Go's server does.
+// readRaw parses a raw HTTP request, base64 in the fixtures, as Go's
+// server does.
 func readRaw(t *testing.T, raw string) *http.Request {
 	t.Helper()
-	r, err := http.ReadRequest(bufio.NewReader(strings.NewReader(raw)))
+	b, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(b)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,6 +245,9 @@ func TestUpdateBody(t *testing.T) {
 	if string(b) != `{"event":"update","payload":{"documentName":"d","update":"AQID","context":{},"requestHeaders":{},"requestParameters":{}}}` {
 		t.Fatalf("%s", b)
 	}
+	if b, ok := contextJSON(nil); !ok || string(b) != "{}" {
+		t.Fatalf("a nil context: %s", b)
+	}
 	if _, ok := contextJSON(make(chan int)); ok {
 		t.Fatal("a channel context written")
 	}
@@ -260,6 +270,8 @@ func TestFormDecode(t *testing.T) {
 		"x+y%2B":  "x y+",
 		"\xff":    "�",
 		"%%41%41": "%AA",
+		"%4G":     "%4G",
+		"%G4":     "%G4",
 	} {
 		if got := formDecode(in); got != want {
 			t.Errorf("formDecode(%q) = %q, want %q", in, got, want)

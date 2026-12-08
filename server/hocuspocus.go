@@ -470,6 +470,9 @@ func (s *hocuspocusSession) releaseKey(key, cause string) {
 	c.sendMu.Lock()
 	c.ready = false
 	c.sendMu.Unlock()
+	// Counted before the key's connection leaves conns (see leaving).
+	c.state.leaving.Add(1)
+	defer c.state.leaving.Done()
 	// Cleanup must still persist after the request or read context ends.
 	s.server.releaseConn(context.Background(), c.state, c)
 	if c.accepted {
