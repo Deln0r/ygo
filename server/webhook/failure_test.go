@@ -3,6 +3,7 @@ package webhook
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
@@ -173,6 +174,13 @@ func TestRequestErrors_NoURL(t *testing.T) {
 		}
 	}))
 	defer shortBody.Close()
+	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {}))
+	defer untrusted.Close()
+	tls13 := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {}))
+	tls13.TLS = &tls.Config{MinVersion: tls.VersionTLS13}
+	tls13.StartTLS()
+	defer tls13.Close()
+	tls12Only := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MaxVersion: tls.VersionTLS12, InsecureSkipVerify: true}}}
 	cases := []struct {
 		name, base string
 		client     *http.Client
@@ -187,6 +195,8 @@ func TestRequestErrors_NoURL(t *testing.T) {
 		{name: "redirect loop", base: loop.URL, kind: failRedirects},
 		{name: "custom client", base: "https://example.invalid", client: &http.Client{Transport: failingTransport{}}, kind: failRequest},
 		{name: "answer cut short", base: shortBody.URL, answer: true, kind: failAnswerRead},
+		{name: "certificate not trusted", base: untrusted.URL, kind: failTLS},
+		{name: "TLS version refused by the receiver", base: tls13.URL, client: tls12Only, kind: failTLS},
 		{name: "answer read error quoting the credential", base: "https://example.invalid", client: &http.Client{Transport: failingBody{}}, answer: true, kind: failAnswerRead},
 	}
 	for _, c := range cases {
@@ -233,6 +243,7 @@ func TestRequestErrors_NoURL(t *testing.T) {
 	}{
 		{"status 500", "", "", sentinel, 500},
 		{"connect answer not JSON, quoting a secret", "application/json", "1e" + numSentinel, numSentinel, 200},
+		{"create answer not JSON", "application/json", `{"` + sentinel, sentinel, 200},
 	} {
 		t.Run(a.name, func(t *testing.T) {
 			hs := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -251,8 +262,12 @@ func TestRequestErrors_NoURL(t *testing.T) {
 				t.Errorf("connect's error chain %q", chainText(err))
 			}
 			_ = w.create(context.Background(), server.SeedInfo{DocName: "doc"})
-			if out := logs.String(); !strings.Contains(out, "webhook refused a connection") || strings.Contains(out, sentinel) || strings.Contains(out, a.secret) {
+			out := logs.String()
+			if !strings.Contains(out, "webhook refused a connection") || strings.Contains(out, sentinel) || strings.Contains(out, a.secret) {
 				t.Errorf("log:\n%s", out)
+			}
+			if a.name == "create answer not JSON" && !strings.Contains(out, "the create answer is not JSON") {
+				t.Errorf("no create failure line:\n%s", out)
 			}
 		})
 	}
@@ -273,9 +288,10 @@ func TestRequestErrors_NoURL(t *testing.T) {
 // credential, text and JSON.
 func TestRequestErrors_DeliveryAndShutdownLogs(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		slow bool
-	}{{"refused", false}, {"cancelled by Close", true}} {
+		name      string
+		slow      bool
+		status500 bool
+	}{{"refused", false, false}, {"cancelled by Close", true, false}, {"answered 500", false, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			base := closedAddr(t)
 			started := make(chan struct{}, 1)
@@ -289,6 +305,14 @@ func TestRequestErrors_DeliveryAndShutdownLogs(t *testing.T) {
 					default:
 					}
 					<-r.Context().Done()
+				}))
+				defer hs.Close()
+				base = hs.URL
+			}
+			if c.status500 {
+				hs := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					_, _ = io.Copy(io.Discard, r.Body)
+					rw.WriteHeader(500)
 				}))
 				defer hs.Close()
 				base = hs.URL
@@ -322,6 +346,9 @@ func TestRequestErrors_DeliveryAndShutdownLogs(t *testing.T) {
 			out := logs.String()
 			if !strings.Contains(out, "webhook request failed") || strings.Contains(out, sentinel) {
 				t.Errorf("log:\n%s", out)
+			}
+			if c.status500 && !strings.Contains(out, "status=500") {
+				t.Errorf("no status in the log:\n%s", out)
 			}
 		})
 	}
