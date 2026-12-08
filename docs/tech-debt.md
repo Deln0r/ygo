@@ -353,6 +353,15 @@
 - **GC runs merged where yjs leaves them apart (found 18.11, resolved in 1.49.0):** after a receiver deletes a nested array under an UndoManager, calls `Clear()`, and the peer's delete of the parent arrives, ygo merged GC runs that yjs keeps apart. Entry "GC of a deleted type merges its children's runs further than yjs".
 - **Key order, remaining (1.41.0):** an object read in Go and set again (`Get` then `Set`, `ToDelta` into `ApplyDelta`) is a Go map and loses its order; the order inside a subdocument's `meta` is not kept (its options are written gc, autoLoad, meta); gomobile renders values as JSON with `encoding/json`, sorted; a `__proto__` key read from a lib0 Any object stays a key, where yjs makes it the object's prototype. Orders are shared between the objects of one shape decoded from one update (`internal/encoding/order_table.go`) and across the small updates one document applies, as live edits are (`block.OrderSet`, updates of at most 64 contents with orders; at most 4,096 shapes and about 1 MiB per document, none of more than 512 bytes of keys, kept as long as the document, a copy of each shape's keys among them); objects each of a shape of their own hold one order each: for records of six keys, a fifth more memory as Map values, two fifths more as one Array item.
 
+### What a document cannot integrate yet (1.65.0)
+
+- **Where:** `internal/encoding/pending_export.go`, `ygo.Pending`, `ygo.PendingUpdate`, `ygo.PendingUpdateV2`.
+- **What:** yjs keeps what it cannot integrate in `doc.store.pendingStructs` (V2 bytes and the clients waited on) and `doc.store.pendingDs` (V2 bytes); ygo reports the same as counts and as one update.
+- **Where it differs:**
+  - The update is the merged form (`mergeUpdatesV2` of an empty update, the pending structs and the pending delete set), not yjs's raw buffers: yjs can hold a leading Skip and touching delete ranges apart in them, which ygo's queue does not keep.
+  - An update no yjs writer produces, whose items wait on each other across clients, leaves a different queue: yjs's integrateStack drops an item ygo keeps (`TestPendingUpdate_CyclicHistoryBoundary`).
+  - The accessors take the document's read lock: call them after `ApplyUpdate` returns, not from an observer or an update callback. gomobile has no accessor yet.
+
 ### Values written from Go: where they still differ from yjs (1.64.0)
 
 - **Where:** `internal/types/map.go` (`Set`, `valueContent`), `internal/types/array.go` (`InsertRange`, `insertBetween`), `internal/types/xml.go` (`SetAttributeAny`), `internal/anyval/writable.go`.

@@ -703,6 +703,50 @@ func MissingSV(d *Doc) []byte {
 	return encoding.EncodeStateVector(sv, nil)
 }
 
+// PendingStats describes what a document holds that it cannot integrate
+// yet; see Pending.
+type PendingStats = encoding.PendingStats
+
+// Pending counts what d holds that it cannot integrate yet: the structs
+// and delete ranges in its pending buffer (yjs doc.store.pendingStructs and
+// pendingDs) and the clients they wait on. The zero value means nothing
+// waits. It counts without encoding.
+//
+// Call it after ApplyUpdate returns, not from an observer or an update
+// callback: it takes the document's read lock, which the committing
+// transaction holds there. An update that only adds to the buffer emits no
+// update event, so a bound on the buffer is checked after the apply.
+func Pending(d *Doc) PendingStats {
+	t := d.ReadTxn()
+	defer t.Close()
+	return encoding.PendingStatsOf(t)
+}
+
+// PendingUpdate returns what d holds that it cannot integrate yet as one V1
+// update: the pending structs, then the pending delete set. Nil when
+// nothing waits. For a causal history the bytes are yjs's
+// convertUpdateFormatV2ToV1(mergeUpdatesV2([emptyUpdate,
+// doc.store.pendingStructs.update, doc.store.pendingDs])): the buffers
+// merged as yjs merges updates (Skips dropped, each gap one Skip, delete
+// ranges joined), not yjs's raw buffers. Applied to a document holding the
+// rest of d's state, it leaves the same buffer.
+//
+// Its length measures the buffer on the wire (a peer's missing bytes), not
+// the memory it takes. The cost is one encode of the buffer. Call it where
+// Pending may be called.
+func PendingUpdate(d *Doc) []byte {
+	t := d.ReadTxn()
+	defer t.Close()
+	return encoding.EncodePendingUpdate(t)
+}
+
+// PendingUpdateV2 is PendingUpdate in the V2 format.
+func PendingUpdateV2(d *Doc) []byte {
+	t := d.ReadTxn()
+	defer t.Close()
+	return encoding.EncodePendingUpdateV2(t)
+}
+
 // MergeUpdates coalesces V1 update blobs into a single equivalent V1
 // update. Returns nil for an empty input - nil is not itself a valid
 // update, so guard the length before feeding the result onward.

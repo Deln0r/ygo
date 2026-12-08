@@ -22,6 +22,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import * as Y from "yjs";
+import { pendingOf } from "./pending-of.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outPath = process.env.OUT || resolve(here, "..", "pending-merge-fixtures.json");
@@ -55,6 +56,7 @@ function scenario(name, updates, svs, final) {
       v1: toHex(Y.encodeStateAsUpdate(d)),
       v2: toHex(Y.encodeStateAsUpdateV2(d)),
       diffs: svs.map((sv) => ({ sv: toHex(sv), v1: toHex(Y.encodeStateAsUpdate(d, sv)), v2: toHex(Y.encodeStateAsUpdateV2(d, sv)) })),
+      pending: pendingOf(Y, d, toHex),
     };
     if (final) {
       const events = [];
@@ -271,6 +273,14 @@ scenario("GC runs with a gap between them", [gcRuns(1, 2, 2), gcRuns(1, 5, 2)], 
 // A retry that leaves part of the queue, with deletes of the update and
 // deletes already queued.
 scenario("a retry leaves part of the queue, fresh and queued deletes", [u1d, merge([b1, u2]), merge([b0, u1d])], svs, u0);
+
+// Updates written by hand whose queue yjs keeps in a raw form ygo does not
+// (PendingUpdate is the merged form; pending-of.mjs): two touching delete
+// ranges of a client nobody has, and a zero-length item at clock 0 waiting
+// on another client.
+const fromHex = (h) => Uint8Array.from(Buffer.from(h, "hex"));
+scenario("touching delete ranges wait", [fromHex("0001010200010101")], [svOf([])]);
+scenario("a zero-length item at clock 0 waits on another client", [fromHex("010101008402000000")], [svOf([]), svOf([[1, 1]])]);
 
 for (const s of scenarios) {
   s.updatesV2 = s.updates.map((u) => toHex(Y.convertUpdateFormatV1ToV2(Uint8Array.from(Buffer.from(u, "hex")))));

@@ -5,7 +5,6 @@ import (
 
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
-	"github.com/Deln0r/ygo/internal/lib0"
 	"github.com/Deln0r/ygo/internal/store"
 )
 
@@ -49,8 +48,12 @@ func buildMergePlan(bs *store.BlockStore, pending *Pending, sv store.StateVector
 	if pending.IsEmpty() {
 		return nil, false
 	}
-	merged := mergeStructs(storeStream(bs, sv), queueStream(pending.Blocks, sv))
-	plan = []mergeSection{}
+	return sections(mergeStructs(storeStream(bs, sv), queueStream(pending.Blocks, sv))), true
+}
+
+// sections groups merged structs into client runs.
+func sections(merged []Block) []mergeSection {
+	plan := []mergeSection{}
 	for i := 0; i < len(merged); {
 		c := blockClient(&merged[i])
 		j := i + 1
@@ -60,7 +63,7 @@ func buildMergePlan(bs *store.BlockStore, pending *Pending, sv store.StateVector
 		plan = append(plan, mergeSection{client: c, blocks: merged[i:j]})
 		i = j
 	}
-	return plan, true
+	return plan
 }
 
 // storeStream lists what EncodeDiff writes from sv, client by client
@@ -167,28 +170,7 @@ func EncodeDiffWithPending(d *doc.Doc, txn *doc.Transaction, sv store.StateVecto
 		return EncodeDiff(d, txn, sv)
 	}
 
-	buf := lib0.WriteVarUint(nil, uint64(len(plan)))
-	for _, sec := range plan {
-		buf = lib0.WriteVarUint(buf, uint64(len(sec.blocks)))
-		buf = lib0.WriteVarUint(buf, sec.client)
-		buf = lib0.WriteVarUint(buf, blockStartClock(sec.blocks[0]))
-		for _, b := range sec.blocks {
-			switch b.Kind {
-			case WireBlockItem:
-				if b.read {
-					buf = encodeItemInfo(buf, b.Item, readInfo(b.Item))
-				} else {
-					buf = encodeItem(buf, b.Item)
-				}
-			case WireBlockSkip:
-				buf = lib0.WriteVarUint(buf, 10) // BLOCK_SKIP_REF_NUMBER
-				buf = lib0.WriteVarUint(buf, b.Len)
-			default:
-				buf = lib0.WriteVarUint(buf, 0) // BLOCK_GC_REF_NUMBER
-				buf = lib0.WriteVarUint(buf, b.Len)
-			}
-		}
-	}
+	buf := writeSections(nil, plan)
 	return mergedDeleteSet(bs, GetPending(txn)).Encode(buf)
 }
 
@@ -211,28 +193,7 @@ func EncodeDiffV2WithPending(d *doc.Doc, txn *doc.Transaction, sv store.StateVec
 	}
 
 	enc := NewEncoderV2()
-	enc.WriteVarUint(uint64(len(plan)))
-	for _, sec := range plan {
-		enc.WriteVarUint(uint64(len(sec.blocks)))
-		enc.WriteClient(sec.client)
-		enc.WriteVarUint(blockStartClock(sec.blocks[0]))
-		for _, b := range sec.blocks {
-			switch b.Kind {
-			case WireBlockItem:
-				if b.read {
-					encodeItemInfoV2(enc, b.Item, readInfo(b.Item))
-				} else {
-					encodeItemV2(enc, b.Item)
-				}
-			case WireBlockSkip:
-				enc.WriteInfo(10)
-				enc.WriteVarUint(b.Len)
-			default:
-				enc.WriteInfo(0)
-				enc.WriteLen(b.Len)
-			}
-		}
-	}
+	writeSectionsV2(enc, plan)
 	writeDeleteSetV2(enc, mergedDeleteSet(bs, GetPending(txn)))
 	return enc.Bytes()
 }

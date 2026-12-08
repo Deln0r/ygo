@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **What a document holds that it cannot integrate yet:** `ygo.Pending(d)` (`PendingStats`: the structs and delete ranges queued and the clients they wait on, ascending, as reearth/ygo's `Doc.PendingStats` reports them) and `ygo.PendingUpdate(d)` / `PendingUpdateV2(d)` (the queue as one update: yjs's `pendingStructs.update` and `pendingDs` merged as `mergeUpdatesV2` merges them, an empty update first). The length of the update measures what a peer left waiting, for a server that bounds it. Call them after `ApplyUpdate` returns.
+
+### Tests
+
+- The 84 pending state and pending merge scenarios record yjs's queue after their updates (`testdata/gen/pending-of.mjs`); `PendingUpdate`, `PendingUpdateV2` and `Pending` are checked against it after V1 and V2 replays, byte for byte, with two new scenarios written by hand (touching delete ranges, a zero-length item at clock 0 waiting on another client). A cyclic history no yjs writer produces is pinned where ygo keeps more than yjs.
+
 ## [1.64.1] - 2026-12-08
 
 gomobile only (`gomobile/v1.64.1`, which requires the core v1.64.0); the core library is unchanged since 1.64.0.

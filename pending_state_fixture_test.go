@@ -24,6 +24,9 @@ type pendingStateScenario struct {
 		V1 string `json:"v1"`
 		V2 string `json:"v2"`
 	} `json:"diffs"`
+	// Pending is what the document holds that it cannot integrate yet
+	// (testdata/gen/pending-of.mjs), checked by pending_export_test.go.
+	Pending *pendingExpect `json:"pending"`
 }
 
 // TestPendingState_Fixtures: a document holding updates that wait for what

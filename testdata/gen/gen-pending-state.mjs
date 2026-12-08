@@ -14,6 +14,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import * as Y from "yjs";
+import { pendingOf } from "./pending-of.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outPath = resolve(here, "..", "pending-state-fixtures.json");
@@ -44,6 +45,7 @@ function scenario(name, updates, svs) {
       v1: toHex(Y.encodeStateAsUpdate(d)),
       v2: toHex(Y.encodeStateAsUpdateV2(d)),
       diffs: svs.map((sv) => ({ sv: toHex(sv), v1: toHex(Y.encodeStateAsUpdate(d, sv)), v2: toHex(Y.encodeStateAsUpdateV2(d, sv)) })),
+      pending: pendingOf(Y, d, toHex),
     });
   }
 }
