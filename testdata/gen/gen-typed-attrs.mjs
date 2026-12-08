@@ -326,5 +326,5 @@ add("53-bit client writes bytes and attributes", [
   { op: "setAttr", root: "f", path: [0], key: "level", value: 3 },
 ], 2 ** 53 - 1);
 
-writeFileSync(outPath, JSON.stringify({ yjs: "13.6.33", fixtures }, null, 1) + "\n");
+writeFileSync(outPath, JSON.stringify({ yjs: "13.6.33", scenarios: fixtures }, null, 1) + "\n");
 console.log(`wrote ${fixtures.length} scenarios to ${outPath}`);

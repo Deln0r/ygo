@@ -353,6 +353,20 @@
 - **GC runs merged where yjs leaves them apart (found 18.11, resolved in 1.49.0):** after a receiver deletes a nested array under an UndoManager, calls `Clear()`, and the peer's delete of the parent arrives, ygo merged GC runs that yjs keeps apart. Entry "GC of a deleted type merges its children's runs further than yjs".
 - **Key order, remaining (1.41.0):** an object read in Go and set again (`Get` then `Set`, `ToDelta` into `ApplyDelta`) is a Go map and loses its order; the order inside a subdocument's `meta` is not kept (its options are written gc, autoLoad, meta); gomobile renders values as JSON with `encoding/json`, sorted; a `__proto__` key read from a lib0 Any object stays a key, where yjs makes it the object's prototype. Orders are shared between the objects of one shape decoded from one update (`internal/encoding/order_table.go`) and across the small updates one document applies, as live edits are (`block.OrderSet`, updates of at most 64 contents with orders; at most 4,096 shapes and about 1 MiB per document, none of more than 512 bytes of keys, kept as long as the document, a copy of each shape's keys among them); objects each of a shape of their own hold one order each: for records of six keys, a fifth more memory as Map values, two fifths more as one Array item.
 
+### Values written from Go: where they still differ from yjs (1.64.0)
+
+- **Where:** `internal/types/map.go` (`Set`, `valueContent`), `internal/types/array.go` (`InsertRange`, `insertBetween`), `internal/types/xml.go` (`SetAttributeAny`), `internal/anyval/writable.go`.
+- **Resolved in 1.64.0:** a value lib0 Any cannot write is refused before the document changes (it used to be stored and break every encode); a `[]byte` is written as `ContentBinary`, an item of its own in an array insert; a NaN is written with JavaScript's bits; XML attributes of any type; `ToString` of the XML types is yjs's `toString` (`internal/jsview`, shared with the webhook).
+- **Remaining:**
+  - A Go caller can put `Undefined` or `BigInt` at the top of an array insert. yjs's `typeListInsertGenericsAfter` throws for both (undefined at once, BigInt after integrating the values packed before it); ygo writes them, and yjs reads them from a peer. Nothing a JavaScript writer can produce is written differently.
+  - On a refused value yjs keeps the values of the insert it had already packed and integrated (all but an `undefined`); ygo checks the whole slice first and inserts none of it.
+  - `SetAttributeAny` does not take a shared type or a subdocument, which yjs's `setAttribute` accepts (`ContentType`, `ContentDoc`). Reading one a peer wrote works: `GetAttributeAny` gives the wrapper, or a `SubdocRef` for a subdocument.
+  - `ToString` cannot fail where yjs's `toString` throws (a null child in a fragment, an object value with its own `toString` key): it writes `null` / `[object Object]` and goes on. The webhook's strict conversion fails as yjs does.
+  - An attribute named `__proto__` holding a shared type makes yjs's `toString` walk the type object's enumerable fields; ygo adds none.
+  - Format values keep Go's NaN bits (a reused attribute object is compared by identity there, as yjs compares it, so the value is not copied to change them).
+  - `ClientIDBits` is not reachable from the `server` package (documents open with the default width) or from gomobile.
+  - The gomobile JSON setters write integral JSON numbers as float64 and lose a whole value to one NaN when rendering; the fix waits for the gomobile release that requires core 1.64.0.
+
 ### `undefined` and -0 in Any values (resolved in v1.33.0; a format value or embed that is undefined itself in v1.44.0)
 
 - **Where:** `internal/encoding/any_codec.go` (`DecodeAny` / `EncodeAny`), `internal/anyval`, every renderer of Any values to JSON (types, gomobile).

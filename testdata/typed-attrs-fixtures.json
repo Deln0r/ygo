@@ -1,6 +1,6 @@
 {
  "yjs": "13.6.33",
- "fixtures": [
+ "scenarios": [
   {
    "name": "map set bytes",
    "client_id": 7,

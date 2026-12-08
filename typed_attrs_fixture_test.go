@@ -62,7 +62,7 @@ func loadTypedAttrsFixtures(t *testing.T) []typedAttrsFixture {
 		t.Fatal(err)
 	}
 	var f struct {
-		Fixtures []typedAttrsFixture `json:"fixtures"`
+		Fixtures []typedAttrsFixture `json:"scenarios"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)

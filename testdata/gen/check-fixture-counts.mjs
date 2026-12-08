@@ -51,6 +51,7 @@ const feature = [
   "testdata/merge-update-fixtures.json",
   "testdata/difffuzz-fixtures.json",
   "testdata/update-utility-fixtures.json",
+  "testdata/typed-attrs-fixtures.json",
 ].reduce((n, f) => n + count(f), 0);
 // The attribution fixtures come from yjs 14.0.0-16, not 13.6.33, and are
 // counted apart; they hold several kinds of case.
