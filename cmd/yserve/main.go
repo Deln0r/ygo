@@ -86,6 +86,9 @@ import (
 // -http-sync-token is not given.
 const tokenEnv = "YSERVE_HTTP_SYNC_TOKEN"
 
+// webhookClosed is called after the webhook is closed (a test hook).
+var webhookClosed = func() {}
+
 // secretEnv names the environment variable the webhook's signature key is
 // read from, with -webhook-url. There is no flag: a flag shows in ps.
 const secretEnv = "YSERVE_WEBHOOK_SECRET"
@@ -204,6 +207,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		if wh == nil {
 			return true
 		}
+		defer webhookClosed()
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.webhookCloseTimeout)
 		defer cancel()
 		if err := wh.Close(ctx); err != nil {
@@ -291,7 +295,16 @@ var (
 // reason already written to stderr.
 func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string, bool)) (cfg config, code int, ok bool) {
 	fs := flag.NewFlagSet("yserve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	// The flag package's own errors quote the bad argument, which can be
+	// a token or a URL holding one: they are silenced, and parseError
+	// says what was wrong without the value. -h prints the flags.
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "Usage of yserve:")
+		fs.SetOutput(stderr)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
 	fs.StringVar(&cfg.addr, "addr", ":8080", "listen address")
 	fs.StringVar(&cfg.storePath, "store", "", "SQLite database path for persistence (empty = in-memory)")
 	fs.DurationVar(&cfg.versionInterval, "version-interval", 0, "capture a version of each changed document at this interval (0 = off; requires -store)")
@@ -316,7 +329,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	webhookURL := fs.String("webhook-url", "", "send Hocuspocus webhook extension requests to this http or https URL (signature key from "+secretEnv+")")
 	webhookEvents := fs.String("webhook-events", "change", "comma-separated webhook events: change, connect, disconnect, create, update")
 	webhookDebounce := fs.Duration("webhook-debounce", 0, "pause after a change before its webhook request (0 = 2s; negative = at every change)")
-	webhookMaxWait := fs.Duration("webhook-debounce-max-wait", 0, "longest a change's webhook request waits for the changes to pause (0 = 10s)")
+	webhookMaxWait := fs.Duration("webhook-debounce-max-wait", 0, "a change that comes this long after the first change still waiting sends their request at once (0 = 10s); a lone change waits -webhook-debounce")
 	webhookTimeout := fs.Duration("webhook-timeout", 0, "time limit of each webhook request (0 = 10s)")
 	webhookRetries := fs.Int("webhook-retries", 0, "times a failed change, update or disconnect request is sent again (0 = 3; -1 = sent once, as Hocuspocus does)")
 	webhookHeaders := fs.Bool("webhook-request-headers", false, "send the client's request headers (cookies and Authorization included) in webhook payloads, as Hocuspocus 2 and 3 did; Hocuspocus 4 sends none")
@@ -327,6 +340,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		if errors.Is(err, flag.ErrHelp) {
 			return cfg, 0, false
 		}
+		fmt.Fprintln(stderr, "yserve:", parseError(err))
 		return cfg, 2, false
 	}
 	usage := func(msg string) (config, int, bool) {
@@ -427,7 +441,9 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		case e == "":
 			return usage("-webhook-events has an empty item")
 		case seen[e]:
-			return usage(fmt.Sprintf("-webhook-events names %q twice", e))
+			// Values are not echoed: an argument out of place can be a
+			// URL holding a token.
+			return usage("-webhook-events names an event twice")
 		}
 		seen[e] = true
 		wc.Events = append(wc.Events, webhook.Event(e))
@@ -445,7 +461,15 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	if v, ok := lookupEnv(secretEnv); ok {
 		wc.Secret = v
 	}
-	// New checks the URL and the events, and starts nothing.
+	for _, e := range wc.Events {
+		switch e {
+		case webhook.Change, webhook.Connect, webhook.Disconnect, webhook.Create, webhook.Update:
+		default:
+			return usage("-webhook-events names an unknown event: give change, connect, disconnect, create or update")
+		}
+	}
+	// New checks the URL (its error does not quote it), and starts
+	// nothing.
 	probe, err := webhook.New(*wc)
 	if err != nil {
 		return usage(strings.TrimPrefix(err.Error(), "webhook: "))
@@ -453,6 +477,35 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	_ = probe.Close(context.Background())
 	cfg.webhook = wc
 	return cfg, 0, true
+}
+
+// parseError is what went wrong with the flags, without the argument the
+// flag package quotes: it can be a token, or a URL holding one.
+func parseError(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.HasPrefix(msg, "flag provided but not defined: -"):
+		name := strings.TrimPrefix(msg, "flag provided but not defined: -")
+		if len(name) <= 40 && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" {
+			return "-" + name + " is not a flag (yserve -h lists them)"
+		}
+		return "an argument is not a flag (yserve -h lists them)"
+	case strings.HasPrefix(msg, "flag needs an argument: -"):
+		return msg
+	case strings.HasPrefix(msg, "invalid value ") || strings.HasPrefix(msg, "invalid boolean value "):
+		// "invalid value %q for flag -%s: %v", "invalid boolean value %q
+		// for -%s: %v": the name is after the last " for ".
+		if i := strings.LastIndex(msg, " for "); i >= 0 {
+			name := strings.TrimPrefix(strings.TrimPrefix(msg[i+len(" for "):], "flag "), "-")
+			if j := strings.IndexByte(name, ':'); j >= 0 {
+				name = name[:j]
+			}
+			if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && name != "" {
+				return "-" + name + " has an invalid value"
+			}
+		}
+	}
+	return "the flags do not parse (yserve -h lists them)"
 }
 
 // newLogger builds the logger the server and the command write to.

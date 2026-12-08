@@ -7,10 +7,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/client"
@@ -186,8 +190,13 @@ func TestWebhookFlagsRefused(t *testing.T) {
 		{[]string{"-webhook-url", "ftp://h/" + tok}, "must be an http or https URL"},
 		{[]string{"-webhook-url", "https://user:" + tok + "@h/"}, "holds a user name or password"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "change,,connect"}, "empty item"},
-		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "change,change"}, `names "change" twice`},
-		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "nope"}, `unknown event "nope"`},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "change,change"}, "names an event twice"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "https://h/" + tok}, "names an unknown event"},
+		// The flag package's own errors quote the argument.
+		{[]string{"---webhook-url=https://h/" + tok}, "the flags do not parse"},
+		{[]string{"-webhook-timeout", "-webhook-url=https://h/" + tok}, "-webhook-timeout has an invalid value"},
+		{[]string{"-webhook-request-headers=https://h/" + tok}, "-webhook-request-headers has an invalid value"},
+		{[]string{"-no-such=https://h/" + tok}, "-no-such is not a flag"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-debounce-max-wait", "-1s"}, "-webhook-debounce-max-wait is negative"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-timeout", "-1s"}, "-webhook-timeout is negative"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-retries", "-2"}, "-webhook-retries is below -1"},
@@ -205,15 +214,22 @@ func TestWebhookFlagsRefused(t *testing.T) {
 }
 
 // TestWebhookSecretFromEnvOnly: the signature key is read from
-// YSERVE_WEBHOOK_SECRET with -webhook-url, and only then; request headers
-// are off unless asked for.
+// YSERVE_WEBHOOK_SECRET with -webhook-url, and only then (not for -h);
+// request headers are off unless asked for.
 func TestWebhookSecretFromEnvOnly(t *testing.T) {
-	env := envOf(map[string]string{secretEnv: "k3y"})
-	cfg, _, ok := parseConfig(nil, io.Discard, env)
-	if !ok || cfg.webhook != nil {
-		t.Fatalf("without -webhook-url: ok %v webhook %+v", ok, cfg.webhook)
+	var reads []string
+	env := func(k string) (string, bool) {
+		reads = append(reads, k)
+		return envOf(map[string]string{secretEnv: "k3y"})(k)
 	}
-	cfg, _, ok = parseConfig([]string{"-webhook-url", "https://h/hook"}, io.Discard, env)
+	for _, args := range [][]string{nil, {"-h"}, {"-http-sync", "-store", "x.db"}} {
+		reads = nil
+		cfg, _, _ := parseConfig(args, io.Discard, env)
+		if slices.Contains(reads, secretEnv) || cfg.webhook != nil {
+			t.Fatalf("%v: %s read %v, webhook %+v", args, secretEnv, reads, cfg.webhook)
+		}
+	}
+	cfg, _, ok := parseConfig([]string{"-webhook-url", "https://h/hook"}, io.Discard, env)
 	if !ok || cfg.webhook == nil || cfg.webhook.Secret != "k3y" || !cfg.webhook.NoRequestHeaders || len(cfg.webhook.Events) != 1 || cfg.webhook.Events[0] != webhook.Change {
 		t.Fatalf("with -webhook-url: ok %v webhook %+v", ok, cfg.webhook)
 	}
@@ -227,6 +243,48 @@ func TestWebhookSecretFromEnvOnly(t *testing.T) {
 	if w.NoRequestHeaders || w.Secret != "" || w.Retries != -1 || w.Debounce != 3*time.Second || w.DebounceMaxWait != 7*time.Second ||
 		w.Timeout != 11*time.Second || cfg.webhookCloseTimeout != 13*time.Second || len(w.Events) != 2 || w.Events[0] != webhook.Connect || w.Events[1] != webhook.Create {
 		t.Fatalf("flags not mapped: %+v, close timeout %v", w, cfg.webhookCloseTimeout)
+	}
+}
+
+// TestWebhookRequestHeaders: a client's Cookie and Authorization stay out
+// of the payloads by default, and are sent with -webhook-request-headers.
+func TestWebhookRequestHeaders(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		rcv := newHookReceiver(t, nil)
+		args := []string{"-webhook-url", rcv.URL, "-webhook-events", "connect"}
+		if on {
+			args = append(args, "-webhook-request-headers")
+		}
+		addr, _, _ := startCtl(t, noEnv, args...)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ws, _, err := websocket.Dial(ctx, "ws://"+addr+"/room", &websocket.DialOptions{HTTPHeader: http.Header{
+			"Cookie":        {"session=cookie8675309"},
+			"Authorization": {"Bearer auth8675309"},
+		}})
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		con := rcv.wait(t, "connect")
+		ws.CloseNow()
+		cancel()
+		var body struct {
+			Payload struct {
+				RequestHeaders map[string]any `json:"requestHeaders"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(con.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		h := body.Payload.RequestHeaders
+		cookie, _ := h["cookie"].(string)
+		auth, _ := h["authorization"].(string)
+		switch {
+		case !on && (len(h) != 0 || strings.Contains(string(con.Body), "8675309")):
+			t.Errorf("headers off: the payload carries %v", h)
+		case on && (cookie != "session=cookie8675309" || auth != "Bearer auth8675309"):
+			t.Errorf("headers on: cookie %q authorization %q in %v", cookie, auth, h)
+		}
 	}
 }
 
@@ -275,10 +333,6 @@ func TestWebhookLive(t *testing.T) {
 					t.Errorf("%s request to %q", r.Event, r.RawPath)
 				}
 			}
-			emptyHeaders := strings.Contains(string(con.Body), `"requestHeaders":{}`)
-			if emptyHeaders == headers {
-				t.Errorf("-webhook-request-headers=%v: connect body %s", headers, con.Body)
-			}
 			if code := stop(15 * time.Second); code != 0 {
 				t.Errorf("exit code %d", code)
 			}
@@ -318,7 +372,11 @@ func TestWebhookShutdownSendsDebounced(t *testing.T) {
 	c := connect(t, addr, "room")
 	defer c.Close()
 	writeParagraph(c, "late")
-	time.Sleep(100 * time.Millisecond)
+	// The server reports a change to the webhook as it applies it: once
+	// another client holds it, the change waits in the debounce.
+	seen := connect(t, addr, "room")
+	defer seen.Close()
+	waitState(t, seen, "late")
 	if n := len(rcv.events("change")); n != 0 {
 		t.Fatalf("%d change requests before the debounce ended", n)
 	}
@@ -330,25 +388,26 @@ func TestWebhookShutdownSendsDebounced(t *testing.T) {
 	}
 }
 
-// TestWebhookCloseTimeout: a receiver that does not answer holds the
-// shutdown no longer than -webhook-close-timeout; the exit code is 1 and
-// the log says what was cut.
+// TestWebhookCloseTimeout: a request in flight to a receiver that does not
+// answer holds the shutdown for -webhook-close-timeout and no longer; the
+// exit code is 1 and the log says what was cut.
 func TestWebhookCloseTimeout(t *testing.T) {
 	rcv := newHookReceiver(t, nil)
 	rcv.block = make(chan struct{})
 	defer close(rcv.block)
-	addr, stderr, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "1h", "-webhook-debounce-max-wait", "1h", "-webhook-timeout", "1h", "-webhook-close-timeout", "300ms")
+	addr, stderr, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "-1ns", "-webhook-timeout", "1h", "-webhook-close-timeout", "500ms")
 	c := connect(t, addr, "room")
 	defer c.Close()
 	writeParagraph(c, "stuck")
-	time.Sleep(100 * time.Millisecond)
+	rcv.waitFor(t, "change", "stuck") // in flight, and held
 	start := time.Now()
 	code := stop(10 * time.Second)
+	took := time.Since(start)
 	if code != 1 {
 		t.Fatalf("exit code %d, want 1", code)
 	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("shutdown took %v", took)
+	if took < 450*time.Millisecond || took > 2500*time.Millisecond {
+		t.Errorf("shutdown took %v with -webhook-close-timeout 500ms", took)
 	}
 	if !strings.Contains(stderr.String(), "webhook close") {
 		t.Errorf("log:\n%s", stderr)
@@ -356,9 +415,13 @@ func TestWebhookCloseTimeout(t *testing.T) {
 }
 
 // TestWebhookEarlyExit: a listen failure with a webhook configured exits 1
-// promptly; the webhook is closed with the server.
+// promptly, and the webhook is closed.
 func TestWebhookEarlyExit(t *testing.T) {
 	restoreDefaults(t)
+	var closed atomic.Int32
+	prev := webhookClosed
+	webhookClosed = func() { closed.Add(1) }
+	t.Cleanup(func() { webhookClosed = prev })
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -376,5 +439,20 @@ func TestWebhookEarlyExit(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("run did not return after the listen failure")
+	}
+	if closed.Load() != 1 {
+		t.Errorf("the webhook was closed %d times", closed.Load())
+	}
+}
+
+// waitState waits until c's document holds text.
+func waitState(t *testing.T, c *client.Client, text string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(string(ygo.EncodeStateAsUpdate(c.Doc())), text) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the document never held %q", text)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

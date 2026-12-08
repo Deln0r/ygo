@@ -85,7 +85,7 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-webhook-url` | off | send the requests of Hocuspocus's webhook extension to this http or https URL (see "Webhooks in yserve" below). A URL with a user name or password is refused |
 | `-webhook-events` | `change` | comma-separated: `change`, `connect`, `disconnect`, `create`, `update` |
 | `-webhook-debounce` | 0 (2s) | pause after a change before its request; negative sends at every change |
-| `-webhook-debounce-max-wait` | 0 (10s) | longest a change's request waits for the changes to pause |
+| `-webhook-debounce-max-wait` | 0 (10s) | a change that comes this long after the first change still waiting sends their request at once, as Hocuspocus's `debounceMaxWait` does; a lone change waits `-webhook-debounce` |
 | `-webhook-timeout` | 0 (10s) | time limit of each request |
 | `-webhook-retries` | 0 (3) | times a failed change, update or disconnect request is sent again; `-1` sends once, as Hocuspocus does |
 | `-webhook-request-headers` | off | send the client's request headers (cookies and `Authorization` included) in payloads, as Hocuspocus 2 and 3 did |

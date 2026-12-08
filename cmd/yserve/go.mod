@@ -3,12 +3,12 @@ module github.com/Deln0r/ygo/cmd/yserve
 go 1.26.0
 
 require (
-	github.com/Deln0r/ygo v1.55.0
+	github.com/Deln0r/ygo v1.67.0
 	github.com/Deln0r/ygo/persist/sqlite v1.47.0
+	github.com/coder/websocket v1.8.15
 )
 
 require (
-	github.com/coder/websocket v1.8.15 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
