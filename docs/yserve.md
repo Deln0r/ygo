@@ -82,6 +82,14 @@ as `-path-prefix`, so that with `-path-prefix /ws/`
 | `-http-sync-token` | (empty) | require `Authorization: Bearer <token>` for HTTP sync; with `-http-sync`, the `YSERVE_HTTP_SYNC_TOKEN` environment variable is read when the flag is not given. A token that is empty, begins with `-` (an unset variable before another flag) or holds anything but visible ASCII refuses to start. The WebSocket endpoint takes no token |
 | `-http-sync-read-only` | off | refuse HTTP sync writes (POST, 403); WebSocket writes are unaffected |
 | `-http-sync-open` | off | allow HTTP sync writes without a token on a non-loopback address, for when authentication happens in front of yserve. Without a token, `-http-sync-read-only` or this flag, writable HTTP sync starts only on a loopback address (`127.0.0.1`, `[::1]`, `localhost`) |
+| `-webhook-url` | off | send the requests of Hocuspocus's webhook extension to this http or https URL (see "Webhooks in yserve" below). A URL with a user name or password is refused |
+| `-webhook-events` | `change` | comma-separated: `change`, `connect`, `disconnect`, `create`, `update` |
+| `-webhook-debounce` | 0 (2s) | pause after a change before its request; negative sends at every change |
+| `-webhook-debounce-max-wait` | 0 (10s) | longest a change's request waits for the changes to pause |
+| `-webhook-timeout` | 0 (10s) | time limit of each request |
+| `-webhook-retries` | 0 (3) | times a failed change, update or disconnect request is sent again; `-1` sends once, as Hocuspocus does |
+| `-webhook-request-headers` | off | send the client's request headers (cookies and `Authorization` included) in payloads, as Hocuspocus 2 and 3 did |
+| `-webhook-close-timeout` | `10s` | at shutdown, how long the webhook may take to send what it holds |
 | `-log-format` | `text` | `text` or `json` (`log/slog`) |
 | `-log-level` | `info` | `debug`, `info`, `warn` or `error`; [docs/logging.md](logging.md) lists the server's lines and levels |
 
@@ -172,6 +180,22 @@ individual routing keys and permissions.
 
 Hocuspocus extensions are JavaScript; port them to Go callbacks and the
 `persist.Store` interface when moving the server.
+
+### Webhooks in yserve
+
+Since 1.67.1, `-webhook-url` points yserve at a receiver written for Hocuspocus's webhook extension (`@hocuspocus/extension-webhook`; the package is described under "Webhooks" below):
+
+```sh
+YSERVE_WEBHOOK_SECRET=... yserve -store ygo.db -webhook-url https://app.example/hooks/yjs -webhook-events change,connect,disconnect,create
+```
+
+- **Signing.** Every request is signed (`X-Hocuspocus-Signature-256`) with the key in `YSERVE_WEBHOOK_SECRET`. There is no flag for it, because a flag shows in `ps`. Without the variable the key is empty: the requests still carry a signature, but the receiver cannot tell them from anyone else's, and yserve warns at start.
+- **Request headers.** Payloads carry `requestHeaders: {}`, as Hocuspocus 4 sends them, so a client's cookies and `Authorization` (an HTTP sync token) do not reach the receiver. `-webhook-request-headers` sends them, as Hocuspocus 2 and 3 did. The upgrade URL's query parameters are always sent, in `requestParameters`, as every Hocuspocus version does.
+- **connect.** A receiver that refuses (an answer other than 2xx) closes the client's WebSocket or Hocuspocus key with "Forbidden". HTTP sync requests do not send `connect`: guard them with `-http-sync-token`.
+- **create.** When a client opens a document that is not in memory, the receiver is asked for its content, and each empty root its answer names is seeded from ProseMirror JSON. The request runs beside the client's first sync. So the client can see the document empty first, and then gets the seed as an update. A root the client writes first is not seeded. The seed is stored (with `-store`) and reported as a change. Only WebSocket and Hocuspocus connections seed, not HTTP sync.
+- **Retries.** A failed change, update or disconnect request is sent again up to 3 times, so a receiver can get one twice; `-webhook-retries -1` sends once, as Hocuspocus does. A connect request is never sent again: the client is waiting on it.
+- **Logs.** The receiver is logged by its origin only. A failed request's line names the kind of failure, never the URL (docs/logging.md).
+- **Shutdown.** On SIGTERM yserve stops taking requests and closes the server. Then, within `-webhook-close-timeout`, it sends the change and update requests still waiting for their debounce, and waits for those in flight. If the timeout cuts them, yserve exits 1. Connections still open at shutdown are cut when the process exits, as without a webhook. Their disconnect requests are not sent; Hocuspocus's `destroy()` closes them first and sends them. This is a known gap (docs/tech-debt.md, "Server.Close leaves live connections open").
 
 ## Embedding in your own Go backend
 

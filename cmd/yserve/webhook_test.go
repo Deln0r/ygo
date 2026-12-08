@@ -1,0 +1,380 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Deln0r/ygo"
+	"github.com/Deln0r/ygo/client"
+	"github.com/Deln0r/ygo/server/webhook"
+)
+
+// hookReceiver records the webhook requests yserve sends.
+type hookReceiver struct {
+	*httptest.Server
+	mu    sync.Mutex
+	got   []hookRequest
+	block chan struct{} // when set, change requests wait for it
+}
+
+type hookRequest struct {
+	Event   string
+	Body    []byte
+	Sig     string
+	RawPath string
+}
+
+func newHookReceiver(t *testing.T, answer func(event string) (string, string)) *hookReceiver {
+	t.Helper()
+	r := &hookReceiver{}
+	r.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
+		var env struct {
+			Event string `json:"event"`
+		}
+		_ = json.Unmarshal(body, &env)
+		r.mu.Lock()
+		r.got = append(r.got, hookRequest{env.Event, body, req.Header.Get(webhook.SignatureHeader), req.URL.RequestURI()})
+		block := r.block
+		r.mu.Unlock()
+		if env.Event == "change" && block != nil {
+			select {
+			case <-block:
+			case <-req.Context().Done():
+			}
+		}
+		if answer != nil {
+			ctype, out := answer(env.Event)
+			if ctype != "" {
+				rw.Header().Set("Content-Type", ctype)
+			}
+			_, _ = io.WriteString(rw, out)
+		}
+	}))
+	t.Cleanup(r.Close)
+	return r
+}
+
+func (r *hookReceiver) events(event string) []hookRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []hookRequest
+	for _, g := range r.got {
+		if g.Event == event {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func (r *hookReceiver) wait(t *testing.T, event string) hookRequest {
+	t.Helper()
+	return r.waitFor(t, event, "")
+}
+
+// waitFor waits for a request of event whose body holds text.
+func (r *hookReceiver) waitFor(t *testing.T, event, text string) hookRequest {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, g := range r.events(event) {
+			if strings.Contains(string(g.Body), text) {
+				return g
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("no %s request holding %q", event, text)
+	return hookRequest{}
+}
+
+func envOf(kv map[string]string) func(string) (string, bool) {
+	return func(k string) (string, bool) {
+		v, ok := kv[k]
+		return v, ok
+	}
+}
+
+// startCtl is start with the stop in the test's hands: stop cancels run,
+// waits for it within limit, and returns its exit code (-1 when it did
+// not return).
+func startCtl(t *testing.T, env func(string) (string, bool), args ...string) (addr string, stderr *syncBuffer, stop func(limit time.Duration) int) {
+	t.Helper()
+	restoreDefaults(t)
+	stderr = &syncBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), stderr, env, func(a string) { ready <- a })
+	}()
+	select {
+	case addr = <-ready:
+	case code := <-done:
+		cancel()
+		t.Fatalf("yserve exited %d:\n%s", code, stderr)
+	case <-time.After(10 * time.Second):
+		cancel()
+		t.Fatalf("yserve did not start:\n%s", stderr)
+	}
+	stopped := false
+	stop = func(limit time.Duration) int {
+		stopped = true
+		cancel()
+		select {
+		case code := <-done:
+			return code
+		case <-time.After(limit):
+			return -1
+		}
+	}
+	t.Cleanup(func() {
+		if !stopped {
+			stop(15 * time.Second)
+		}
+	})
+	return addr, stderr, stop
+}
+
+// writeParagraph adds a paragraph holding text to the client's "default"
+// XML fragment, which a change request carries as ProseMirror JSON.
+func writeParagraph(c *client.Client, text string) {
+	txn := c.Doc().WriteTxn()
+	f := ygo.XmlFragmentIn(txn, "default")
+	p := f.InsertXmlElement(txn, f.Length(), "paragraph")
+	x := p.InsertXmlText(txn, 0)
+	_ = x.Insert(txn, 0, text)
+	txn.Commit()
+}
+
+func connect(t *testing.T, addr, docName string) *client.Client {
+	t.Helper()
+	c, err := client.New(client.Options{URL: "ws://" + addr, DocName: docName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !c.Synced() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	return c
+}
+
+// TestWebhookFlagsRefused: every misuse of the webhook flags is a usage
+// error naming the flag, and no message echoes the URL or its secret.
+func TestWebhookFlagsRefused(t *testing.T) {
+	const tok = "tok8675309"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-webhook-events", "connect"}, "-webhook-events needs -webhook-url"},
+		{[]string{"-webhook-retries", "0"}, "-webhook-retries needs -webhook-url"},
+		{[]string{"-webhook-request-headers=false"}, "-webhook-request-headers needs -webhook-url"},
+		{[]string{"-webhook-close-timeout", "5s"}, "-webhook-close-timeout needs -webhook-url"},
+		{[]string{"-webhook-url", "ftp://h/" + tok}, "must be an http or https URL"},
+		{[]string{"-webhook-url", "https://user:" + tok + "@h/"}, "holds a user name or password"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "change,,connect"}, "empty item"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "change,change"}, `names "change" twice`},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-events", "nope"}, `unknown event "nope"`},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-debounce-max-wait", "-1s"}, "-webhook-debounce-max-wait is negative"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-timeout", "-1s"}, "-webhook-timeout is negative"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-retries", "-2"}, "-webhook-retries is below -1"},
+		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-close-timeout", "0s"}, "-webhook-close-timeout must be positive"},
+	} {
+		var out syncBuffer
+		_, code, ok := parseConfig(tc.args, &out, noEnv)
+		if ok || code != 2 || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%v: code %d ok %v, output %q, want %q", tc.args, code, ok, out.String(), tc.want)
+		}
+		if strings.Contains(out.String(), tok) {
+			t.Errorf("%v: the output echoes the secret: %q", tc.args, out.String())
+		}
+	}
+}
+
+// TestWebhookSecretFromEnvOnly: the signature key is read from
+// YSERVE_WEBHOOK_SECRET with -webhook-url, and only then; request headers
+// are off unless asked for.
+func TestWebhookSecretFromEnvOnly(t *testing.T) {
+	env := envOf(map[string]string{secretEnv: "k3y"})
+	cfg, _, ok := parseConfig(nil, io.Discard, env)
+	if !ok || cfg.webhook != nil {
+		t.Fatalf("without -webhook-url: ok %v webhook %+v", ok, cfg.webhook)
+	}
+	cfg, _, ok = parseConfig([]string{"-webhook-url", "https://h/hook"}, io.Discard, env)
+	if !ok || cfg.webhook == nil || cfg.webhook.Secret != "k3y" || !cfg.webhook.NoRequestHeaders || len(cfg.webhook.Events) != 1 || cfg.webhook.Events[0] != webhook.Change {
+		t.Fatalf("with -webhook-url: ok %v webhook %+v", ok, cfg.webhook)
+	}
+	cfg, _, ok = parseConfig([]string{"-webhook-url", "https://h/hook", "-webhook-request-headers", "-webhook-retries", "-1",
+		"-webhook-debounce", "3s", "-webhook-debounce-max-wait", "7s", "-webhook-timeout", "11s", "-webhook-close-timeout", "13s",
+		"-webhook-events", "connect, create"}, io.Discard, noEnv)
+	if !ok {
+		t.Fatal("refused")
+	}
+	w := cfg.webhook
+	if w.NoRequestHeaders || w.Secret != "" || w.Retries != -1 || w.Debounce != 3*time.Second || w.DebounceMaxWait != 7*time.Second ||
+		w.Timeout != 11*time.Second || cfg.webhookCloseTimeout != 13*time.Second || len(w.Events) != 2 || w.Events[0] != webhook.Connect || w.Events[1] != webhook.Create {
+		t.Fatalf("flags not mapped: %+v, close timeout %v", w, cfg.webhookCloseTimeout)
+	}
+}
+
+// TestWebhookLive: a client's visit reaches the receiver as connect,
+// create (whose answer seeds a root the client then holds), change and
+// disconnect requests, signed with the env secret; the log names the
+// receiver by origin only.
+func TestWebhookLive(t *testing.T) {
+	for _, headers := range []bool{false, true} {
+		name := "no request headers"
+		if headers {
+			name = "request headers"
+		}
+		t.Run(name, func(t *testing.T) {
+			rcv := newHookReceiver(t, func(event string) (string, string) {
+				if event == "create" {
+					return "application/json", `{"title":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"seeded"}]}]}}`
+				}
+				return "", ""
+			})
+			args := []string{"-webhook-url", rcv.URL + "/hook?token=tok8675309", "-webhook-events", "change,connect,disconnect,create", "-webhook-debounce", "-1ns", "-webhook-retries", "-1"}
+			if headers {
+				args = append(args, "-webhook-request-headers")
+			}
+			addr, stderr, stop := startCtl(t, envOf(map[string]string{secretEnv: "s3cr3t"}), args...)
+			c := connect(t, addr, "room")
+			con := rcv.wait(t, "connect")
+			rcv.wait(t, "create")
+			deadline := time.Now().Add(5 * time.Second)
+			for !strings.Contains(string(ygo.EncodeStateAsUpdate(c.Doc())), "seeded") && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
+			if !strings.Contains(string(ygo.EncodeStateAsUpdate(c.Doc())), "seeded") {
+				t.Error("the create answer did not seed the client's document")
+			}
+			// The seed itself was reported as a change; then the client's.
+			writeParagraph(c, "hello")
+			ch := rcv.waitFor(t, "change", "hello")
+			c.Close()
+			dis := rcv.wait(t, "disconnect")
+			for _, r := range []hookRequest{con, ch, dis} {
+				if !webhook.VerifySignature(r.Body, "s3cr3t", r.Sig) {
+					t.Errorf("%s request not signed with the env secret", r.Event)
+				}
+				if r.RawPath != "/hook?token=tok8675309" {
+					t.Errorf("%s request to %q", r.Event, r.RawPath)
+				}
+			}
+			emptyHeaders := strings.Contains(string(con.Body), `"requestHeaders":{}`)
+			if emptyHeaders == headers {
+				t.Errorf("-webhook-request-headers=%v: connect body %s", headers, con.Body)
+			}
+			if code := stop(15 * time.Second); code != 0 {
+				t.Errorf("exit code %d", code)
+			}
+			out := stderr.String()
+			if strings.Contains(out, "tok8675309") || strings.Contains(out, "s3cr3t") {
+				t.Errorf("the log holds the URL's token or the secret:\n%s", out)
+			}
+			if !strings.Contains(out, "receiver="+rcv.URL+" ") || !strings.Contains(out, "secret_configured=true") {
+				t.Errorf("no webhook start line:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestWebhookEmptySecret: without the env secret requests are signed with
+// an empty key, and the start says the receiver cannot authenticate them.
+func TestWebhookEmptySecret(t *testing.T) {
+	rcv := newHookReceiver(t, nil)
+	addr, stderr, _ := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "-1ns")
+	c := connect(t, addr, "room")
+	defer c.Close()
+	writeParagraph(c, "x")
+	ch := rcv.wait(t, "change")
+	if !webhook.VerifySignature(ch.Body, "", ch.Sig) {
+		t.Error("not signed with the empty key")
+	}
+	if !strings.Contains(stderr.String(), "signed with an empty key") || !strings.Contains(stderr.String(), "secret_configured=false") {
+		t.Errorf("log:\n%s", stderr)
+	}
+}
+
+// TestWebhookShutdownSendsDebounced: a change still waiting for its
+// debounce at shutdown is sent before run returns, with exit code 0.
+func TestWebhookShutdownSendsDebounced(t *testing.T) {
+	rcv := newHookReceiver(t, nil)
+	addr, _, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "1h", "-webhook-debounce-max-wait", "1h")
+	c := connect(t, addr, "room")
+	defer c.Close()
+	writeParagraph(c, "late")
+	time.Sleep(100 * time.Millisecond)
+	if n := len(rcv.events("change")); n != 0 {
+		t.Fatalf("%d change requests before the debounce ended", n)
+	}
+	if code := stop(15 * time.Second); code != 0 {
+		t.Fatalf("exit code %d", code)
+	}
+	if got := rcv.events("change"); len(got) != 1 || !strings.Contains(string(got[0].Body), "late") {
+		t.Fatalf("change requests at shutdown: %d", len(got))
+	}
+}
+
+// TestWebhookCloseTimeout: a receiver that does not answer holds the
+// shutdown no longer than -webhook-close-timeout; the exit code is 1 and
+// the log says what was cut.
+func TestWebhookCloseTimeout(t *testing.T) {
+	rcv := newHookReceiver(t, nil)
+	rcv.block = make(chan struct{})
+	defer close(rcv.block)
+	addr, stderr, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "1h", "-webhook-debounce-max-wait", "1h", "-webhook-timeout", "1h", "-webhook-close-timeout", "300ms")
+	c := connect(t, addr, "room")
+	defer c.Close()
+	writeParagraph(c, "stuck")
+	time.Sleep(100 * time.Millisecond)
+	start := time.Now()
+	code := stop(10 * time.Second)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1", code)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("shutdown took %v", took)
+	}
+	if !strings.Contains(stderr.String(), "webhook close") {
+		t.Errorf("log:\n%s", stderr)
+	}
+}
+
+// TestWebhookEarlyExit: a listen failure with a webhook configured exits 1
+// promptly; the webhook is closed with the server.
+func TestWebhookEarlyExit(t *testing.T) {
+	restoreDefaults(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var stderr syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(context.Background(), []string{"-addr", ln.Addr().String(), "-webhook-url", "http://127.0.0.1:1/hook"}, &stderr, noEnv, nil)
+	}()
+	select {
+	case code := <-done:
+		if code != 1 {
+			t.Fatalf("exit code %d:\n%s", code, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not return after the listen failure")
+	}
+}

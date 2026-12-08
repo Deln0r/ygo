@@ -19,6 +19,10 @@
 //	       [-origins PATTERNS]
 //	       [-http-sync] [-http-sync-token TOKEN] [-http-sync-read-only]
 //	       [-http-sync-open]
+//	       [-webhook-url URL] [-webhook-events change,connect,...]
+//	       [-webhook-debounce 2s] [-webhook-debounce-max-wait 10s]
+//	       [-webhook-timeout 10s] [-webhook-retries 3]
+//	       [-webhook-request-headers] [-webhook-close-timeout 10s]
 //	       [-log-format text|json] [-log-level debug|info|warn|error]
 //
 // Without -store the server runs purely in-memory; documents are lost
@@ -45,6 +49,12 @@
 // a loopback address, or with -http-sync-open when authentication happens
 // in front of yserve. -origins sets the browser origins allowed
 // for WebSocket and HTTP, and answers CORS for HTTP sync.
+//
+// With -webhook-url, yserve sends the requests of Hocuspocus's webhook
+// extension to that URL (package server/webhook): change by default, and
+// connect, disconnect, create and ygo's update with -webhook-events. The
+// signature key comes from the YSERVE_WEBHOOK_SECRET environment variable
+// only, never a flag.
 package main
 
 import (
@@ -69,11 +79,16 @@ import (
 	"github.com/Deln0r/ygo/persist"
 	"github.com/Deln0r/ygo/persist/sqlite"
 	"github.com/Deln0r/ygo/server"
+	"github.com/Deln0r/ygo/server/webhook"
 )
 
 // tokenEnv names the environment variable read for the token when
 // -http-sync-token is not given.
 const tokenEnv = "YSERVE_HTTP_SYNC_TOKEN"
+
+// secretEnv names the environment variable the webhook's signature key is
+// read from, with -webhook-url. There is no flag: a flag shows in ps.
+const secretEnv = "YSERVE_WEBHOOK_SECRET"
 
 type config struct {
 	addr, storePath, pathPrefix string
@@ -97,6 +112,8 @@ type config struct {
 	open                        bool
 	needLoopback                bool // anonymous HTTP writes: serve only on a loopback socket
 	logFormat, logLevel         string
+	webhook                     *webhook.Config // nil: no webhook
+	webhookCloseTimeout         time.Duration
 }
 
 func main() {
@@ -155,13 +172,52 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		}
 	}
 
-	srv := server.New(serverOptions(cfg, store, logger))
+	opts := serverOptions(cfg, store, logger)
+	var wh *webhook.Webhook
+	if cfg.webhook != nil {
+		wc := *cfg.webhook
+		wc.Logger = logger
+		var err error
+		if wh, err = webhook.New(wc); err != nil {
+			logger.Error("webhook", "err", err.Error())
+			return 2
+		}
+		opts = wh.Options(opts)
+		events := make([]string, len(wc.Events))
+		for i, e := range wc.Events {
+			events[i] = string(e)
+		}
+		// The receiver by origin only: its path and query can hold a
+		// token.
+		u, _ := url.Parse(wc.URL)
+		logger.Info("webhook", "receiver", u.Scheme+"://"+u.Host, "events", strings.Join(events, ","), "secret_configured", wc.Secret != "", "request_headers", !wc.NoRequestHeaders)
+		if wc.Secret == "" {
+			logger.Warn("webhook requests are signed with an empty key (" + secretEnv + " is unset or empty): the receiver cannot tell them from anyone else's")
+		}
+	}
+	srv := server.New(opts)
 	handler := newHandler(cfg, srv, logger)
+	// closeWebhook sends what the webhook still holds, after the server is
+	// closed (its last changes and disconnects come through it), within
+	// -webhook-close-timeout.
+	closeWebhook := func() bool {
+		if wh == nil {
+			return true
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.webhookCloseTimeout)
+		defer cancel()
+		if err := wh.Close(ctx); err != nil {
+			logger.Error("webhook close: requests still unsent were cancelled", "err", err.Error())
+			return false
+		}
+		return true
+	}
 
 	ln, err := listen("tcp", cfg.addr)
 	if err != nil {
 		logger.Error("listen", "addr", cfg.addr, "err", err.Error())
 		_ = srv.Close(context.Background())
+		closeWebhook()
 		return 1
 	}
 	// The address the name resolved to decides, not the name: a hosts file
@@ -170,6 +226,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		logger.Error("refusing to serve: -http-sync without a token bound a non-loopback address", "addr", ln.Addr().String())
 		_ = ln.Close()
 		_ = srv.Close(context.Background())
+		closeWebhook()
 		return 2
 	}
 	httpSrv := newHTTPServer(handler, logger)
@@ -200,6 +257,9 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 	defer cancel()
 	if err := srv.Close(stopCtx); err != nil {
 		logger.Error("store flush", "err", err.Error())
+		code = 1
+	}
+	if !closeWebhook() {
 		code = 1
 	}
 	logger.Info("stopped")
@@ -253,6 +313,14 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	fs.StringVar(&cfg.token, "http-sync-token", "", "require Authorization: Bearer <token> for HTTP sync (or set "+tokenEnv+"); WebSocket takes no token")
 	fs.BoolVar(&cfg.readOnly, "http-sync-read-only", false, "refuse HTTP sync writes (POST)")
 	fs.BoolVar(&cfg.open, "http-sync-open", false, "allow HTTP sync writes without a token on a non-loopback address (authentication is done in front of yserve)")
+	webhookURL := fs.String("webhook-url", "", "send Hocuspocus webhook extension requests to this http or https URL (signature key from "+secretEnv+")")
+	webhookEvents := fs.String("webhook-events", "change", "comma-separated webhook events: change, connect, disconnect, create, update")
+	webhookDebounce := fs.Duration("webhook-debounce", 0, "pause after a change before its webhook request (0 = 2s; negative = at every change)")
+	webhookMaxWait := fs.Duration("webhook-debounce-max-wait", 0, "longest a change's webhook request waits for the changes to pause (0 = 10s)")
+	webhookTimeout := fs.Duration("webhook-timeout", 0, "time limit of each webhook request (0 = 10s)")
+	webhookRetries := fs.Int("webhook-retries", 0, "times a failed change, update or disconnect request is sent again (0 = 3; -1 = sent once, as Hocuspocus does)")
+	webhookHeaders := fs.Bool("webhook-request-headers", false, "send the client's request headers (cookies and Authorization included) in webhook payloads, as Hocuspocus 2 and 3 did; Hocuspocus 4 sends none")
+	fs.DurationVar(&cfg.webhookCloseTimeout, "webhook-close-timeout", 10*time.Second, "at shutdown, how long the webhook may take to send what it holds")
 	fs.StringVar(&cfg.logFormat, "log-format", "text", "log format: text or json")
 	fs.StringVar(&cfg.logLevel, "log-level", "info", "log level: debug, info, warn or error")
 	if err := fs.Parse(args); err != nil {
@@ -332,6 +400,58 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	if _, err := newLogger(cfg.logFormat, cfg.logLevel, io.Discard); err != nil {
 		return usage(err.Error())
 	}
+	if *webhookURL == "" {
+		for _, name := range []string{"webhook-url", "webhook-events", "webhook-debounce", "webhook-debounce-max-wait", "webhook-timeout", "webhook-retries", "webhook-request-headers", "webhook-close-timeout"} {
+			if given[name] {
+				return usage("-" + name + " needs -webhook-url")
+			}
+		}
+		return cfg, 0, true
+	}
+	// The URL is not echoed: it can hold a token.
+	if u, err := url.Parse(*webhookURL); err == nil && u.User != nil {
+		return usage("-webhook-url holds a user name or password: give the receiver's credentials another way (" + secretEnv + " signs every request)")
+	}
+	wc := &webhook.Config{
+		URL:              *webhookURL,
+		Debounce:         *webhookDebounce,
+		DebounceMaxWait:  *webhookMaxWait,
+		Timeout:          *webhookTimeout,
+		Retries:          *webhookRetries,
+		NoRequestHeaders: !*webhookHeaders,
+	}
+	seen := map[string]bool{}
+	for _, e := range strings.Split(*webhookEvents, ",") {
+		e = strings.TrimSpace(e)
+		switch {
+		case e == "":
+			return usage("-webhook-events has an empty item")
+		case seen[e]:
+			return usage(fmt.Sprintf("-webhook-events names %q twice", e))
+		}
+		seen[e] = true
+		wc.Events = append(wc.Events, webhook.Event(e))
+	}
+	switch {
+	case *webhookMaxWait < 0:
+		return usage("-webhook-debounce-max-wait is negative")
+	case *webhookTimeout < 0:
+		return usage("-webhook-timeout is negative")
+	case *webhookRetries < -1:
+		return usage("-webhook-retries is below -1 (-1 sends once)")
+	case cfg.webhookCloseTimeout <= 0:
+		return usage("-webhook-close-timeout must be positive")
+	}
+	if v, ok := lookupEnv(secretEnv); ok {
+		wc.Secret = v
+	}
+	// New checks the URL and the events, and starts nothing.
+	probe, err := webhook.New(*wc)
+	if err != nil {
+		return usage(strings.TrimPrefix(err.Error(), "webhook: "))
+	}
+	_ = probe.Close(context.Background())
+	cfg.webhook = wc
 	return cfg, 0, true
 }
 

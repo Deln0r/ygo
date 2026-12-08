@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **yserve sends webhooks** (`cmd/yserve`): `-webhook-url` points it at a receiver written for Hocuspocus's webhook extension, with `-webhook-events` (change by default; connect, disconnect, create, update), `-webhook-debounce`, `-webhook-debounce-max-wait`, `-webhook-timeout`, `-webhook-retries`, `-webhook-request-headers` and `-webhook-close-timeout`. The signature key comes from `YSERVE_WEBHOOK_SECRET` only, never a flag. A URL with a user name or password is refused, and the receiver is logged by its origin only. Request headers are off by default, as in Hocuspocus 4. At shutdown the webhook sends what it holds after the server closes, within `-webhook-close-timeout`. Connections still open then are cut without their disconnect requests (docs/yserve.md, "Webhooks in yserve").
+
+### Tests
+
+- yserve: each misuse of the webhook flags is refused without echoing the URL or the secret. A client's visit reaches a receiver as connect, create (whose answer seeds the client's document), change and disconnect requests, signed with the env secret, with and without request headers. An empty key still signs. A debounced change is sent at shutdown before `run` returns. A receiver that never answers holds the shutdown only until `-webhook-close-timeout`, with exit code 1. A listen failure with a webhook exits 1.
+
 ## [1.67.0] - 2026-12-08
 
 ### Fixed
