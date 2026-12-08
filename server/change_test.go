@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -630,5 +631,85 @@ func TestChangeFrom_RefreshKeepsTheReadOnlyCeiling(t *testing.T) {
 	x.send(t, "doc", syncpkg.EncodeAuthToken("second"))
 	if f := readAuth(t, x, "doc"); string(f.Payload) != syncpkg.ScopeReadOnly {
 		t.Fatalf("after the refresh: %+v", f)
+	}
+}
+
+// TestChange_DocRef: Change.Doc reads the copy the change was made to,
+// after the hook returned and after that copy was let go: its last
+// state, also when another copy was loaded in its place since.
+func TestChange_DocRef(t *testing.T) {
+	refs := make(chan server.Change, 8)
+	wsURL, s := startTestServer(t, server.Options{OnChangeFrom: func(c server.Change) { refs <- c }})
+	c := dialClient(t, wsURL, "doc", 1)
+	syncClient(t, c)
+	c.write(t, pushEnvelope(c, "first"))
+	ch := <-refs
+	if ch.Doc == nil || ch.Doc.Name() != "doc" {
+		t.Fatalf("Doc %v", ch.Doc)
+	}
+	c.close()
+	waitFor(t, 5*time.Second, func() bool { return s.Stats().Documents == 0 })
+	if got := stateItems(t, ch.Doc.State()); fmt.Sprint(got) != "[first]" {
+		t.Fatalf("the copy let go reads %v", got)
+	}
+	// A copy loaded afresh (no Store: empty) is another one.
+	c2 := dialClient(t, wsURL, "doc", 2)
+	defer c2.close()
+	syncClient(t, c2)
+	c2.write(t, pushEnvelope(c2, "second"))
+	ch2 := <-refs
+	if got := stateItems(t, ch2.Doc.State()); fmt.Sprint(got) != "[second]" {
+		t.Fatalf("the new copy reads %v", got)
+	}
+	if got := stateItems(t, ch.Doc.State()); fmt.Sprint(got) != "[first]" {
+		t.Fatalf("the old copy now reads %v", got)
+	}
+	var n int
+	ch2.Doc.Read(func(txn *ygo.Transaction) { n = len(txn.RootBranches()) })
+	if n != 1 {
+		t.Fatalf("Read saw %d roots", n)
+	}
+}
+
+// TestDisconnectContext: OnDisconnectContext gets the connection's
+// request and its context as it is when it leaves, after OnDisconnect,
+// on both dialects; a connection refused gets neither.
+func TestDisconnectContext(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	wsURL, _ := startTestServer(t, server.Options{
+		OnConnectContext: func(ci server.ConnectInfo) (any, error) {
+			if ci.Request.URL.Query().Get("deny") != "" {
+				return nil, errors.New("no")
+			}
+			return "ctx-" + ci.DocName, nil
+		},
+		OnDisconnect: func(connID, docName string) {
+			mu.Lock()
+			got = append(got, "plain "+docName)
+			mu.Unlock()
+		},
+		OnDisconnectContext: func(di server.DisconnectInfo) {
+			mu.Lock()
+			got = append(got, fmt.Sprintf("info %s %v %s %v", di.DocName, di.Context, di.Request.URL.Query().Get("u"), di.ConnID != "" && di.SocketID != ""))
+			mu.Unlock()
+		},
+	})
+	c := dialClient(t, wsURL, "ws-doc?u=ann", 1)
+	syncClient(t, c)
+	c.close()
+	h := hpDial(t, wsURL+"?u=bob")
+	h.auth(t, "hp-doc", "", syncpkg.ScopeReadWrite)
+	_ = h.ws.Close(websocket.StatusNormalClosure, "")
+	waitFor(t, 5*time.Second, func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 4 })
+	_ = dialExpectClose(t, wsURL, "denied?deny=1")
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"plain ws-doc", "info ws-doc ctx-ws-doc ann true", "plain hp-doc", "info hp-doc ctx-hp-doc bob true"}
+	sort.Strings(got)
+	sort.Strings(want)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }

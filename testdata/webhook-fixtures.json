@@ -1,0 +1,2245 @@
+{
+ "yjs": "13.6.33",
+ "yProsemirror": "1.3.7",
+ "hocuspocusWebhook": "4.10.0",
+ "secret": "top secret",
+ "context": "{\"1\":\"index key\",\"user\":{\"id\":7,\"name\":\"Ann <&>\"},\"scopes\":[\"read\",\"write\"]}",
+ "bodyState": "0121e9070007010764656661756c74030768656164696e670700e90700062800e90700056c6576656c017d0187e9070003097061726167726170680700e907030687e90703030a62756c6c65744c6973740700e9070503086c6973744974656d0700e9070603097061726167726170680700e907070687e9070603086c6973744974656d0700e9070903097061726167726170680700e9070a0687e907050309636f6465426c6f636b0700e9070c062800e9070c086c616e6775616765017702676f0400e90701055469746c650400e9070406706c61696e2086e9071904626f6c64027b7d84e9071a04626f6c6486e9071e04626f6c64046e756c6cc4e9071ee9071f0120c6e90720e9071f066974616c6963027b7dc4e90721e9071f04626f7468c6e90725e9071f066974616c6963046e756c6cc4e90725e90726012086e9071f046c696e6b6d7b2268726566223a2268747470733a2f2f6578616d706c652e636f6d2f3f613d3126623d3c323e222c22746172676574223a225f626c616e6b222c2272656c223a226e6f6f70656e6572206e6f7265666572726572206e6f666f6c6c6f77222c22636c617373223a6e756c6c7d84e90728046c696e6b86e9072c046c696e6b046e756c6c0400e90708036f6e650600e9070b04636f6465027b7d84e907310374776f86e9073404636f6465046e756c6c0400e9070d0778203a3d20310a00",
+ "prosemirror": [
+  {
+   "name": "a paragraph (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e907010b48656c6c6f20776f726c6400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a paragraph (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e907010b48656c6c6f20776f726c6400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello world\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "tiptap-like: heading, marks, link, list, code block (gc on)",
+   "gc": true,
+   "updates": [
+    "010fe9070007010764656661756c74030768656164696e670700e90700062800e90700056c6576656c017d0187e9070003097061726167726170680700e907030687e90703030a62756c6c65744c6973740700e9070503086c6973744974656d0700e9070603097061726167726170680700e907070687e9070603086c6973744974656d0700e9070903097061726167726170680700e9070a0687e907050309636f6465426c6f636b0700e9070c062800e9070c086c616e6775616765017702676f00",
+    "0112e9070f0400e90701055469746c650400e9070406706c61696e2086e9071904626f6c64027b7d84e9071a04626f6c6486e9071e04626f6c64046e756c6cc4e9071ee9071f0120c6e90720e9071f066974616c6963027b7dc4e90721e9071f04626f7468c6e90725e9071f066974616c6963046e756c6cc4e90725e90726012086e9071f046c696e6b6d7b2268726566223a2268747470733a2f2f6578616d706c652e636f6d2f3f613d3126623d3c323e222c22746172676574223a225f626c616e6b222c2272656c223a226e6f6f70656e6572206e6f7265666572726572206e6f666f6c6c6f77222c22636c617373223a6e756c6c7d84e90728046c696e6b86e9072c046c696e6b046e756c6c0400e90708036f6e650600e9070b04636f6465027b7d84e907310374776f86e9073404636f6465046e756c6c0400e9070d0778203a3d20310a00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "tiptap-like: heading, marks, link, list, code block (gc off)",
+   "gc": false,
+   "updates": [
+    "010fe9070007010764656661756c74030768656164696e670700e90700062800e90700056c6576656c017d0187e9070003097061726167726170680700e907030687e90703030a62756c6c65744c6973740700e9070503086c6973744974656d0700e9070603097061726167726170680700e907070687e9070603086c6973744974656d0700e9070903097061726167726170680700e9070a0687e907050309636f6465426c6f636b0700e9070c062800e9070c086c616e6775616765017702676f00",
+    "0112e9070f0400e90701055469746c650400e9070406706c61696e2086e9071904626f6c64027b7d84e9071a04626f6c6486e9071e04626f6c64046e756c6cc4e9071ee9071f0120c6e90720e9071f066974616c6963027b7dc4e90721e9071f04626f7468c6e90725e9071f066974616c6963046e756c6cc4e90725e90726012086e9071f046c696e6b6d7b2268726566223a2268747470733a2f2f6578616d706c652e636f6d2f3f613d3126623d3c323e222c22746172676574223a225f626c616e6b222c2272656c223a226e6f6f70656e6572206e6f7265666572726572206e6f666f6c6c6f77222c22636c617373223a6e756c6c7d84e90728046c696e6b86e9072c046c696e6b046e756c6c0400e90708036f6e650600e9070b04636f6465027b7d84e907310374776f86e9073404636f6465046e756c6c0400e9070d0778203a3d20310a00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "attribute values and order (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c7403046e6f646500",
+    "010ce907012800e9070001620177107365636f6e642d66697273742d7365742800e907000161017c3fc000002800e9070002313001770374656e2800e90700013201770374776f2800e9070004666c616701782800e90700036f626a017603013177036f6e65017a7d01016175037d017701787e2800e90700036e756c017e2800e90700036e6567017d402800e9070003626967017b444b1ae4d6e2ef502800e9070005736d616c6c017b3e7ad7f29abcaf482800e90700036e616e017b7ff80000000000002800e907000373747201771a61202271756f7465222026203c7461673e20e280a820f09f988000",
+    "0102e9070da8e9070101770b6f7665727772697474656e2800e9070004676f6e650177017801e907010101",
+    "0001e907010e01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}"
+    }
+   ]
+  },
+  {
+   "name": "attribute values and order (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c7403046e6f646500",
+    "010ce907012800e9070001620177107365636f6e642d66697273742d7365742800e907000161017c3fc000002800e9070002313001770374656e2800e90700013201770374776f2800e9070004666c616701782800e90700036f626a017603013177036f6e65017a7d01016175037d017701787e2800e90700036e756c017e2800e90700036e6567017d402800e9070003626967017b444b1ae4d6e2ef502800e9070005736d616c6c017b3e7ad7f29abcaf482800e90700036e616e017b7ff80000000000002800e907000373747201771a61202271756f7465222026203c7461673e20e280a820f09f988000",
+    "0102e9070da8e9070101770b6f7665727772697474656e2800e9070004676f6e650177017801e907010101",
+    "0001e907010e01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"2\":\"two\",\"10\":\"ten\",\"b\":\"overwritten\",\"a\":1.5,\"flag\":true,\"obj\":{\"1\":\"one\",\"z\":1,\"a\":[1,\"x\",null]},\"nul\":null,\"neg\":0,\"big\":1e+21,\"small\":1e-7,\"nan\":null,\"str\":\"a \\\"quote\\\" & <tag>   😀\"}}]}"
+    }
+   ]
+  },
+  {
+   "name": "an element with no attributes and no children (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c74030e686f72697a6f6e74616c52756c6500"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}"
+    }
+   ]
+  },
+  {
+   "name": "an element with no attributes and no children (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c74030e686f72697a6f6e74616c52756c6500"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}"
+    }
+   ]
+  },
+  {
+   "name": "marks set, removed and restored inside a run (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e907010a6162636465666768696a00",
+    "0102e9070cc6e90703e9070404626f6c64027b7dc6e90709e9070a04626f6c64046e756c6c00",
+    "0102e9070ec6e90705e9070604626f6c64046e756c6cc6e90707e9070804626f6c64027b7d00",
+    "0102e90710c6e90704e90705066974616c69630b7b226c6576656c223a327dc6e90708e90709066974616c6963046e756c6c00",
+    "0102e9071246e9070209756e6465726c696e65027b7d86e9070b09756e6465726c696e65046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "marks set, removed and restored inside a run (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e907010a6162636465666768696a00",
+    "0102e9070cc6e90703e9070404626f6c64027b7dc6e90709e9070a04626f6c64046e756c6c00",
+    "0102e9070ec6e90705e9070604626f6c64046e756c6cc6e90707e9070804626f6c64027b7d00",
+    "0102e90710c6e90704e90705066974616c69630b7b226c6576656c223a327dc6e90708e90709066974616c6963046e756c6c00",
+    "0102e9071246e9070209756e6465726c696e65027b7d86e9070b09756e6465726c696e65046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"ef\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}}]},{\"type\":\"text\",\"text\":\"g\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{\"level\":2}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"h\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ij\",\"marks\":[{\"type\":\"underline\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a marker set and removed with no text between (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e9070102616200",
+    "0103e90704c6e90702e9070306737472696b65027b7dc4e90704e907030158c6e90705e9070306737472696b65046e756c6c00",
+    "0001e907010403"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a marker set and removed with no text between (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e9070102616200",
+    "0103e90704c6e90702e9070306737472696b65027b7dc4e90704e907030158c6e90705e9070306737472696b65046e756c6c00",
+    "0001e907010403"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "overlapping mark names (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0109e907020600e9070111636f6d6d656e742d2d4162436431322b2f087b226964223a317d86e9070211636f6d6d656e742d2d5a5a5a5a5a5a5a5a087b226964223a327d86e907030a6e6f742d2d73686f7274027b7d86e907040f782d2d746f6f6c6f6e676e616d6531027b7d84e9070509636f6d6d656e74656486e9070e11636f6d6d656e742d2d4162436431322b2f046e756c6c86e9070f11636f6d6d656e742d2d5a5a5a5a5a5a5a5a046e756c6c86e907100a6e6f742d2d73686f7274046e756c6c86e907110f782d2d746f6f6c6f6e676e616d6531046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "overlapping mark names (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0109e907020600e9070111636f6d6d656e742d2d4162436431322b2f087b226964223a317d86e9070211636f6d6d656e742d2d5a5a5a5a5a5a5a5a087b226964223a327d86e907030a6e6f742d2d73686f7274027b7d86e907040f782d2d746f6f6c6f6e676e616d6531027b7d84e9070509636f6d6d656e74656486e9070e11636f6d6d656e742d2d4162436431322b2f046e756c6c86e9070f11636f6d6d656e742d2d5a5a5a5a5a5a5a5a046e756c6c86e907100a6e6f742d2d73686f7274046e756c6c86e907110f782d2d746f6f6c6f6e676e616d6531046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"commented\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"comment\",\"attrs\":{\"id\":2}},{\"type\":\"not--short\",\"attrs\":{}},{\"type\":\"x--toolongname1\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "embeds and an embedded element (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0105e907020400e90701076265666f72652086e9070804626f6c64027b7d85e907091e7b22696d616765223a22782e706e67222c2273697a65223a5b312c325d7d86e9070a04626f6c64046e756c6cc4e9070ae9070b0620616674657200",
+    "0103e90712c7e90704e9070503076d656e74696f6e2800e9071202696401770234322800e9071201610177016200"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "embeds and an embedded element (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0105e907020400e90701076265666f72652086e9070804626f6c64027b7d85e907091e7b22696d616765223a22782e706e67222c2273697a65223a5b312c325d7d86e9070a04626f6c64046e756c6cc4e9070ae9070b0620616674657200",
+    "0103e90712c7e90704e9070503076d656e74696f6e2800e9071202696401770234322800e9071201610177016200"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bef\"},{\"type\":\"text\",\"text\":\"<mention a=\\\"b\\\" id=\\\"42\\\"></mention>\"},{\"type\":\"text\",\"text\":\"ore \"},{\"type\":\"text\",\"text\":{\"image\":\"x.png\",\"size\":[1,2]},\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" after\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "deleted children and text (gc on)",
+   "gc": true,
+   "updates": [
+    "0106e9070007010764656661756c7403097061726167726170680700e907000687e9070003097061726167726170680700e907020687e9070203097061726167726170680700e907040600",
+    "0103e907060400e907010566697273740400e90703107365636f6e64207061726167726170680400e9070505746869726400",
+    "0001e907010b07",
+    "0001e9070200020605",
+    "0102e9072046e9071b04626f6c64027b7dc6e9071de9071e04626f6c64046e756c6c00",
+    "0001e907011c01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "deleted children and text (gc off)",
+   "gc": false,
+   "updates": [
+    "0106e9070007010764656661756c7403097061726167726170680700e907000687e9070003097061726167726170680700e907020687e9070203097061726167726170680700e907040600",
+    "0103e907060400e907010566697273740400e90703107365636f6e64207061726167726170680400e9070505746869726400",
+    "0001e907010b07",
+    "0001e9070200020605",
+    "0102e9072046e9071b04626f6c64027b7dc6e9071de9071e04626f6c64046e756c6c00",
+    "0001e907011c01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"paragraph\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ti\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"rd\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a text directly in the root, and one in an element (gc on)",
+   "gc": true,
+   "updates": [
+    "0105e9070007010764656661756c740687e9070003097061726167726170680700e907010687e90702030968617264427265616b87e907030600",
+    "0104e907050600e9070004626f6c64027b7d84e9070503746f7086e9070804626f6c64046e756c6c0400e9070202696e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a text directly in the root, and one in an element (gc off)",
+   "gc": false,
+   "updates": [
+    "0105e9070007010764656661756c740687e9070003097061726167726170680700e907010687e90702030968617264427265616b87e907030600",
+    "0104e907050600e9070004626f6c64027b7d84e9070503746f7086e9070804626f6c64046e756c6c0400e9070202696e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[[{\"type\":\"text\",\"text\":\"top\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}],{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"in\"},{\"type\":\"hardBreak\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "several roots: fragments, a map, an empty fragment (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e9070104626f647900",
+    "0103e907060701057469746c65030768656164696e670700e90706062800e90706056c6576656c017d0200",
+    "0101e907090400e907070741207469746c6500",
+    "0101e907102801046d65746106617574686f72017705616c69636500",
+    "0101e90711070107656d7074696564030970617261677261706800",
+    "0001e907011101"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"body\"}]}]}"
+    },
+    {
+     "root": "title",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A title\"}]}]}"
+    },
+    {
+     "root": "meta",
+     "json": "{\"type\":\"doc\",\"content\":[]}"
+    },
+    {
+     "root": "emptied",
+     "json": "{\"type\":\"doc\",\"content\":[]}"
+    }
+   ]
+  },
+  {
+   "name": "several roots: fragments, a map, an empty fragment (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e9070104626f647900",
+    "0103e907060701057469746c65030768656164696e670700e90706062800e90706056c6576656c017d0200",
+    "0101e907090400e907070741207469746c6500",
+    "0101e907102801046d65746106617574686f72017705616c69636500",
+    "0101e90711070107656d7074696564030970617261677261706800",
+    "0001e907011101"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"body\"}]}]}"
+    },
+    {
+     "root": "title",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"A title\"}]}]}"
+    },
+    {
+     "root": "meta",
+     "json": "{\"type\":\"doc\",\"content\":[]}"
+    },
+    {
+     "root": "emptied",
+     "json": "{\"type\":\"doc\",\"content\":[]}"
+    }
+   ]
+  },
+  {
+   "name": "a text root (y-prosemirror throws) (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c74030970617261677261706800",
+    "0101e907010401056e6f74657305706c61696e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    },
+    {
+     "root": "notes",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "a text root (y-prosemirror throws) (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c74030970617261677261706800",
+    "0101e907010401056e6f74657305706c61696e00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    },
+    {
+     "root": "notes",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "an array root (y-prosemirror throws) (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e907000801046c697374027701787d0100"
+   ],
+   "roots": [
+    {
+     "root": "list",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "an array root (y-prosemirror throws) (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e907000801046c697374027701787d0100"
+   ],
+   "roots": [
+    {
+     "root": "list",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "an xml hook (y-prosemirror throws) (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c740506637573746f6d00",
+    "0101e907012800e90700016b0177017600"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "an xml hook (y-prosemirror throws) (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c740506637573746f6d00",
+    "0101e907012800e90700016b0177017600"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "a map inside an element (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c74030666696775726500",
+    "0101e907010700e907000100",
+    "0101e907022800e90701016b0177017600"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "a map inside an element (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c74030666696775726500",
+    "0101e907010700e907000100",
+    "0101e907022800e90701016b0177017600"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Unexpected case"
+    }
+   ]
+  },
+  {
+   "name": "two clients set attributes and marks concurrently (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c74030970617261677261706800",
+    "0101e907010700e907000600",
+    "0101e907020400e907010b736861726564207465787400",
+    "0103e9070007010764656661756c7403097061726167726170680700e90700060400e907010b736861726564207465787400",
+    "0102e9070d2800e90700017a01770666726f6d20612800e90700016d017d0100",
+    "0102d20f002800e90700016b01770666726f6d20622800e90700017a017707622077696e733f00",
+    "0102e9070f46e9070204626f6c64027b7dc6e90707e9070804626f6c64046e756c6c00",
+    "0102d20f02c6e90704e90705066974616c6963027b7dc6e90709e9070a066974616c6963046e756c6c00",
+    "0104e9070d2100e90700017a012800e90700016d017d0146e9070204626f6c64027b7dc6e90707e9070804626f6c64046e756c6c01e907010d01",
+    "0104d20f002800e90700016b01770666726f6d20622800e90700017a017707622077696e733fc6e90704e90705066974616c6963027b7dc6e90709e9070a066974616c6963046e756c6c01e907010d01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "two clients set attributes and marks concurrently (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c74030970617261677261706800",
+    "0101e907010700e907000600",
+    "0101e907020400e907010b736861726564207465787400",
+    "0103e9070007010764656661756c7403097061726167726170680700e90700060400e907010b736861726564207465787400",
+    "0102e9070d2800e90700017a01770666726f6d20612800e90700016d017d0100",
+    "0102d20f002800e90700016b01770666726f6d20622800e90700017a017707622077696e733f00",
+    "0102e9070f46e9070204626f6c64027b7dc6e90707e9070804626f6c64046e756c6c00",
+    "0102d20f02c6e90704e90705066974616c6963027b7dc6e90709e9070a066974616c6963046e756c6c00",
+    "0104e9070d2800e90700017a01770666726f6d20612800e90700016d017d0146e9070204626f6c64027b7dc6e90707e9070804626f6c64046e756c6c01e907010d01",
+    "0104d20f002800e90700016b01770666726f6d20622800e90700017a017707622077696e733fc6e90704e90705066974616c6963027b7dc6e90709e9070a066974616c6963046e756c6c01e907010d01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"z\":\"b wins?\",\"m\":1,\"k\":\"from b\"},\"content\":[{\"type\":\"text\",\"text\":\"sha\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"red\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\" t\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ext\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "values JavaScript writes its own way (gc on)",
+   "gc": true,
+   "updates": [
+    "0103e9070007010764656661756c7403046e6f646587e9070003097061726167726170680700e907010600",
+    "0105e907032300e907000362696e030102ff2800e9070005756e646566017f2800e90700066e657374656401760201627501760201797d0101787d0201617602013177036f6e650132770374776f2800e90700095f5f70726f746f5f5f01772064726f7070656420627920746865206f626a6563742061737369676e6d656e742800e907000b636f6e7374727563746f720177046b65707400",
+    "0108e907080600e907020137027b7d86e907080178013184e90709056d61726b7386e9070e0137046e756c6c86e9070f0178046e756c6c86e907100175077b226b223a327d84e9071105206d6f726586e907160175046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "values JavaScript writes its own way (gc off)",
+   "gc": false,
+   "updates": [
+    "0103e9070007010764656661756c7403046e6f646587e9070003097061726167726170680700e907010600",
+    "0105e907032300e907000362696e030102ff2800e9070005756e646566017f2800e90700066e657374656401760201627501760201797d0101787d0201617602013177036f6e650132770374776f2800e90700095f5f70726f746f5f5f01772064726f7070656420627920746865206f626a6563742061737369676e6d656e742800e907000b636f6e7374727563746f720177046b65707400",
+    "0108e907080600e907020137027b7d86e907080178013184e90709056d61726b7386e9070e0137046e756c6c86e9070f0178046e756c6c86e907100175077b226b223a327d84e9071105206d6f726586e907160175046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"node\",\"attrs\":{\"bin\":{\"0\":1,\"1\":2,\"2\":255},\"nested\":{\"b\":[{\"y\":1,\"x\":2}],\"a\":{\"1\":\"one\",\"2\":\"two\"}},\"constructor\":\"kept\"}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"marks\",\"marks\":[{\"type\":\"7\",\"attrs\":{}},{\"type\":\"x\",\"attrs\":1}]},{\"type\":\"text\",\"text\":\" more\",\"marks\":[{\"type\":\"u\",\"attrs\":{\"k\":2}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "a big integer value (JSON.stringify throws) (gc on)",
+   "gc": true,
+   "updates": [
+    "0101e9070007010764656661756c7403046e6f646500",
+    "0101e907012800e90700016e017aab54a98ceb1f0ad200"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Do not know how to serialize a BigInt"
+    }
+   ]
+  },
+  {
+   "name": "a big integer value (JSON.stringify throws) (gc off)",
+   "gc": false,
+   "updates": [
+    "0101e9070007010764656661756c7403046e6f646500",
+    "0101e907012800e90700016e017aab54a98ceb1f0ad200"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "error": "Do not know how to serialize a BigInt"
+    }
+   ]
+  },
+  {
+   "name": "an embedded formatted text and nested elements (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e90701017800",
+    "0104e9070386e9070209686967686c696768740d7b22636f6c6f72223a2279227d87e907030686e9070409686967686c69676874046e756c6c87e907050303426f7800",
+    "010ee907070600e9070401620f7b227a223a2231222c2261223a327d86e907070161047472756584e9070805696e6e657286e9070d0162046e756c6c86e9070e0161046e756c6c85e9070f097b22696d67223a317d2800e907060177017c402000002800e90706046c6973740175047d017e77017875027d027d032800e90706016f017601016b7d012800e90706017401780700e9070603054368696c642800e90715016e017d0187e90715060400e90717047461696c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "an embedded formatted text and nested elements (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0101e907020400e90701017800",
+    "0104e9070386e9070209686967686c696768740d7b22636f6c6f72223a2279227d87e907030686e9070409686967686c69676874046e756c6c87e907050303426f7800",
+    "010ee907070600e9070401620f7b227a223a2231222c2261223a327d86e907070161047472756584e9070805696e6e657286e9070d0162046e756c6c86e9070e0161046e756c6c85e9070f097b22696d67223a317d2800e907060177017c402000002800e90706046c6973740175047d017e77017875027d027d032800e90706016f017601016b7d012800e90706017401780700e9070603054368696c642800e90715016e017d0187e90715060400e90717047461696c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\"},{\"type\":\"text\",\"text\":\"<a><b a=\\\"2\\\" z=\\\"1\\\">inner</b></a>[object Object]\",\"marks\":[{\"type\":\"highlight\",\"attrs\":{\"color\":\"y\"}}]},{\"type\":\"text\",\"text\":\"<box list=\\\"1,,x,2,3\\\" o=\\\"[object Object]\\\" t=\\\"true\\\" w=\\\"2.5\\\"><child n=\\\"1\\\"></child>tail</box>\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 1 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e9070504626f6c64027b7d84e90707046162636486e9070b04626f6c64046e756c6c00",
+    "0103e9070d0600e90703066974616c6963027b7d84e9070d0361626386e90710066974616c6963046e756c6c00",
+    "0001e907010903",
+    "0101e9071244e9070d016100",
+    "0101e907130400e9070102616200",
+    "0103e9071546e90707066974616c6963027b7dc4e90715e90707026162c6e90717e90707066974616c6963046e756c6c00",
+    "0102e90719c6e9070fe9071004636f6465027b7d86e9071104636f6465046e756c6c00",
+    "0101e9071bc4e90716e907170361626300",
+    "0101e9071ec4e9070ee9070f046162636400",
+    "0001e907011302",
+    "0101e9072284e9071402616200",
+    "0105e90724c6e90716e9071b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90724e9071b066974616c6963046e756c6cc4e90725e9071b03616263c6e90728e9071b09746578745374796c65046e756c6cc6e90729e9071b066974616c6963027b7d00",
+    "0101e9072b84e90723046162636400",
+    "0102e9072fc6e9070fe90719046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e9071a046c696e6b046e756c6c00",
+    "0001e907012d02",
+    "0102e9073146e90712046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9071fe90720046c696e6b046e756c6c00",
+    "0105e90733c6e9070ee9071e046c696e6b046e756c6cc6e90733e9071e066974616c6963046e756c6cc5e90734e9071e137b22696d616765223a226931362e706e67227dc6e90735e9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90736e9071e066974616c6963027b7d00",
+    "0001e907021b012801",
+    "0101e90738c4e90720e907210361626300",
+    "0101e9073bc5e90735e90736137b22696d616765223a226931392e706e67227d00",
+    "0101e9073cc4e9072be9072c016100",
+    "0103e9073dc6e9073ce9072c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9073de9072c03616263c6e90740e9072c046c696e6b046e756c6c00",
+    "0102e90742c6e90726e9072704636f6465027b7d86e9070c04636f6465046e756c6c00",
+    "0101e90744c6e90714e90722046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d01e907013d01",
+    "0105e90745c6e90739e9073a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90745e9073a066974616c6963046e756c6cc4e90746e9073a0461626364c6e9074ae9073a046c696e6b046e756c6cc6e9074be9073a066974616c6963027b7d00",
+    "0101e9074dc4e9071de90717046162636400",
+    "0102e90751c6e9074de9074e04626f6c64027b7dc6e9074ee9074f04626f6c64046e756c6c00",
+    "0101e9075344e90715046162636400",
+    "0101e90757c4e9072be9073c046162636400",
+    "0101e9075bc4e9073ee9073f0361626300",
+    "0105e9075ec6e90749e9074a04636f6465027b7dc6e9075ee9074a046c696e6b046e756c6cc4e9075fe9074a0161c6e90760e9074a04636f6465046e756c6cc6e90761e9074a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0101e90763c6e9074ce9073a04636f6465046e756c6c01e907016101",
+    "0102e90764c6e90761e9076209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90719e9071009746578745374796c65046e756c6c00",
+    "0103e90766c6e90722e90723046c696e6b046e756c6cc5e90766e90723137b22696d616765223a226933342e706e67227dc6e90767e90723046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e90769c6e9070de9070e046c696e6b046e756c6cc4e90769e9070e0161c6e9076ae9070e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9076cc6e90720e90738066974616c6963046e756c6cc5e9076ce90738137b22696d616765223a226933362e706e67227dc6e9076de90738066974616c6963027b7d00",
+    "0103e9076fc6e9071de9074d04636f6465046e756c6cc4e9076fe9074d0161c6e90770e9074d04636f6465027b7d00",
+    "0103e9077246e90731066974616c6963027b7dc4e90772e907310161c6e90773e90731066974616c6963046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 1 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e9070504626f6c64027b7d84e90707046162636486e9070b04626f6c64046e756c6c00",
+    "0103e9070d0600e90703066974616c6963027b7d84e9070d0361626386e90710066974616c6963046e756c6c00",
+    "0001e907010903",
+    "0101e9071244e9070d016100",
+    "0101e907130400e9070102616200",
+    "0103e9071546e90707066974616c6963027b7dc4e90715e90707026162c6e90717e90707066974616c6963046e756c6c00",
+    "0102e90719c6e9070fe9071004636f6465027b7d86e9071104636f6465046e756c6c00",
+    "0101e9071bc4e90716e907170361626300",
+    "0101e9071ec4e9070ee9070f046162636400",
+    "0001e907011302",
+    "0101e9072284e9071402616200",
+    "0105e90724c6e90716e9071b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90724e9071b066974616c6963046e756c6cc4e90725e9071b03616263c6e90728e9071b09746578745374796c65046e756c6cc6e90729e9071b066974616c6963027b7d00",
+    "0101e9072b84e90723046162636400",
+    "0102e9072fc6e9070fe90719046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e9071a046c696e6b046e756c6c00",
+    "0001e907012d02",
+    "0102e9073146e90712046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9071fe90720046c696e6b046e756c6c00",
+    "0105e90733c6e9070ee9071e046c696e6b046e756c6cc6e90733e9071e066974616c6963046e756c6cc5e90734e9071e137b22696d616765223a226931362e706e67227dc6e90735e9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90736e9071e066974616c6963027b7d00",
+    "0001e907021b012801",
+    "0101e90738c4e90720e907210361626300",
+    "0101e9073bc5e90735e90736137b22696d616765223a226931392e706e67227d00",
+    "0101e9073cc4e9072be9072c016100",
+    "0103e9073dc6e9073ce9072c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9073de9072c03616263c6e90740e9072c046c696e6b046e756c6c00",
+    "0102e90742c6e90726e9072704636f6465027b7d86e9070c04636f6465046e756c6c00",
+    "0101e90744c6e90714e90722046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d01e907013d01",
+    "0105e90745c6e90739e9073a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90745e9073a066974616c6963046e756c6cc4e90746e9073a0461626364c6e9074ae9073a046c696e6b046e756c6cc6e9074be9073a066974616c6963027b7d00",
+    "0101e9074dc4e9071de90717046162636400",
+    "0102e90751c6e9074de9074e04626f6c64027b7dc6e9074ee9074f04626f6c64046e756c6c00",
+    "0101e9075344e90715046162636400",
+    "0101e90757c4e9072be9073c046162636400",
+    "0101e9075bc4e9073ee9073f0361626300",
+    "0105e9075ec6e90749e9074a04636f6465027b7dc6e9075ee9074a046c696e6b046e756c6cc4e9075fe9074a0161c6e90760e9074a04636f6465046e756c6cc6e90761e9074a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0101e90763c6e9074ce9073a04636f6465046e756c6c01e907016101",
+    "0102e90764c6e90761e9076209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90719e9071009746578745374796c65046e756c6c00",
+    "0103e90766c6e90722e90723046c696e6b046e756c6cc5e90766e90723137b22696d616765223a226933342e706e67227dc6e90767e90723046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e90769c6e9070de9070e046c696e6b046e756c6cc4e90769e9070e0161c6e9076ae9070e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9076cc6e90720e90738066974616c6963046e756c6cc5e9076ce90738137b22696d616765223a226933362e706e67227dc6e9076de90738066974616c6963027b7d00",
+    "0103e9076fc6e9071de9074d04636f6465046e756c6cc4e9076fe9074d0161c6e90770e9074d04636f6465027b7d00",
+    "0103e9077246e90731066974616c6963027b7dc4e90772e907310161c6e90773e90731066974616c6963046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baabcdaaabcbc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i16.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i19.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abcd\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cdb\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 2 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0101e907060400e90705016100",
+    "0103e907070600e9070304636f6465027b7d84e90707016186e9070804636f6465046e756c6c00",
+    "0103e9070a46e90707046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9070ae90707026162c6e9070ce90707046c696e6b046e756c6c00",
+    "0101e9070e84e9070602616200",
+    "0101e907100400e90701016100",
+    "0101e90711c4e9070be9070c0361626300",
+    "0103e9071486e9071009746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90714046162636486e9071809746578745374796c65046e756c6c00",
+    "0001e907010601",
+    "0001e907010f01",
+    "0001e907010b01",
+    "0105e9071ac6e90712e9071304636f6465027b7dc6e9071ae90713046c696e6b046e756c6cc4e9071be9071303616263c6e9071ee9071304636f6465046e756c6cc6e9071fe90713046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0001e9070212011c02",
+    "0102e90721c6e90716e9071704636f6465027b7dc6e90717e9071804636f6465046e756c6c00",
+    "0001e9070210011501",
+    "0103e9072386e9070f046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e90723016186e90724046c696e6b046e756c6c00",
+    "0102e90726c6e90713e9070c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070909746578745374796c65046e756c6c00",
+    "0101e90728c4e9070fe90723046162636400",
+    "0102e9072cc6e9070fe9072809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9072509746578745374796c65046e756c6c00",
+    "0101e9072ec4e90720e90713016100",
+    "0101e9072f86e90727046c696e6b046e756c6c01e907010d01",
+    "0101e90730c4e90720e9072e0361626300",
+    "0101e9073386e9071904636f6465046e756c6c01e907012201",
+    "0105e90734c6e9070de90707046c696e6b046e756c6cc6e90734e9070709746578745374796c65046e756c6cc5e90735e90707137b22696d616765223a226932322e706e67227dc6e90736e90707046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90737e9070709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90739c6e90728e9072904636f6465027b7dc6e90723e9072404636f6465046e756c6c00",
+    "0102e9073bc6e90728e9073904626f6c64027b7d86e9072d04626f6c64046e756c6c00",
+    "0101e9073dc4e90710e90714046162636400",
+    "0101e90741c4e9070de90734046162636400",
+    "0101e90745c5e90706e9070e137b22696d616765223a226932382e706e67227d00",
+    "0105e90746c6e9072ae9072b09746578745374796c65046e756c6cc6e90746e9072b04626f6c64046e756c6cc4e90747e9072b0461626364c6e9074be9072b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e9074ce9072b04626f6c64027b7d00",
+    "0102e9074ec6e90729e9072a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9074de9072b046c696e6b046e756c6c00",
+    "0102e90750c6e90729e9074e066974616c6963027b7dc6e90747e90748066974616c6963046e756c6c00",
+    "0001e90703170221013301",
+    "0102e90752c6e9073ee9073f066974616c6963027b7dc6e90715e90716066974616c6963046e756c6c00",
+    "0103e90754c6e90710e9073d066974616c6963027b7dc4e90754e9073d03616263c6e90757e9073d066974616c6963046e756c6c00",
+    "0101e90759c6e9073fe9074009746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d01e907011401",
+    "0105e9075ac6e90741e90742046c696e6b046e756c6cc6e9075ae9074209746578745374796c65046e756c6cc5e9075be90742137b22696d616765223a226933372e706e67227dc6e9075ce90742046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9075de9074209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e9075fc6e90731e90732046c696e6b046e756c6cc6e9070de90741046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 2 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0101e907060400e90705016100",
+    "0103e907070600e9070304636f6465027b7d84e90707016186e9070804636f6465046e756c6c00",
+    "0103e9070a46e90707046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9070ae90707026162c6e9070ce90707046c696e6b046e756c6c00",
+    "0101e9070e84e9070602616200",
+    "0101e907100400e90701016100",
+    "0101e90711c4e9070be9070c0361626300",
+    "0103e9071486e9071009746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90714046162636486e9071809746578745374796c65046e756c6c00",
+    "0001e907010601",
+    "0001e907010f01",
+    "0001e907010b01",
+    "0105e9071ac6e90712e9071304636f6465027b7dc6e9071ae90713046c696e6b046e756c6cc4e9071be9071303616263c6e9071ee9071304636f6465046e756c6cc6e9071fe90713046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0001e9070212011c02",
+    "0102e90721c6e90716e9071704636f6465027b7dc6e90717e9071804636f6465046e756c6c00",
+    "0001e9070210011501",
+    "0103e9072386e9070f046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e90723016186e90724046c696e6b046e756c6c00",
+    "0102e90726c6e90713e9070c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070909746578745374796c65046e756c6c00",
+    "0101e90728c4e9070fe90723046162636400",
+    "0102e9072cc6e9070fe9072809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9072509746578745374796c65046e756c6c00",
+    "0101e9072ec4e90720e90713016100",
+    "0101e9072f86e90727046c696e6b046e756c6c01e907010d01",
+    "0101e90730c4e90720e9072e0361626300",
+    "0101e9073386e9071904636f6465046e756c6c01e907012201",
+    "0105e90734c6e9070de90707046c696e6b046e756c6cc6e90734e9070709746578745374796c65046e756c6cc5e90735e90707137b22696d616765223a226932322e706e67227dc6e90736e90707046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90737e9070709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90739c6e90728e9072904636f6465027b7dc6e90723e9072404636f6465046e756c6c00",
+    "0102e9073bc6e90728e9073904626f6c64027b7d86e9072d04626f6c64046e756c6c00",
+    "0101e9073dc4e90710e90714046162636400",
+    "0101e90741c4e9070de90734046162636400",
+    "0101e90745c5e90706e9070e137b22696d616765223a226932382e706e67227d00",
+    "0105e90746c6e9072ae9072b09746578745374796c65046e756c6cc6e90746e9072b04626f6c64046e756c6cc4e90747e9072b0461626364c6e9074be9072b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e9074ce9072b04626f6c64027b7d00",
+    "0102e9074ec6e90729e9072a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9074de9072b046c696e6b046e756c6c00",
+    "0102e90750c6e90729e9074e066974616c6963027b7dc6e90747e90748066974616c6963046e756c6c00",
+    "0001e90703170221013301",
+    "0102e90752c6e9073ee9073f066974616c6963027b7dc6e90715e90716066974616c6963046e756c6c00",
+    "0103e90754c6e90710e9073d066974616c6963027b7dc4e90754e9073d03616263c6e90757e9073d066974616c6963046e756c6c00",
+    "0101e90759c6e9073fe9074009746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d01e907011401",
+    "0105e9075ac6e90741e90742046c696e6b046e756c6cc6e9075ae9074209746578745374796c65046e756c6cc5e9075be90742137b22696d616765223a226933372e706e67227dc6e9075ce90742046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9075de9074209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e9075fc6e90731e90732046c696e6b046e756c6cc6e9070de90741046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cac\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i22.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 3 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e907060361626300",
+    "0103e9070b0600e9070104636f6465027b7d84e9070b046162636486e9070f04636f6465046e756c6c00",
+    "0001e907010802",
+    "0101e90711c4e9070de9070e016100",
+    "0103e907120600e9070309746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90712046162636486e9071609746578745374796c65046e756c6c00",
+    "0101e90718c4e90709e9070a02616200",
+    "0105e9071ac6e9070ce9070d04626f6c64027b7dc6e9071ae9070d04636f6465046e756c6cc4e9071be9070d03616263c6e9071ee9070d04626f6c64046e756c6cc6e9071fe9070d04636f6465027b7d00",
+    "0103e90721c6e90713e9071409746578745374796c65046e756c6cc5e90721e90714127b22696d616765223a2269372e706e67227dc6e90722e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0001e9070212022101",
+    "0105e90724c6e90714e9071504626f6c64027b7dc6e90724e9071509746578745374796c65046e756c6cc4e90725e9071503616263c6e90728e9071504626f6c64046e756c6cc6e90729e9071509746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e9072b84e9070a02616200",
+    "0101e9072dc4e90709e907180361626300",
+    "0101e90730c4e9072ee9072f02616200",
+    "0101e90732c4e90715e9071602616200",
+    "0105e90734c6e9070de9071109746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90734e9071104636f6465046e756c6cc4e90735e90711026162c6e90737e9071109746578745374796c65046e756c6cc6e90738e9071104636f6465027b7d00",
+    "0101e9073ac4e90732e90733046162636400",
+    "0101e9073ec4e9070de90734046162636400",
+    "0101e90742c4e90740e90741016100",
+    "0001e907012c01",
+    "0101e90743c6e90727e9072809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d01e907012a01",
+    "0001e9070211013406",
+    "0102e90744c6e90721e9072204636f6465027b7dc6e9073ae9073b04636f6465046e756c6c00",
+    "0101e90746c4e9070ae9072b02616200",
+    "0103e90748c6e90721e9074409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90748e907440161c6e90749e9074409746578745374796c65046e756c6c00",
+    "0001e907022e013002",
+    "0001e907012b01",
+    "0101e9074bc4e9072fe9071802616200",
+    "0102e9074dc6e90722e90723046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90715e90732046c696e6b046e756c6c00",
+    "0102e9074fc6e9072fe9074b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90746e9074709746578745374796c65046e756c6c00",
+    "0101e90751c4e90709e9072d02616200",
+    "0103e90753c6e9074be9074c09746578745374796c65046e756c6cc5e90753e9074c137b22696d616765223a226933312e706e67227dc6e90754e9074c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90756c6e9070ae90746066974616c6963027b7dc6e90750e90747066974616c6963046e756c6c00",
+    "0001e907013b02",
+    "0101e9075886e9071704636f6465046e756c6c01e907014501",
+    "0101e90759c4e90715e9074e046162636400",
+    "0101e9075dc6e90753e90754066974616c6963027b7d01e907015601",
+    "0105e9075ec6e9075be9075c04636f6465046e756c6cc6e9075ee9075c09746578745374796c65046e756c6cc4e9075fe9075c0161c6e90760e9075c04636f6465027b7dc6e90761e9075c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0103e90763c6e9072fe9074f066974616c6963027b7dc4e90763e9074f03616263c6e90766e9074f066974616c6963046e756c6c00",
+    "0102e90768c6e90711e9070e066974616c6963027b7dc6e9070ee9070f066974616c6963046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 3 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e907060361626300",
+    "0103e9070b0600e9070104636f6465027b7d84e9070b046162636486e9070f04636f6465046e756c6c00",
+    "0001e907010802",
+    "0101e90711c4e9070de9070e016100",
+    "0103e907120600e9070309746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90712046162636486e9071609746578745374796c65046e756c6c00",
+    "0101e90718c4e90709e9070a02616200",
+    "0105e9071ac6e9070ce9070d04626f6c64027b7dc6e9071ae9070d04636f6465046e756c6cc4e9071be9070d03616263c6e9071ee9070d04626f6c64046e756c6cc6e9071fe9070d04636f6465027b7d00",
+    "0103e90721c6e90713e9071409746578745374796c65046e756c6cc5e90721e90714127b22696d616765223a2269372e706e67227dc6e90722e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0001e9070212022101",
+    "0105e90724c6e90714e9071504626f6c64027b7dc6e90724e9071509746578745374796c65046e756c6cc4e90725e9071503616263c6e90728e9071504626f6c64046e756c6cc6e90729e9071509746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e9072b84e9070a02616200",
+    "0101e9072dc4e90709e907180361626300",
+    "0101e90730c4e9072ee9072f02616200",
+    "0101e90732c4e90715e9071602616200",
+    "0105e90734c6e9070de9071109746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90734e9071104636f6465046e756c6cc4e90735e90711026162c6e90737e9071109746578745374796c65046e756c6cc6e90738e9071104636f6465027b7d00",
+    "0101e9073ac4e90732e90733046162636400",
+    "0101e9073ec4e9070de90734046162636400",
+    "0101e90742c4e90740e90741016100",
+    "0001e907012c01",
+    "0101e90743c6e90727e9072809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d01e907012a01",
+    "0001e9070211013406",
+    "0102e90744c6e90721e9072204636f6465027b7dc6e9073ae9073b04636f6465046e756c6c00",
+    "0101e90746c4e9070ae9072b02616200",
+    "0103e90748c6e90721e9074409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90748e907440161c6e90749e9074409746578745374796c65046e756c6c00",
+    "0001e907022e013002",
+    "0001e907012b01",
+    "0101e9074bc4e9072fe9071802616200",
+    "0102e9074dc6e90722e90723046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90715e90732046c696e6b046e756c6c00",
+    "0102e9074fc6e9072fe9074b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90746e9074709746578745374796c65046e756c6c00",
+    "0101e90751c4e90709e9072d02616200",
+    "0103e90753c6e9074be9074c09746578745374796c65046e756c6cc5e90753e9074c137b22696d616765223a226933312e706e67227dc6e90754e9074c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90756c6e9070ae90746066974616c6963027b7dc6e90750e90747066974616c6963046e756c6c00",
+    "0001e907013b02",
+    "0101e9075886e9071704636f6465046e756c6c01e907014501",
+    "0101e90759c4e90715e9074e046162636400",
+    "0101e9075dc6e90753e90754066974616c6963027b7d01e907015601",
+    "0105e9075ec6e9075be9075c04636f6465046e756c6cc6e9075ee9075c09746578745374796c65046e756c6cc4e9075fe9075c0161c6e90760e9075c04636f6465027b7dc6e90761e9075c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0103e90763c6e9072fe9074f066974616c6963027b7dc4e90763e9074f03616263c6e90766e9074f066974616c6963046e756c6c00",
+    "0102e90768c6e90711e9070e066974616c6963027b7dc6e9070ee9070f066974616c6963046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcad\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"cabc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aadbd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"abac\"},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"},\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 4 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e90706016100",
+    "0103e907090600e9070304636f6465027b7d84e9070902616286e9070b04636f6465046e756c6c00",
+    "0103e9070d46e9070804626f6c64027b7dc4e9070de90708026162c6e9070fe9070804626f6c64046e756c6c00",
+    "0101e907110400e907010361626300",
+    "0103e90714c6e90712e9071304636f6465027b7dc4e90714e9071303616263c6e90717e9071304636f6465046e756c6c00",
+    "0101e90719c4e9070be9070c0361626300",
+    "0102e9071cc6e90715e9071604626f6c64027b7dc6e90716e9071704626f6c64046e756c6c00",
+    "0105e9071ec6e9070ee9070f066974616c6963027b7dc6e9071ee9070f04626f6c64046e756c6cc4e9071fe9070f0161c6e90720e9070f066974616c6963046e756c6cc6e90721e9070f04626f6c64027b7d00",
+    "0001e907011b01",
+    "0102e90723c6e90711e90712066974616c6963027b7dc6e9071ce90716066974616c6963046e756c6c00",
+    "0101e90725c4e90717e90718016100",
+    "0101e9072685e90713137b22696d616765223a226931312e706e67227d00",
+    "0102e90727c6e90712e90714046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90713e90726046c696e6b046e756c6c00",
+    "0001e907020f022201",
+    "0102e90729c6e90710e9070809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070809746578745374796c65046e756c6c00",
+    "0001e907021e012002",
+    "0101e9072bc6e9071de9071704636f6465046e756c6c01e907011801",
+    "0101e9072c45e90709137b22696d616765223a226931372e706e67227d00",
+    "0101e9072dc4e9071ee9071f046162636400",
+    "0103e90731c6e9071ee9072d04626f6c64046e756c6cc5e90731e9072d137b22696d616765223a226931392e706e67227dc6e90732e9072d04626f6c64027b7d00",
+    "0103e9073486e9072609746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e9073402616286e9073609746578745374796c65046e756c6c00",
+    "0101e90738c4e90719e9071a0361626300",
+    "0102e9073bc6e90728e9072604636f6465027b7d86e9073704636f6465046e756c6c00",
+    "0001e9070219013802",
+    "0102e9073dc6e90731e90732066974616c6963027b7dc6e9072fe90730066974616c6963046e756c6c00",
+    "0101e9073fc4e90715e9071c016100",
+    "0101e90740c4e9070ae9070b0361626300",
+    "0101e90743c4e90711e90723046162636400",
+    "0101e90747c4e9071be9070c0361626300",
+    "0105e9074ac6e90741e90742046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9074ae9074204636f6465046e756c6cc4e9074be907420461626364c6e9074fe90742046c696e6b046e756c6cc6e90750e9074204636f6465027b7d00",
+    "0103e90752c6e90711e90743046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90752e907430161c6e90753e90743046c696e6b046e756c6c00",
+    "0001e907030d022d013102",
+    "0102e90755c6e9073ae9071a09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070c09746578745374796c65046e756c6c00",
+    "0101e90757c4e90743e9074402616200",
+    "0001e907014c01",
+    "0101e90759c4e90749e9070c02616200",
+    "0001e9070243015203",
+    "0103e9075bc6e90746e9072304626f6c64027b7dc4e9075be907230461626364c6e9075fe9072304626f6c64046e756c6c00",
+    "0101e90761c4e9072ee9072f046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 4 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e90706016100",
+    "0103e907090600e9070304636f6465027b7d84e9070902616286e9070b04636f6465046e756c6c00",
+    "0103e9070d46e9070804626f6c64027b7dc4e9070de90708026162c6e9070fe9070804626f6c64046e756c6c00",
+    "0101e907110400e907010361626300",
+    "0103e90714c6e90712e9071304636f6465027b7dc4e90714e9071303616263c6e90717e9071304636f6465046e756c6c00",
+    "0101e90719c4e9070be9070c0361626300",
+    "0102e9071cc6e90715e9071604626f6c64027b7dc6e90716e9071704626f6c64046e756c6c00",
+    "0105e9071ec6e9070ee9070f066974616c6963027b7dc6e9071ee9070f04626f6c64046e756c6cc4e9071fe9070f0161c6e90720e9070f066974616c6963046e756c6cc6e90721e9070f04626f6c64027b7d00",
+    "0001e907011b01",
+    "0102e90723c6e90711e90712066974616c6963027b7dc6e9071ce90716066974616c6963046e756c6c00",
+    "0101e90725c4e90717e90718016100",
+    "0101e9072685e90713137b22696d616765223a226931312e706e67227d00",
+    "0102e90727c6e90712e90714046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90713e90726046c696e6b046e756c6c00",
+    "0001e907020f022201",
+    "0102e90729c6e90710e9070809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070809746578745374796c65046e756c6c00",
+    "0001e907021e012002",
+    "0101e9072bc6e9071de9071704636f6465046e756c6c01e907011801",
+    "0101e9072c45e90709137b22696d616765223a226931372e706e67227d00",
+    "0101e9072dc4e9071ee9071f046162636400",
+    "0103e90731c6e9071ee9072d04626f6c64046e756c6cc5e90731e9072d137b22696d616765223a226931392e706e67227dc6e90732e9072d04626f6c64027b7d00",
+    "0103e9073486e9072609746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e9073402616286e9073609746578745374796c65046e756c6c00",
+    "0101e90738c4e90719e9071a0361626300",
+    "0102e9073bc6e90728e9072604636f6465027b7d86e9073704636f6465046e756c6c00",
+    "0001e9070219013802",
+    "0102e9073dc6e90731e90732066974616c6963027b7dc6e9072fe90730066974616c6963046e756c6c00",
+    "0101e9073fc4e90715e9071c016100",
+    "0101e90740c4e9070ae9070b0361626300",
+    "0101e90743c4e90711e90723046162636400",
+    "0101e90747c4e9071be9070c0361626300",
+    "0105e9074ac6e90741e90742046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9074ae9074204636f6465046e756c6cc4e9074be907420461626364c6e9074fe90742046c696e6b046e756c6cc6e90750e9074204636f6465027b7d00",
+    "0103e90752c6e90711e90743046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90752e907430161c6e90753e90743046c696e6b046e756c6c00",
+    "0001e907030d022d013102",
+    "0102e90755c6e9073ae9071a09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9070c09746578745374796c65046e756c6c00",
+    "0101e90757c4e90743e9074402616200",
+    "0001e907014c01",
+    "0101e90759c4e90749e9070c02616200",
+    "0001e9070243015203",
+    "0103e9075bc6e90746e9072304626f6c64027b7dc4e9075be907230461626364c6e9075fe9072304626f6c64046e756c6c00",
+    "0101e90761c4e9072ee9072f046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aabbcd\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i11.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i17.png\"}},{\"type\":\"text\",\"text\":\"aab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cbc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"babcab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcdc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 5 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0102e9070587e9070203097061726167726170680700e907050600",
+    "0101e907070400e9070602616200",
+    "0101e907090400e90701016100",
+    "0101e9070a0400e9070302616200",
+    "0103e9070c86e9070804636f6465027b7d84e9070c02616286e9070e04636f6465046e756c6c00",
+    "0103e9071046e90709066974616c6963027b7dc4e90710e90709026162c6e90712e90709066974616c6963046e756c6c00",
+    "0103e90714c6e90708e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90714e9070c026162c6e90716e9070c046c696e6b046e756c6c00",
+    "0101e9071844e9070702616200",
+    "0101e9071a84e9070b016100",
+    "0102e9071bc6e90713e9070904626f6c64027b7d86e9070904626f6c64046e756c6c00",
+    "0102e9071d46e9071004636f6465027b7dc6e9071be9070904636f6465046e756c6c00",
+    "0101e9071f86e9071c04636f6465046e756c6c01e907011e01",
+    "0001e907011101",
+    "0103e90720c6e90707e90708066974616c6963027b7dc4e90720e90708026162c6e90722e90708066974616c6963046e756c6c00",
+    "0101e90724c4e9070be9071a016100",
+    "0103e9072586e9071f066974616c6963027b7d84e90725016186e90726066974616c6963046e756c6c00",
+    "0101e90728c4e90726e907270361626300",
+    "0101e9072bc4e90726e907280361626300",
+    "0101e9072ec5e9070ae9070b137b22696d616765223a226932332e706e67227d00",
+    "0101e9072fc4e90729e9072a046162636400",
+    "0103e9073386e9071a04626f6c64027b7d84e90733016186e9073404626f6c64046e756c6c00",
+    "0101e9073685e90727137b22696d616765223a226932362e706e67227d00",
+    "0101e90737c4e90722e90723016100",
+    "0101e90738c4e9072ae907270361626300",
+    "0001e907022a013201",
+    "0102e9073bc6e9072fe90730046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90738e90739046c696e6b046e756c6c00",
+    "0001e907011501",
+    "0101e9073dc4e90728e90729046162636400",
+    "0101e9074145e90718137b22696d616765223a226933332e706e67227d00",
+    "0101e90742c5e9072ee9070b137b22696d616765223a226933342e706e67227d00",
+    "0103e90743c6e90723e9070809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90743e90708026162c6e90745e9070809746578745374796c65046e756c6c00",
+    "0102e90747c6e9072be9072c066974616c6963046e756c6cc6e9073ee9073f066974616c6963027b7d00",
+    "0001e907010d01",
+    "0103e90749c6e9072ce9072d04636f6465027b7dc4e90749e9072d026162c6e9074be9072d04636f6465046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 5 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0102e9070587e9070203097061726167726170680700e907050600",
+    "0101e907070400e9070602616200",
+    "0101e907090400e90701016100",
+    "0101e9070a0400e9070302616200",
+    "0103e9070c86e9070804636f6465027b7d84e9070c02616286e9070e04636f6465046e756c6c00",
+    "0103e9071046e90709066974616c6963027b7dc4e90710e90709026162c6e90712e90709066974616c6963046e756c6c00",
+    "0103e90714c6e90708e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90714e9070c026162c6e90716e9070c046c696e6b046e756c6c00",
+    "0101e9071844e9070702616200",
+    "0101e9071a84e9070b016100",
+    "0102e9071bc6e90713e9070904626f6c64027b7d86e9070904626f6c64046e756c6c00",
+    "0102e9071d46e9071004636f6465027b7dc6e9071be9070904636f6465046e756c6c00",
+    "0101e9071f86e9071c04636f6465046e756c6c01e907011e01",
+    "0001e907011101",
+    "0103e90720c6e90707e90708066974616c6963027b7dc4e90720e90708026162c6e90722e90708066974616c6963046e756c6c00",
+    "0101e90724c4e9070be9071a016100",
+    "0103e9072586e9071f066974616c6963027b7d84e90725016186e90726066974616c6963046e756c6c00",
+    "0101e90728c4e90726e907270361626300",
+    "0101e9072bc4e90726e907280361626300",
+    "0101e9072ec5e9070ae9070b137b22696d616765223a226932332e706e67227d00",
+    "0101e9072fc4e90729e9072a046162636400",
+    "0103e9073386e9071a04626f6c64027b7d84e90733016186e9073404626f6c64046e756c6c00",
+    "0101e9073685e90727137b22696d616765223a226932362e706e67227d00",
+    "0101e90737c4e90722e90723016100",
+    "0101e90738c4e9072ae907270361626300",
+    "0001e907022a013201",
+    "0102e9073bc6e9072fe90730046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90738e90739046c696e6b046e756c6c00",
+    "0001e907011501",
+    "0101e9073dc4e90728e90729046162636400",
+    "0101e9074145e90718137b22696d616765223a226933332e706e67227d00",
+    "0101e90742c5e9072ee9070b137b22696d616765223a226933342e706e67227d00",
+    "0103e90743c6e90723e9070809746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90743e90708026162c6e90745e9070809746578745374796c65046e756c6c00",
+    "0102e90747c6e9072be9072c066974616c6963046e756c6cc6e9073ee9073f066974616c6963027b7d00",
+    "0001e907010d01",
+    "0103e90749c6e9072ce9072d04636f6465027b7dc4e90749e9072d026162c6e9074be9072d04636f6465046e756c6c00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"caab\"},{\"type\":\"text\",\"text\":\"cdba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bca\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i26.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"}},{\"type\":\"text\",\"text\":\"baa\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i33.png\"}},{\"type\":\"text\",\"text\":\"aba\"},{\"type\":\"text\",\"text\":\"aba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"b\"},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 6 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e90706046162636400",
+    "0101e9070c0400e90703046162636400",
+    "0101e90710c4e9070ce9070d0361626300",
+    "0101e907130400e90701046162636400",
+    "0102e90717c6e9070ae9070b066974616c6963027b7d86e9070b066974616c6963046e756c6c00",
+    "0001e907020b011702",
+    "0101e9071944e907130361626300",
+    "0103e9071cc6e90712e9070d04626f6c64027b7dc4e9071ce9070d026162c6e9071ee9070d04626f6c64046e756c6c00",
+    "0101e90720c4e90708e90709046162636400",
+    "0101e90724c4e90711e90712016100",
+    "0103e90725c6e90708e90720066974616c6963027b7dc4e90725e907200461626364c6e90729e90720066974616c6963046e756c6c00",
+    "0101e9072bc4e90719e9071a02616200",
+    "0102e9072dc6e90719e9072b04626f6c64027b7dc6e90715e9071604626f6c64046e756c6c00",
+    "0101e9072fc4e90727e90728016100",
+    "0101e9073084e90718046162636400",
+    "0101e90734c4e90727e9072f02616200",
+    "0103e90736c6e90730e9073104626f6c64027b7dc4e90736e9073103616263c6e90739e9073104626f6c64046e756c6c00",
+    "0101e9073bc4e90726e90727046162636400",
+    "0001e9070210022401",
+    "0101e9073fc4e90724e90712016100",
+    "0103e90740c6e90724e9073f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90740e9073f0161c6e90741e9073f09746578745374796c65046e756c6c00",
+    "0001e9070212011d01",
+    "0001e907013402",
+    "0102e90743c6e90730e9073604636f6465027b7d86e9073304636f6465046e756c6c00",
+    "0101e90745c4e9072ce9071a0361626300",
+    "0101e90748c4e9071ee9071f0361626300",
+    "0103e9074bc6e9072ee9071604636f6465027b7dc4e9074be907160461626364c6e9074fe9071604636f6465046e756c6c00",
+    "0101e90751c4e90715e9072e046162636400",
+    "0001e907012c01",
+    "0102e90755c6e90728e9072909746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90732e9073309746578745374796c65046e756c6c00",
+    "0102e90757c6e9070ee9070f04626f6c64027b7d86e9070f04626f6c64046e756c6c00",
+    "0101e90759c4e90741e90742046162636400",
+    "0101e9075d45e90708137b22696d616765223a226933362e706e67227d00",
+    "0102e9075ec6e90713e90714066974616c6963027b7dc6e90714e90715066974616c6963046e756c6c00",
+    "0001e9070313021b015e02",
+    "0105e90760c6e90751e9075209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90760e9075204626f6c64046e756c6cc4e90761e907520161c6e90762e9075209746578745374796c65046e756c6cc6e90763e9075204626f6c64027b7d00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 6 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e90706046162636400",
+    "0101e9070c0400e90703046162636400",
+    "0101e90710c4e9070ce9070d0361626300",
+    "0101e907130400e90701046162636400",
+    "0102e90717c6e9070ae9070b066974616c6963027b7d86e9070b066974616c6963046e756c6c00",
+    "0001e907020b011702",
+    "0101e9071944e907130361626300",
+    "0103e9071cc6e90712e9070d04626f6c64027b7dc4e9071ce9070d026162c6e9071ee9070d04626f6c64046e756c6c00",
+    "0101e90720c4e90708e90709046162636400",
+    "0101e90724c4e90711e90712016100",
+    "0103e90725c6e90708e90720066974616c6963027b7dc4e90725e907200461626364c6e90729e90720066974616c6963046e756c6c00",
+    "0101e9072bc4e90719e9071a02616200",
+    "0102e9072dc6e90719e9072b04626f6c64027b7dc6e90715e9071604626f6c64046e756c6c00",
+    "0101e9072fc4e90727e90728016100",
+    "0101e9073084e90718046162636400",
+    "0101e90734c4e90727e9072f02616200",
+    "0103e90736c6e90730e9073104626f6c64027b7dc4e90736e9073103616263c6e90739e9073104626f6c64046e756c6c00",
+    "0101e9073bc4e90726e90727046162636400",
+    "0001e9070210022401",
+    "0101e9073fc4e90724e90712016100",
+    "0103e90740c6e90724e9073f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90740e9073f0161c6e90741e9073f09746578745374796c65046e756c6c00",
+    "0001e9070212011d01",
+    "0001e907013402",
+    "0102e90743c6e90730e9073604636f6465027b7d86e9073304636f6465046e756c6c00",
+    "0101e90745c4e9072ce9071a0361626300",
+    "0101e90748c4e9071ee9071f0361626300",
+    "0103e9074bc6e9072ee9071604636f6465027b7dc4e9074be907160461626364c6e9074fe9071604636f6465046e756c6c00",
+    "0101e90751c4e90715e9072e046162636400",
+    "0001e907012c01",
+    "0102e90755c6e90728e9072909746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90732e9073309746578745374796c65046e756c6c00",
+    "0102e90757c6e9070ee9070f04626f6c64027b7d86e9070f04626f6c64046e756c6c00",
+    "0101e90759c4e90741e90742046162636400",
+    "0101e9075d45e90708137b22696d616765223a226933362e706e67227d00",
+    "0102e9075ec6e90713e90714066974616c6963027b7dc6e90714e90715066974616c6963046e756c6c00",
+    "0001e9070313021b015e02",
+    "0105e90760c6e90751e9075209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90760e9075204626f6c64046e756c6cc4e90761e907520161c6e90762e9075209746578745374796c65046e756c6cc6e90763e9075204626f6c64027b7d00"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcbca\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"babc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aabcdbac\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcdbca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 7 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e9070602616200",
+    "0101e9070a0400e907010361626300",
+    "0101e9070d0400e90703046162636400",
+    "0001e907010e02",
+    "0102e90711c6e9070be9070c04626f6c64027b7d86e9070c04626f6c64046e756c6c00",
+    "0101e90713c6e9070ae9070b04626f6c64027b7d01e907011101",
+    "0101e90714c4e90708e90709046162636400",
+    "0103e9071846e9070d066974616c6963027b7dc4e90718e9070d03616263c6e9071be9070d066974616c6963046e756c6c00",
+    "0001e907010b01",
+    "0102e9071dc6e90708e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90715e9071609746578745374796c65046e756c6c00",
+    "0101e9071fc4e9071ae9071b016100",
+    "0101e90720c5e90708e9071d137b22696d616765223a226931312e706e67227d00",
+    "0102e90721c6e9070fe90710046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90710046c696e6b046e756c6c00",
+    "0101e9072386e9070909746578745374796c65046e756c6c01e907011e01",
+    "0103e90724c6e90720e9071d066974616c6963027b7dc4e90724e9071d0461626364c6e90728e9071d066974616c6963046e756c6c00",
+    "0101e9072ac4e9070ce90712046162636400",
+    "0103e9072ec6e9071ae9071f066974616c6963046e756c6cc5e9072ee9071f137b22696d616765223a226931362e706e67227dc6e9072fe9071f066974616c6963027b7d00",
+    "0101e90731c4e9070ae90713046162636400",
+    "0102e90735c6e90726e90727046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9071de90714046c696e6b046e756c6c00",
+    "0103e90737c6e90734e9071304636f6465027b7dc4e90737e907130461626364c6e9073be9071304636f6465046e756c6c00",
+    "0001e9070218032e02",
+    "0001e9070210012102",
+    "0103e9073dc6e9072be9072c04626f6c64046e756c6cc5e9073de9072c137b22696d616765223a226932332e706e67227dc6e9073ee9072c04626f6c64027b7d00",
+    "0001e90703080120012501",
+    "0001e9070233023801",
+    "0101e90740c4e9072be9073d016100",
+    "0001e907031b021f013001",
+    "0103e9074186e90722066974616c6963027b7d84e90741016186e90742066974616c6963046e756c6c00",
+    "0101e90744c4e90742e907430361626300",
+    "0001e907013102",
+    "0101e90747c5e9073ce90713137b22696d616765223a226933322e706e67227d00",
+    "0102e90748c6e90722e9074104636f6465027b7dc6e90744e9074504636f6465046e756c6c00",
+    "0103e9074ac6e9072ae9072b04626f6c64046e756c6cc5e9074ae9072b137b22696d616765223a226933342e706e67227dc6e9074be9072b04626f6c64027b7d00",
+    "0103e9074dc6e90749e90745066974616c6963046e756c6cc5e9074de90745137b22696d616765223a226933352e706e67227dc6e9074ee90745066974616c6963027b7d00",
+    "0101e90750c4e9072de90712046162636400",
+    "0102e90754c6e90734e9073709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e9073de9073e09746578745374796c65046e756c6c00",
+    "0101e90756c4e90709e90723016100",
+    "0101e90757c4e90726e90735046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 7 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0103e9070287e9070003097061726167726170680700e90702062800e907020974657874416c69676e01770663656e74657200",
+    "0103e9070587e9070203097061726167726170680700e90705062800e907050974657874416c69676e01770663656e74657200",
+    "0101e907080400e9070602616200",
+    "0101e9070a0400e907010361626300",
+    "0101e9070d0400e90703046162636400",
+    "0001e907010e02",
+    "0102e90711c6e9070be9070c04626f6c64027b7d86e9070c04626f6c64046e756c6c00",
+    "0101e90713c6e9070ae9070b04626f6c64027b7d01e907011101",
+    "0101e90714c4e90708e90709046162636400",
+    "0103e9071846e9070d066974616c6963027b7dc4e90718e9070d03616263c6e9071be9070d066974616c6963046e756c6c00",
+    "0001e907010b01",
+    "0102e9071dc6e90708e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90715e9071609746578745374796c65046e756c6c00",
+    "0101e9071fc4e9071ae9071b016100",
+    "0101e90720c5e90708e9071d137b22696d616765223a226931312e706e67227d00",
+    "0102e90721c6e9070fe90710046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90710046c696e6b046e756c6c00",
+    "0101e9072386e9070909746578745374796c65046e756c6c01e907011e01",
+    "0103e90724c6e90720e9071d066974616c6963027b7dc4e90724e9071d0461626364c6e90728e9071d066974616c6963046e756c6c00",
+    "0101e9072ac4e9070ce90712046162636400",
+    "0103e9072ec6e9071ae9071f066974616c6963046e756c6cc5e9072ee9071f137b22696d616765223a226931362e706e67227dc6e9072fe9071f066974616c6963027b7d00",
+    "0101e90731c4e9070ae90713046162636400",
+    "0102e90735c6e90726e90727046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9071de90714046c696e6b046e756c6c00",
+    "0103e90737c6e90734e9071304636f6465027b7dc4e90737e907130461626364c6e9073be9071304636f6465046e756c6c00",
+    "0001e9070218032e02",
+    "0001e9070210012102",
+    "0103e9073dc6e9072be9072c04626f6c64046e756c6cc5e9073de9072c137b22696d616765223a226932332e706e67227dc6e9073ee9072c04626f6c64027b7d00",
+    "0001e90703080120012501",
+    "0001e9070233023801",
+    "0101e90740c4e9072be9073d016100",
+    "0001e907031b021f013001",
+    "0103e9074186e90722066974616c6963027b7d84e90741016186e90742066974616c6963046e756c6c00",
+    "0101e90744c4e90742e907430361626300",
+    "0001e907013102",
+    "0101e90747c5e9073ce90713137b22696d616765223a226933322e706e67227d00",
+    "0102e90748c6e90722e9074104636f6465027b7dc6e90744e9074504636f6465046e756c6c00",
+    "0103e9074ac6e9072ae9072b04626f6c64046e756c6cc5e9074ae9072b137b22696d616765223a226933342e706e67227dc6e9074be9072b04626f6c64027b7d00",
+    "0103e9074dc6e90749e90745066974616c6963046e756c6cc5e9074de90745137b22696d616765223a226933352e706e67227dc6e9074ee90745066974616c6963027b7d00",
+    "0101e90750c4e9072de90712046162636400",
+    "0102e90754c6e90734e9073709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e9073de9073e09746578745374796c65046e756c6c00",
+    "0101e90756c4e90709e90723016100",
+    "0101e90757c4e90726e90735046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ca\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i34.png\"},\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i23.png\"}},{\"type\":\"text\",\"text\":\"cdabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i35.png\"}},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"babcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcdba\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 8 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e90705046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e90706046162636486e9070a046c696e6b046e756c6c00",
+    "0101e9070c0400e9070102616200",
+    "0103e9070e86e9070b04636f6465027b7d84e9070e02616286e9071004636f6465046e756c6c00",
+    "0103e9071286e9070d04636f6465027b7d84e90712046162636486e9071604636f6465046e756c6c00",
+    "0101e90718c4e9070ce9070d016100",
+    "0101e90719c4e9070fe90710016100",
+    "0101e9071ac4e90716e90717016100",
+    "0101e9071b0400e907030361626300",
+    "0102e9071ec6e9070de9071204626f6c64027b7d86e9071704626f6c64046e756c6c00",
+    "0102e90720c6e9071be9071c04626f6c64027b7dc6e9071ce9071d04626f6c64046e756c6c00",
+    "0102e9072246e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90715e90716046c696e6b046e756c6c00",
+    "0001e907020d011801",
+    "0102e90724c6e90721e9071d09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9071d09746578745374796c65046e756c6c00",
+    "0101e90726c4e90709e9070a02616200",
+    "0101e90728c4e90714e90715016100",
+    "0101e90729c4e90710e90711046162636400",
+    "0102e9072dc6e90721e90724066974616c6963027b7d86e90725066974616c6963046e756c6c00",
+    "0001e907012c01",
+    "0001e907012402",
+    "0101e9072fc4e90714e90728016100",
+    "0103e90730c6e90721e9072d04636f6465027b7dc4e90730e9072d03616263c6e90733e9072d04636f6465046e756c6c00",
+    "0103e90735c6e90732e9073304636f6465046e756c6cc5e90735e90733137b22696d616765223a226932342e706e67227dc6e90736e9073304636f6465027b7d00",
+    "0001e907021d012d02",
+    "0101e90738c4e9071ce9072102616200",
+    "0101e9073ac4e90716e9071a0361626300",
+    "0101e9073dc4e90731e9073202616200",
+    "0107e9073fc6e9073ce9071a066974616c6963027b7dc6e9073fe9071a04626f6c64046e756c6cc6e90740e9071a04636f6465046e756c6cc4e90741e9071a0161c6e90742e9071a066974616c6963046e756c6cc6e90743e9071a04626f6c64027b7dc6e90744e9071a04636f6465027b7d00",
+    "0001e907012002",
+    "0105e90746c6e9070de9071e066974616c6963027b7dc6e90746e9071e046c696e6b046e756c6cc4e90747e9071e0461626364c6e9074be9071e066974616c6963046e756c6cc6e9074ce9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074ec6e90743e9074404636f6465027b7dc4e9074ee90744026162c6e90750e9074404636f6465046e756c6c00",
+    "0101e90752c4e90719e907100361626300",
+    "0103e90755c6e90754e9071004636f6465046e756c6cc5e90755e90710137b22696d616765223a226933352e706e67227dc6e90756e9071004636f6465027b7d00",
+    "0001e907013801",
+    "0103e90758c6e90720e9071c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90758e9071c0461626364c6e9075ce9071c09746578745374796c65046e756c6c00",
+    "0001e907015305",
+    "0001e9070235013701"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 8 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e90705046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e90706046162636486e9070a046c696e6b046e756c6c00",
+    "0101e9070c0400e9070102616200",
+    "0103e9070e86e9070b04636f6465027b7d84e9070e02616286e9071004636f6465046e756c6c00",
+    "0103e9071286e9070d04636f6465027b7d84e90712046162636486e9071604636f6465046e756c6c00",
+    "0101e90718c4e9070ce9070d016100",
+    "0101e90719c4e9070fe90710016100",
+    "0101e9071ac4e90716e90717016100",
+    "0101e9071b0400e907030361626300",
+    "0102e9071ec6e9070de9071204626f6c64027b7d86e9071704626f6c64046e756c6c00",
+    "0102e90720c6e9071be9071c04626f6c64027b7dc6e9071ce9071d04626f6c64046e756c6c00",
+    "0102e9072246e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90715e90716046c696e6b046e756c6c00",
+    "0001e907020d011801",
+    "0102e90724c6e90721e9071d09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d86e9071d09746578745374796c65046e756c6c00",
+    "0101e90726c4e90709e9070a02616200",
+    "0101e90728c4e90714e90715016100",
+    "0101e90729c4e90710e90711046162636400",
+    "0102e9072dc6e90721e90724066974616c6963027b7d86e90725066974616c6963046e756c6c00",
+    "0001e907012c01",
+    "0001e907012402",
+    "0101e9072fc4e90714e90728016100",
+    "0103e90730c6e90721e9072d04636f6465027b7dc4e90730e9072d03616263c6e90733e9072d04636f6465046e756c6c00",
+    "0103e90735c6e90732e9073304636f6465046e756c6cc5e90735e90733137b22696d616765223a226932342e706e67227dc6e90736e9073304636f6465027b7d00",
+    "0001e907021d012d02",
+    "0101e90738c4e9071ce9072102616200",
+    "0101e9073ac4e90716e9071a0361626300",
+    "0101e9073dc4e90731e9073202616200",
+    "0107e9073fc6e9073ce9071a066974616c6963027b7dc6e9073fe9071a04626f6c64046e756c6cc6e90740e9071a04636f6465046e756c6cc4e90741e9071a0161c6e90742e9071a066974616c6963046e756c6cc6e90743e9071a04626f6c64027b7dc6e90744e9071a04636f6465027b7d00",
+    "0001e907012002",
+    "0105e90746c6e9070de9071e066974616c6963027b7dc6e90746e9071e046c696e6b046e756c6cc4e90747e9071e0461626364c6e9074be9071e066974616c6963046e756c6cc6e9074ce9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074ec6e90743e9074404636f6465027b7dc4e9074ee90744026162c6e90750e9074404636f6465046e756c6c00",
+    "0101e90752c4e90719e907100361626300",
+    "0103e90755c6e90754e9071004636f6465046e756c6cc5e90755e90710137b22696d616765223a226933352e706e67227dc6e90756e9071004636f6465027b7d00",
+    "0001e907013801",
+    "0103e90758c6e90720e9071c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc4e90758e9071c0461626364c6e9075ce9071c09746578745374796c65046e756c6c00",
+    "0001e907015305",
+    "0001e9070235013701"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abaac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"dabc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"bb\"},{\"type\":\"text\",\"text\":\"aabb\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcabd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"aaababc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 9 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e9070104626f6c64027b7d84e90707016186e9070804626f6c64046e756c6c00",
+    "0101e9070ac4e90708e9070902616200",
+    "0101e9070c0400e90705046162636400",
+    "0105e90710c6e9070ae9070b04636f6465027b7dc6e90710e9070b04626f6c64046e756c6cc4e90711e9070b03616263c6e90714e9070b04636f6465046e756c6cc6e90715e9070b04626f6c64027b7d00",
+    "0103e907170600e90703066974616c6963027b7d84e907170361626386e9071a066974616c6963046e756c6c00",
+    "0101e9071cc4e9071ae9071b046162636400",
+    "0103e90720c6e9071ce9071d066974616c6963046e756c6cc5e90720e9071d127b22696d616765223a2269372e706e67227dc6e90721e9071d066974616c6963027b7d00",
+    "0102e9072346e9070704636f6465027b7d86e9070904636f6465046e756c6c01e9070210011501",
+    "0101e90725c4e9070de9070e016100",
+    "0102e90726c6e90713e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90716e9070b09746578745374796c65046e756c6c00",
+    "0001e907011201",
+    "0001e907010c01",
+    "0001e9070309010b011601",
+    "0103e90728c6e90725e9070e04626f6c64027b7dc4e90728e9070e0161c6e90729e9070e04626f6c64046e756c6c00",
+    "0101e9072bc4e90713e907260361626300",
+    "0101e9072ec4e9072de90726046162636400",
+    "0101e90732c4e90719e9071a046162636400",
+    "0105e90736c6e9072ee9072f04626f6c64027b7dc6e90736e9072f04636f6465046e756c6cc4e90737e9072f0161c6e90738e9072f04626f6c64046e756c6cc6e90739e9072f04636f6465027b7d00",
+    "0103e9073bc6e90730e9073104636f6465046e756c6cc5e9073be90731137b22696d616765223a226932302e706e67227dc6e9073ce9073104636f6465027b7d00",
+    "0102e9073ec6e9072de9072e066974616c6963027b7d86e90724066974616c6963046e756c6c00",
+    "0102e90740c6e9073be9073c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9073de90731046c696e6b046e756c6c00",
+    "0101e90742c4e90716e907270361626300",
+    "0103e90745c6e90734e90735066974616c6963046e756c6cc5e90745e90735137b22696d616765223a226932342e706e67227dc6e90746e90735066974616c6963027b7d00",
+    "0102e90748c6e90716e90742066974616c6963046e756c6cc6e90743e90744066974616c6963027b7d00",
+    "0001e907023e014801",
+    "0101e9074ac4e9071fe9071b046162636400",
+    "0103e9074e86e9073f04626f6c64027b7d84e9074e0361626386e9075104626f6c64046e756c6c00",
+    "0102e90753c6e9072ce9072d04636f6465046e756c6cc6e90749e9074404636f6465027b7d01e9070337013a023d01",
+    "0101e90755c4e90751e90752046162636400",
+    "0101e90759c5e9070ce9070d137b22696d616765223a226933322e706e67227d00",
+    "0102e9075ac6e90721e9072204626f6c64027b7dc6e9071fe9074a04626f6c64046e756c6c00",
+    "0101e9075cc4e9073ee9072e046162636400",
+    "0101e90760c4e9071ce9072002616200",
+    "0105e90762c6e90748e9074204636f6465027b7dc6e90762e9074209746578745374796c65046e756c6cc4e90763e907420161c6e90764e9074204636f6465046e756c6cc6e90765e9074209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e90767c5e90753e9072d137b22696d616765223a226933372e706e67227d00",
+    "0105e90768c6e90733e90734046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90768e90734066974616c6963046e756c6cc4e90769e9073403616263c6e9076ce90734046c696e6b046e756c6cc6e9076de90734066974616c6963027b7d00",
+    "0101e9076fc6e9073be9074004626f6c64027b7d01e907014e01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 9 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e9070104626f6c64027b7d84e90707016186e9070804626f6c64046e756c6c00",
+    "0101e9070ac4e90708e9070902616200",
+    "0101e9070c0400e90705046162636400",
+    "0105e90710c6e9070ae9070b04636f6465027b7dc6e90710e9070b04626f6c64046e756c6cc4e90711e9070b03616263c6e90714e9070b04636f6465046e756c6cc6e90715e9070b04626f6c64027b7d00",
+    "0103e907170600e90703066974616c6963027b7d84e907170361626386e9071a066974616c6963046e756c6c00",
+    "0101e9071cc4e9071ae9071b046162636400",
+    "0103e90720c6e9071ce9071d066974616c6963046e756c6cc5e90720e9071d127b22696d616765223a2269372e706e67227dc6e90721e9071d066974616c6963027b7d00",
+    "0102e9072346e9070704636f6465027b7d86e9070904636f6465046e756c6c01e9070210011501",
+    "0101e90725c4e9070de9070e016100",
+    "0102e90726c6e90713e9071409746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90716e9070b09746578745374796c65046e756c6c00",
+    "0001e907011201",
+    "0001e907010c01",
+    "0001e9070309010b011601",
+    "0103e90728c6e90725e9070e04626f6c64027b7dc4e90728e9070e0161c6e90729e9070e04626f6c64046e756c6c00",
+    "0101e9072bc4e90713e907260361626300",
+    "0101e9072ec4e9072de90726046162636400",
+    "0101e90732c4e90719e9071a046162636400",
+    "0105e90736c6e9072ee9072f04626f6c64027b7dc6e90736e9072f04636f6465046e756c6cc4e90737e9072f0161c6e90738e9072f04626f6c64046e756c6cc6e90739e9072f04636f6465027b7d00",
+    "0103e9073bc6e90730e9073104636f6465046e756c6cc5e9073be90731137b22696d616765223a226932302e706e67227dc6e9073ce9073104636f6465027b7d00",
+    "0102e9073ec6e9072de9072e066974616c6963027b7d86e90724066974616c6963046e756c6c00",
+    "0102e90740c6e9073be9073c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e9073de90731046c696e6b046e756c6c00",
+    "0101e90742c4e90716e907270361626300",
+    "0103e90745c6e90734e90735066974616c6963046e756c6cc5e90745e90735137b22696d616765223a226932342e706e67227dc6e90746e90735066974616c6963027b7d00",
+    "0102e90748c6e90716e90742066974616c6963046e756c6cc6e90743e90744066974616c6963027b7d00",
+    "0001e907023e014801",
+    "0101e9074ac4e9071fe9071b046162636400",
+    "0103e9074e86e9073f04626f6c64027b7d84e9074e0361626386e9075104626f6c64046e756c6c00",
+    "0102e90753c6e9072ce9072d04636f6465046e756c6cc6e90749e9074404636f6465027b7d01e9070337013a023d01",
+    "0101e90755c4e90751e90752046162636400",
+    "0101e90759c5e9070ce9070d137b22696d616765223a226933322e706e67227d00",
+    "0102e9075ac6e90721e9072204626f6c64027b7dc6e9071fe9074a04626f6c64046e756c6c00",
+    "0101e9075cc4e9073ee9072e046162636400",
+    "0101e90760c4e9071ce9072002616200",
+    "0105e90762c6e90748e9074204636f6465027b7dc6e90762e9074209746578745374796c65046e756c6cc4e90763e907420161c6e90764e9074204636f6465046e756c6cc6e90765e9074209746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e90767c5e90753e9072d137b22696d616765223a226933372e706e67227d00",
+    "0105e90768c6e90733e90734046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90768e90734066974616c6963046e756c6cc4e90769e9073403616263c6e9076ce90734046c696e6b046e756c6cc6e9076de90734066974616c6963027b7d00",
+    "0101e9076fc6e9073be9074004626f6c64027b7d01e907014e01"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aa\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bab\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i37.png\"}},{\"type\":\"text\",\"text\":\"cabcda\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\"},{\"type\":\"text\",\"text\":{\"image\":\"i20.png\"},\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"d\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcabcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i24.png\"}},{\"type\":\"text\",\"text\":\"dcaab\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}},{\"type\":\"text\",\"text\":\"bcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i32.png\"}},{\"type\":\"text\",\"text\":\"ba\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"cd\"}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 10 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e90701046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e907070361626386e9070a046c696e6b046e756c6c00",
+    "0101e9070cc4e90709e9070a02616200",
+    "0101e9070ec4e90708e9070902616200",
+    "0103e907100600e9070304626f6c64027b7d84e90710016186e9071104626f6c64046e756c6c00",
+    "0101e907130400e907050361626300",
+    "0102e9071646e9070709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90709e9070c09746578745374796c65046e756c6c00",
+    "0103e9071886e9070b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90718016186e9071909746578745374796c65046e756c6c00",
+    "0101e9071bc4e90708e9070e016100",
+    "0103e9071c46e90713046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9071ce907130161c6e9071de90713046c696e6b046e756c6c00",
+    "0001e907010d01",
+    "0101e9071fc4e90719e9071a0361626300",
+    "0105e90722c6e90719e9071f04626f6c64027b7dc6e90722e9071f09746578745374796c65046e756c6cc4e90723e9071f0461626364c6e90727e9071f04626f6c64046e756c6cc6e90728e9071f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e9072ac5e90713e90714137b22696d616765223a226931322e706e67227d00",
+    "0101e9072b85e9071a137b22696d616765223a226931332e706e67227d00",
+    "0001e907021a012901",
+    "0101e9072cc4e90711e907120361626300",
+    "0001e9070213012a01",
+    "0101e9072fc4e90708e9071b0361626300",
+    "0101e9073245e90710137b22696d616765223a226931382e706e67227d00",
+    "0103e90733c6e90731e9071b09746578745374796c65046e756c6cc4e90733e9071b0461626364c6e90737e9071b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90739c6e90732e90710066974616c6963027b7dc6e9072ce9072d066974616c6963046e756c6c00",
+    "0001e907012c01",
+    "0001e907011c03",
+    "0101e9073bc4e9072fe907300361626300",
+    "0001e907020e011b01",
+    "0102e9073ec6e9072ae90714046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90715046c696e6b046e756c6c00",
+    "0102e90740c6e9071fe9072004636f6465027b7d86e9072b04636f6465046e756c6c00",
+    "0101e90742c4e90736e90737046162636400",
+    "0101e9074685e9073f137b22696d616765223a226932382e706e67227d00",
+    "0101e90747c4e9072ae9073e046162636400",
+    "0101e9074bc4e9074ae9073e046162636400",
+    "0103e9074fc6e90748e90749046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9074fe907490161c6e90750e90749046c696e6b046e756c6c00",
+    "0103e9075286e90712066974616c6963027b7d84e90752046162636486e90756066974616c6963046e756c6c00",
+    "0101e90758c4e90756e90757016100",
+    "0101e90759c4e9070de9070a016100",
+    "0101e9075a85e90757137b22696d616765223a226933362e706e67227d00",
+    "0101e9075bc4e90756e9075802616200",
+    "0101e9075dc4e9074be9074c046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 10 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0103e9070487e9070203097061726167726170680700e90704062800e907040974657874416c69676e01770663656e74657200",
+    "0103e907070600e90701046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d84e907070361626386e9070a046c696e6b046e756c6c00",
+    "0101e9070cc4e90709e9070a02616200",
+    "0101e9070ec4e90708e9070902616200",
+    "0103e907100600e9070304626f6c64027b7d84e90710016186e9071104626f6c64046e756c6c00",
+    "0101e907130400e907050361626300",
+    "0102e9071646e9070709746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90709e9070c09746578745374796c65046e756c6c00",
+    "0103e9071886e9070b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d84e90718016186e9071909746578745374796c65046e756c6c00",
+    "0101e9071bc4e90708e9070e016100",
+    "0103e9071c46e90713046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9071ce907130161c6e9071de90713046c696e6b046e756c6c00",
+    "0001e907010d01",
+    "0101e9071fc4e90719e9071a0361626300",
+    "0105e90722c6e90719e9071f04626f6c64027b7dc6e90722e9071f09746578745374796c65046e756c6cc4e90723e9071f0461626364c6e90727e9071f04626f6c64046e756c6cc6e90728e9071f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0101e9072ac5e90713e90714137b22696d616765223a226931322e706e67227d00",
+    "0101e9072b85e9071a137b22696d616765223a226931332e706e67227d00",
+    "0001e907021a012901",
+    "0101e9072cc4e90711e907120361626300",
+    "0001e9070213012a01",
+    "0101e9072fc4e90708e9071b0361626300",
+    "0101e9073245e90710137b22696d616765223a226931382e706e67227d00",
+    "0103e90733c6e90731e9071b09746578745374796c65046e756c6cc4e90733e9071b0461626364c6e90737e9071b09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7d00",
+    "0102e90739c6e90732e90710066974616c6963027b7dc6e9072ce9072d066974616c6963046e756c6c00",
+    "0001e907012c01",
+    "0001e907011c03",
+    "0101e9073bc4e9072fe907300361626300",
+    "0001e907020e011b01",
+    "0102e9073ec6e9072ae90714046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90715046c696e6b046e756c6c00",
+    "0102e90740c6e9071fe9072004636f6465027b7d86e9072b04636f6465046e756c6c00",
+    "0101e90742c4e90736e90737046162636400",
+    "0101e9074685e9073f137b22696d616765223a226932382e706e67227d00",
+    "0101e90747c4e9072ae9073e046162636400",
+    "0101e9074bc4e9074ae9073e046162636400",
+    "0103e9074fc6e90748e90749046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9074fe907490161c6e90750e90749046c696e6b046e756c6c00",
+    "0103e9075286e90712066974616c6963027b7d84e90752046162636486e90756066974616c6963046e756c6c00",
+    "0101e90758c4e90756e90757016100",
+    "0101e90759c4e9070de9070a016100",
+    "0101e9075a85e90757137b22696d616765223a226933362e706e67227d00",
+    "0101e9075bc4e90756e9075802616200",
+    "0101e9075dc4e9074be9074c046162636400"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aaabcbc\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"abcabcdd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"bb\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"aac\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]},{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i13.png\"},\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":{\"image\":\"i18.png\"}},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abcdaba\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":{\"image\":\"i36.png\"}}]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cdaabcdbcd\"},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i28.png\"}}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 11 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e9070104626f6c64027b7d84e90706016186e9070704626f6c64046e756c6c00",
+    "0101e9070944e9070602616200",
+    "0103e9070b0600e90703066974616c6963027b7d84e9070b02616286e9070d066974616c6963046e756c6c00",
+    "0105e9070fc6e9070ce9070d04636f6465027b7dc6e9070fe9070d066974616c6963046e756c6cc4e90710e9070d0461626364c6e90714e9070d04636f6465046e756c6cc6e90715e9070d066974616c6963027b7d00",
+    "0101e907170400e90705046162636400",
+    "0001e907010901",
+    "0101e9071b85e9071a127b22696d616765223a2269372e706e67227d00",
+    "0103e9071cc6e90718e90719046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9071ce9071903616263c6e9071fe90719046c696e6b046e756c6c00",
+    "0102e90721c6e90709e9070a066974616c6963027b7d86e90708066974616c6963046e756c6c00",
+    "0101e90723c4e90709e907210361626300",
+    "0105e90726c6e9070ce9070f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90726e9070f066974616c6963046e756c6cc4e90727e9070f0161c6e90728e9070f09746578745374796c65046e756c6cc6e90729e9070f066974616c6963027b7d00",
+    "0101e9072bc4e90724e90725046162636400",
+    "0001e9070225012d02",
+    "0101e9072fc4e9071fe9072002616200",
+    "0001e907011203",
+    "0001e907030b0210012605",
+    "0101e90731c4e9070de9070e02616200",
+    "0102e90733c6e90715e9071609746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90731e9073209746578745374796c65046e756c6c00",
+    "0105e90735c6e90734e9073204626f6c64027b7dc6e90735e90732066974616c6963046e756c6cc4e90736e9073203616263c6e90739e9073204626f6c64046e756c6cc6e9073ae90732066974616c6963027b7d00",
+    "0101e9073cc4e9072ae9070f016100",
+    "0001e907013901",
+    "0102e9073dc6e90724e9072b04626f6c64027b7dc6e90721e9070a04626f6c64046e756c6c00",
+    "0102e9073fc6e90734e9073504636f6465027b7d86e9070e04636f6465046e756c6c00",
+    "0103e9074146e90717046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90741e9071703616263c6e90744e90717046c696e6b046e756c6c00",
+    "0101e90746c6e90709e9072304626f6c64027b7d01e9070206013d02",
+    "0103e90747c6e90742e90743046c696e6b046e756c6cc5e90747e90743137b22696d616765223a226933302e706e67227dc6e90748e90743046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074ac6e90743e90744046c696e6b046e756c6cc5e9074ae90744137b22696d616765223a226933312e706e67227dc6e9074be90744046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074d86e9074004626f6c64027b7d84e9074d016186e9074e04626f6c64046e756c6c00",
+    "0001e907013701",
+    "0103e9075046e9074104626f6c64027b7dc4e90750e907410461626364c6e90754e9074104626f6c64046e756c6c00",
+    "0101e90756c4e9073ce9070f0361626300",
+    "0105e90759c6e9073de9072b04636f6465027b7dc6e90759e9072b04626f6c64046e756c6cc4e9075ae9072b0161c6e9075be9072b04636f6465046e756c6cc6e9075ce9072b04626f6c64027b7d00",
+    "0103e9075ec6e90757e9075804636f6465027b7dc4e9075ee9075803616263c6e90761e9075804636f6465046e756c6c00",
+    "0102e90763c6e90725e9072104626f6c64046e756c6cc6e90706e9070704626f6c64027b7d00",
+    "0001e907040f0115013f016201"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 11 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e9070104626f6c64027b7d84e90706016186e9070704626f6c64046e756c6c00",
+    "0101e9070944e9070602616200",
+    "0103e9070b0600e90703066974616c6963027b7d84e9070b02616286e9070d066974616c6963046e756c6c00",
+    "0105e9070fc6e9070ce9070d04636f6465027b7dc6e9070fe9070d066974616c6963046e756c6cc4e90710e9070d0461626364c6e90714e9070d04636f6465046e756c6cc6e90715e9070d066974616c6963027b7d00",
+    "0101e907170400e90705046162636400",
+    "0001e907010901",
+    "0101e9071b85e9071a127b22696d616765223a2269372e706e67227d00",
+    "0103e9071cc6e90718e90719046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9071ce9071903616263c6e9071fe90719046c696e6b046e756c6c00",
+    "0102e90721c6e90709e9070a066974616c6963027b7d86e90708066974616c6963046e756c6c00",
+    "0101e90723c4e90709e907210361626300",
+    "0105e90726c6e9070ce9070f09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90726e9070f066974616c6963046e756c6cc4e90727e9070f0161c6e90728e9070f09746578745374796c65046e756c6cc6e90729e9070f066974616c6963027b7d00",
+    "0101e9072bc4e90724e90725046162636400",
+    "0001e9070225012d02",
+    "0101e9072fc4e9071fe9072002616200",
+    "0001e907011203",
+    "0001e907030b0210012605",
+    "0101e90731c4e9070de9070e02616200",
+    "0102e90733c6e90715e9071609746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90731e9073209746578745374796c65046e756c6c00",
+    "0105e90735c6e90734e9073204626f6c64027b7dc6e90735e90732066974616c6963046e756c6cc4e90736e9073203616263c6e90739e9073204626f6c64046e756c6cc6e9073ae90732066974616c6963027b7d00",
+    "0101e9073cc4e9072ae9070f016100",
+    "0001e907013901",
+    "0102e9073dc6e90724e9072b04626f6c64027b7dc6e90721e9070a04626f6c64046e756c6c00",
+    "0102e9073fc6e90734e9073504636f6465027b7d86e9070e04636f6465046e756c6c00",
+    "0103e9074146e90717046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90741e9071703616263c6e90744e90717046c696e6b046e756c6c00",
+    "0101e90746c6e90709e9072304626f6c64027b7d01e9070206013d02",
+    "0103e90747c6e90742e90743046c696e6b046e756c6cc5e90747e90743137b22696d616765223a226933302e706e67227dc6e90748e90743046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074ac6e90743e90744046c696e6b046e756c6cc5e9074ae90744137b22696d616765223a226933312e706e67227dc6e9074be90744046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0103e9074d86e9074004626f6c64027b7d84e9074d016186e9074e04626f6c64046e756c6c00",
+    "0001e907013701",
+    "0103e9075046e9074104626f6c64027b7dc4e90750e907410461626364c6e90754e9074104626f6c64046e756c6c00",
+    "0101e90756c4e9073ce9070f0361626300",
+    "0105e90759c6e9073de9072b04636f6465027b7dc6e90759e9072b04626f6c64046e756c6cc4e9075ae9072b0161c6e9075be9072b04636f6465046e756c6cc6e9075ce9072b04626f6c64027b7d00",
+    "0103e9075ec6e90757e9075804636f6465027b7dc4e9075ee9075803616263c6e90761e9075804636f6465046e756c6c00",
+    "0102e90763c6e90725e9072104626f6c64046e756c6cc6e90706e9070704626f6c64027b7d00",
+    "0001e907040f0115013f016201"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"aab\"},{\"type\":\"text\",\"text\":\"abcca\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"ba\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"code\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"abcd\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i30.png\"}},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i31.png\"}},{\"type\":\"text\",\"text\":\"c\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"abcab\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"cd\"},{\"type\":\"text\",\"text\":{\"image\":\"i7.png\"}}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 12 (gc on)",
+   "gc": true,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e9070104636f6465027b7d84e907060361626386e9070904636f6465046e756c6c00",
+    "0101e9070bc4e90709e9070a02616200",
+    "0103e9070d0600e90705066974616c6963027b7d84e9070d02616286e9070f066974616c6963046e756c6c00",
+    "0101e90711c4e9070ee9070f016100",
+    "0103e907120600e90703066974616c6963027b7d84e90712016186e90713066974616c6963046e756c6c00",
+    "0001e907020f011101",
+    "0101e9071544e9070d046162636400",
+    "0103e90719c6e90707e9070804636f6465046e756c6cc5e90719e90708127b22696d616765223a2269372e706e67227dc6e9071ae9070804636f6465027b7d00",
+    "0101e9071c44e90712046162636400",
+    "0101e90720c5e90716e90717127b22696d616765223a2269392e706e67227d00",
+    "0103e90721c6e90719e9071a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90721e9071a0161c6e90722e9071a046c696e6b046e756c6c00",
+    "0001e90703060219012103",
+    "0102e90724c6e90709e9070b046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e9070a046c696e6b046e756c6c00",
+    "0103e90726c6e90720e9071704636f6465027b7dc4e90726e907170461626364c6e9072ae9071704636f6465046e756c6c00",
+    "0105e9072cc6e90727e90728066974616c6963027b7dc6e9072ce9072804636f6465046e756c6cc4e9072de90728026162c6e9072fe90728066974616c6963046e756c6cc6e90730e9072804636f6465027b7d00",
+    "0101e90732c4e9071ce9071d02616200",
+    "0107e90734c6e9070be9070c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90734e9070c04636f6465046e756c6cc6e90735e9070c046c696e6b046e756c6cc4e90736e9070c0161c6e90737e9070c09746578745374796c65046e756c6cc6e90738e9070c04636f6465027b7dc6e90739e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0001e907021d013202",
+    "0001e9070217012a01",
+    "0103e9073bc6e9071ee9071f046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9073be9071f0461626364c6e9073fe9071f046c696e6b046e756c6c00",
+    "0101e90741c4e90737e907380361626300",
+    "0001e907010801",
+    "0103e9074486e9071404626f6c64027b7d84e90744016186e9074504626f6c64046e756c6c00",
+    "0101e90747c5e90720e90726137b22696d616765223a226932352e706e67227d00",
+    "0101e90748c4e9070fe907100361626300",
+    "0001e907012c06",
+    "0102e9074bc6e90716e90720046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90731e90728046c696e6b046e756c6c00",
+    "0102e9074dc6e9071de9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90746046c696e6b046e756c6c01e907023b014001",
+    "0101e9074fc4e90740e9071f0361626300",
+    "0101e90752c4e90737e90741016100",
+    "0001e907050a010c01250139024202",
+    "0101e90753c4e90723e9071a02616200",
+    "0001e9070509010b011a0224013502",
+    "0101e90755c4e9073ee9073f02616200",
+    "0105e90757c6e9070fe9074804626f6c64027b7dc6e90757e90748066974616c6963046e756c6cc4e90758e907480161c6e90759e9074804626f6c64046e756c6cc6e9075ae90748066974616c6963027b7d00",
+    "0101e9075c86e9074e066974616c6963046e756c6c01e907011401",
+    "0101e9075dc4e90716e9074b0361626300"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  },
+  {
+   "name": "random session 12 (gc off)",
+   "gc": false,
+   "updates": [
+    "0102e9070007010764656661756c7403097061726167726170680700e907000600",
+    "0102e9070287e9070003097061726167726170680700e907020600",
+    "0102e9070487e9070203097061726167726170680700e907040600",
+    "0103e907060600e9070104636f6465027b7d84e907060361626386e9070904636f6465046e756c6c00",
+    "0101e9070bc4e90709e9070a02616200",
+    "0103e9070d0600e90705066974616c6963027b7d84e9070d02616286e9070f066974616c6963046e756c6c00",
+    "0101e90711c4e9070ee9070f016100",
+    "0103e907120600e90703066974616c6963027b7d84e90712016186e90713066974616c6963046e756c6c00",
+    "0001e907020f011101",
+    "0101e9071544e9070d046162636400",
+    "0103e90719c6e90707e9070804636f6465046e756c6cc5e90719e90708127b22696d616765223a2269372e706e67227dc6e9071ae9070804636f6465027b7d00",
+    "0101e9071c44e90712046162636400",
+    "0101e90720c5e90716e90717127b22696d616765223a2269392e706e67227d00",
+    "0103e90721c6e90719e9071a046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e90721e9071a0161c6e90722e9071a046c696e6b046e756c6c00",
+    "0001e90703060219012103",
+    "0102e90724c6e90709e9070b046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e9070a046c696e6b046e756c6c00",
+    "0103e90726c6e90720e9071704636f6465027b7dc4e90726e907170461626364c6e9072ae9071704636f6465046e756c6c00",
+    "0105e9072cc6e90727e90728066974616c6963027b7dc6e9072ce9072804636f6465046e756c6cc4e9072de90728026162c6e9072fe90728066974616c6963046e756c6cc6e90730e9072804636f6465027b7d00",
+    "0101e90732c4e9071ce9071d02616200",
+    "0107e90734c6e9070be9070c09746578745374796c65207b22636f6c6f72223a2223663030222c22666f6e7453697a65223a6e756c6c7dc6e90734e9070c04636f6465046e756c6cc6e90735e9070c046c696e6b046e756c6cc4e90736e9070c0161c6e90737e9070c09746578745374796c65046e756c6cc6e90738e9070c04636f6465027b7dc6e90739e9070c046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d00",
+    "0001e907021d013202",
+    "0001e9070217012a01",
+    "0103e9073bc6e9071ee9071f046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc4e9073be9071f0461626364c6e9073fe9071f046c696e6b046e756c6c00",
+    "0101e90741c4e90737e907380361626300",
+    "0001e907010801",
+    "0103e9074486e9071404626f6c64027b7d84e90744016186e9074504626f6c64046e756c6c00",
+    "0101e90747c5e90720e90726137b22696d616765223a226932352e706e67227d00",
+    "0101e90748c4e9070fe907100361626300",
+    "0001e907012c06",
+    "0102e9074bc6e90716e90720046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227dc6e90731e90728046c696e6b046e756c6c00",
+    "0102e9074dc6e9071de9071e046c696e6b1d7b2268726566223a2268747470733a2f2f612e6578616d706c652f227d86e90746046c696e6b046e756c6c01e907023b014001",
+    "0101e9074fc4e90740e9071f0361626300",
+    "0101e90752c4e90737e90741016100",
+    "0001e907050a010c01250139024202",
+    "0101e90753c4e90723e9071a02616200",
+    "0001e9070509010b011a0224013502",
+    "0101e90755c4e9073ee9073f02616200",
+    "0105e90757c6e9070fe9074804626f6c64027b7dc6e90757e90748066974616c6963046e756c6cc4e90758e907480161c6e90759e9074804626f6c64046e756c6cc6e9075ae90748066974616c6963027b7d00",
+    "0101e9075c86e9074e066974616c6963046e756c6c01e907011401",
+    "0101e9075dc4e90716e9074b0361626300"
+   ],
+   "roots": [
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\"},{\"type\":\"text\",\"text\":\"aaa\",\"marks\":[{\"type\":\"textStyle\",\"attrs\":{\"color\":\"#f00\",\"fontSize\":null}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"text\",\"text\":\"cabcabdabcd\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"italic\",\"attrs\":{}},{\"type\":\"bold\",\"attrs\":{}}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ababc\"},{\"type\":\"text\",\"text\":{\"image\":\"i9.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":{\"image\":\"i25.png\"},\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/\"}},{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"bc\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"d\"},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"abc\",\"marks\":[{\"type\":\"italic\",\"attrs\":{}}]}]}]}"
+    }
+   ]
+  }
+ ],
+ "headers": [
+  {
+   "raw": "GET /doc-1?token=abc+def&x=%41%zz&x=2&empty=&flag&q=a?b=c HTTP/1.1\r\nHost: collab.example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: a=1\r\nX-Multi: one\r\nSet-Cookie: s=1\r\nUser-Agent: first\r\nCookie: b=2\r\nX-Multi: two\r\nSet-Cookie: s=2\r\nUser-Agent: second\r\nAuthorization: Bearer t\r\nAuthorization: Bearer u\r\nX-Empty:\r\nContent-Type: text/plain\r\nContent-Type: application/json\r\nAccept: a\r\naccept: b\r\nX-CaSe: Mixed\r\nSec-WebSocket-Protocol: p1\r\nSec-WebSocket-Protocol: p2\r\nContent-Length: 0\r\n\r\n",
+   "headers": "{\"host\":\"collab.example.com\",\"upgrade\":\"websocket\",\"connection\":\"Upgrade\",\"cookie\":\"a=1; b=2\",\"x-multi\":\"one, two\",\"set-cookie\":[\"s=1\",\"s=2\"],\"user-agent\":\"first\",\"authorization\":\"Bearer t\",\"x-empty\":\"\",\"content-type\":\"text/plain\",\"accept\":\"a, b\",\"x-case\":\"Mixed\",\"sec-websocket-protocol\":\"p1, p2\",\"content-length\":\"0\"}",
+   "url": "/doc-1?token=abc+def&x=%41%zz&x=2&empty=&flag&q=a?b=c",
+   "parameters": "{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"}"
+  },
+  {
+   "raw": "GET /plain HTTP/1.1\r\nHost: h\r\n\r\n",
+   "headers": "{\"host\":\"h\"}",
+   "url": "/plain",
+   "parameters": "{}"
+  },
+  {
+   "raw": "GET /q?%E2%82%AC=%F0%9F%98%80&a=%2&b=%G1&c=1%2B1&d=x%20y+z&%=v&==&&k=v1&k=v2&k=v3 HTTP/1.1\r\nHost: h\r\n\r\n",
+   "headers": "{\"host\":\"h\"}",
+   "url": "/q?%E2%82%AC=%F0%9F%98%80&a=%2&b=%G1&c=1%2B1&d=x%20y+z&%=v&==&&k=v1&k=v2&k=v3",
+   "parameters": "{\"€\":\"😀\",\"a\":\"%2\",\"b\":\"%G1\",\"c\":\"1+1\",\"d\":\"x y z\",\"%\":\"v\",\"\":\"=\",\"k\":\"v3\"}"
+  }
+ ],
+ "bodies": [
+  {
+   "name": "change",
+   "requests": [
+    {
+     "body": "{\"event\":\"change\",\"payload\":{\"document\":{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}},\"documentName\":\"doc-1\",\"context\":{\"1\":\"index key\",\"user\":{\"id\":7,\"name\":\"Ann <&>\"},\"scopes\":[\"read\",\"write\"]},\"requestHeaders\":{\"host\":\"collab.example.com\",\"upgrade\":\"websocket\",\"connection\":\"Upgrade\",\"cookie\":\"a=1; b=2\",\"x-multi\":\"one, two\",\"set-cookie\":[\"s=1\",\"s=2\"],\"user-agent\":\"first\",\"authorization\":\"Bearer t\",\"x-empty\":\"\",\"content-type\":\"text/plain\",\"accept\":\"a, b\",\"x-case\":\"Mixed\",\"sec-websocket-protocol\":\"p1, p2\",\"content-length\":\"0\"},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"}}}",
+     "signature": "sha256=9f8e03d2b3f8bdb6dfd19e42484528271a4d7111cb0928c7b34c3dc6bc14ee06",
+     "contentType": "application/json"
+    }
+   ],
+   "result": null,
+   "error": null
+  },
+  {
+   "name": "change with a web Headers object (Hocuspocus 4)",
+   "requests": [
+    {
+     "body": "{\"event\":\"change\",\"payload\":{\"document\":{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}},\"documentName\":\"doc-1\",\"context\":{},\"requestHeaders\":{},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"}}}",
+     "signature": "sha256=620d8a8af93ab1b1d210c31fe55dbb682bf1415c0596cc58bf2426f5dec86669",
+     "contentType": "application/json"
+    }
+   ],
+   "result": null,
+   "error": null
+  },
+  {
+   "name": "connect, a JSON answer",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{\"host\":\"collab.example.com\",\"upgrade\":\"websocket\",\"connection\":\"Upgrade\",\"cookie\":\"a=1; b=2\",\"x-multi\":\"one, two\",\"set-cookie\":[\"s=1\",\"s=2\"],\"user-agent\":\"first\",\"authorization\":\"Bearer t\",\"x-empty\":\"\",\"content-type\":\"text/plain\",\"accept\":\"a, b\",\"x-case\":\"Mixed\",\"sec-websocket-protocol\":\"p1, p2\",\"content-length\":\"0\"},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"}}}",
+     "signature": "sha256=f4383001db92e8e365998e8865fdb24ae592de1498a2324d51fce1c9937515c5",
+     "contentType": "application/json"
+    }
+   ],
+   "result": "{\"user\":{\"id\":7},\"role\":\"editor\"}",
+   "error": null
+  },
+  {
+   "name": "connect, a text answer",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{},\"requestParameters\":{}}}",
+     "signature": "sha256=bc1cbc4829485d713a8a6fe365c1eed6c4d77dcd1a7ec6782e3ad41b53a6e769",
+     "contentType": "application/json"
+    }
+   ],
+   "result": "\"welcome\"",
+   "error": null
+  },
+  {
+   "name": "connect, an empty JSON answer",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{},\"requestParameters\":{}}}",
+     "signature": "sha256=bc1cbc4829485d713a8a6fe365c1eed6c4d77dcd1a7ec6782e3ad41b53a6e769",
+     "contentType": "application/json"
+    }
+   ],
+   "result": "\"\"",
+   "error": null
+  },
+  {
+   "name": "connect, refused",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{},\"requestParameters\":{}}}",
+     "signature": "sha256=bc1cbc4829485d713a8a6fe365c1eed6c4d77dcd1a7ec6782e3ad41b53a6e769",
+     "contentType": "application/json"
+    }
+   ],
+   "result": null,
+   "error": "{\"code\":4403,\"reason\":\"Forbidden\"}"
+  },
+  {
+   "name": "connect, no secret",
+   "requests": [
+    {
+     "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-2\",\"requestHeaders\":{},\"requestParameters\":{}}}",
+     "signature": "sha256=01e870eb5ed7f28c6bd212e74b98b2ad6644245a408a591bd1282d1369094878",
+     "contentType": "application/json"
+    }
+   ],
+   "result": "{\"ok\":true}",
+   "error": null
+  },
+  {
+   "name": "disconnect",
+   "requests": [
+    {
+     "body": "{\"event\":\"disconnect\",\"payload\":{\"documentName\":\"doc-1\",\"requestHeaders\":{\"host\":\"collab.example.com\",\"upgrade\":\"websocket\",\"connection\":\"Upgrade\",\"cookie\":\"a=1; b=2\",\"x-multi\":\"one, two\",\"set-cookie\":[\"s=1\",\"s=2\"],\"user-agent\":\"first\",\"authorization\":\"Bearer t\",\"x-empty\":\"\",\"content-type\":\"text/plain\",\"accept\":\"a, b\",\"x-case\":\"Mixed\",\"sec-websocket-protocol\":\"p1, p2\",\"content-length\":\"0\"},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"2\",\"empty\":\"\",\"flag\":\"\",\"q\":\"a?b=c\"},\"context\":{\"1\":\"index key\",\"user\":{\"id\":7,\"name\":\"Ann <&>\"},\"scopes\":[\"read\",\"write\"]}}}",
+     "signature": "sha256=306668039754c69d4ded3976b1356e3b28af76d93f393f8b98223d3dbcd40452",
+     "contentType": "application/json"
+    }
+   ],
+   "result": null,
+   "error": null
+  }
+ ],
+ "live": {
+  "documentName": "doc-live",
+  "query": "?token=abc+def&x=one?two&n=3&n=4",
+  "connectAnswer": "{\"user\":{\"id\":9},\"role\":\"writer\"}",
+  "requests": [
+   {
+    "body": "{\"event\":\"connect\",\"payload\":{\"documentName\":\"doc-live\",\"requestHeaders\":{},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"one?two\",\"n\":\"4\"}}}",
+    "signature": "sha256=7978bd79bec9cce031c40119a3e643364bab97a104737d6cb028b94684abfb7a",
+    "contentType": "application/json"
+   },
+   {
+    "body": "{\"event\":\"change\",\"payload\":{\"document\":{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1},\"content\":[{\"type\":\"text\",\"text\":\"Title\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"plain \"},{\"type\":\"text\",\"text\":\"bold \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"both \",\"marks\":[{\"type\":\"bold\",\"attrs\":{}},{\"type\":\"italic\",\"attrs\":{}}]},{\"type\":\"text\",\"text\":\"link\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/?a=1&b=<2>\",\"target\":\"_blank\",\"rel\":\"noopener noreferrer nofollow\",\"class\":null}}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"two\",\"marks\":[{\"type\":\"code\",\"attrs\":{}}]}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":\"go\"},\"content\":[{\"type\":\"text\",\"text\":\"x := 1\\n\"}]}]}},\"documentName\":\"doc-live\",\"context\":{\"user\":{\"id\":9},\"role\":\"writer\"},\"requestHeaders\":{},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"one?two\",\"n\":\"4\"}}}",
+    "signature": "sha256=1ac43ca9985af23a656352e196aac62f7ac5ce69559405890da4a8abed96104f",
+    "contentType": "application/json"
+   },
+   {
+    "body": "{\"event\":\"disconnect\",\"payload\":{\"documentName\":\"doc-live\",\"requestHeaders\":{},\"requestParameters\":{\"token\":\"abc def\",\"x\":\"one?two\",\"n\":\"4\"},\"context\":{\"user\":{\"id\":9},\"role\":\"writer\"}}}",
+    "signature": "sha256=2f23fd63bf680f6cda4b32940be2005fb77e895c9c5f7e209c64638e4b4d323d",
+    "contentType": "application/json"
+   }
+  ]
+ },
+ "debounces": [
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0
+   ],
+   "sent": [
+    {
+     "at": 2000,
+     "last": 0
+    }
+   ]
+  },
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0,
+    500,
+    1000,
+    1500
+   ],
+   "sent": [
+    {
+     "at": 3500,
+     "last": 3
+    }
+   ]
+  },
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0,
+    1999,
+    3998,
+    5997,
+    7996,
+    9995,
+    10001,
+    10500
+   ],
+   "sent": [
+    {
+     "at": 10001,
+     "last": 6
+    },
+    {
+     "at": 12500,
+     "last": 7
+    }
+   ]
+  },
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0,
+    2000,
+    2001
+   ],
+   "sent": [
+    {
+     "at": 2000,
+     "last": 0
+    },
+    {
+     "at": 4001,
+     "last": 2
+    }
+   ]
+  },
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000,
+    11000,
+    12000,
+    13000,
+    14000,
+    15000,
+    16000,
+    17000,
+    18000,
+    19000,
+    20000,
+    21000,
+    22000,
+    23000,
+    24000,
+    25000,
+    26000,
+    27000,
+    28000,
+    29000
+   ],
+   "sent": [
+    {
+     "at": 10000,
+     "last": 10
+    },
+    {
+     "at": 21000,
+     "last": 21
+    },
+    {
+     "at": 31000,
+     "last": 29
+    }
+   ]
+  },
+  {
+   "debounce": 2000,
+   "maxWait": 10000,
+   "calls": [
+    0,
+    400,
+    800,
+    1200,
+    1600,
+    2000,
+    2400,
+    2800,
+    3200,
+    3600,
+    4000,
+    4400,
+    4800,
+    5200,
+    5600,
+    6000,
+    6400,
+    6800,
+    7200,
+    7600,
+    8000,
+    8400,
+    8800,
+    9200,
+    9600,
+    10000,
+    10400,
+    10800,
+    11200,
+    11600,
+    12000,
+    12400,
+    12800,
+    13200,
+    13600,
+    14000,
+    14400,
+    14800,
+    15200,
+    15600
+   ],
+   "sent": [
+    {
+     "at": 10000,
+     "last": 25
+    },
+    {
+     "at": 17600,
+     "last": 39
+    }
+   ]
+  },
+  {
+   "debounce": 1000,
+   "maxWait": 3000,
+   "calls": [
+    0,
+    900,
+    1800,
+    2700,
+    3600,
+    3700,
+    6000
+   ],
+   "sent": [
+    {
+     "at": 3600,
+     "last": 4
+    },
+    {
+     "at": 4700,
+     "last": 5
+    },
+    {
+     "at": 7000,
+     "last": 6
+    }
+   ]
+  },
+  {
+   "debounce": 500,
+   "maxWait": 500,
+   "calls": [
+    0,
+    100,
+    400,
+    600,
+    1100,
+    1200
+   ],
+   "sent": [
+    {
+     "at": 600,
+     "last": 3
+    },
+    {
+     "at": 1700,
+     "last": 5
+    }
+   ]
+  }
+ ]
+}

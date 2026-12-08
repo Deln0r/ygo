@@ -65,6 +65,13 @@ const rendering = (() => {
   const ok = (xs) => xs.filter((x) => x.err === undefined).length;
   return d.cases.reduce((n, c) => n + c.renders.length + ok(c.diffs) + ok(c.snapshots), 0);
 })();
+// The webhook checks: the documents' roots compared with y-prosemirror,
+// the requests parsed by Node, the extension's bodies, a running
+// Hocuspocus server's requests and the debounce schedules.
+const webhook = (() => {
+  const d = JSON.parse(readFileSync(resolve(root, "testdata/webhook-fixtures.json"), "utf8"));
+  return d.prosemirror.reduce((n, s) => n + s.roots.length, 0) + d.headers.length + d.bodies.length + d.live.requests.length + d.debounces.length;
+})();
 const total = v1Forward + v2Forward + reverse + feature;
 
 const readme = readFileSync(resolve(root, "README.md"), "utf8");
@@ -76,6 +83,7 @@ const claims = [
   { what: "feature", n: feature, re: /\*\*(\d+) feature fixtures\*\*/g },
   { what: "attribution", n: attribution, re: /\*\*(\d+) attribution fixture scenarios\*\*/g },
   { what: "attribution rendering", n: rendering, re: /\*\*(\d+) attribution rendering checks\*\*/g },
+  { what: "webhook", n: webhook, re: /\*\*(\d+) webhook fixture checks\*\*/g },
   { what: "status-table V1", n: v1Forward, re: /proven by (\d+) V1 \+ \d+ V2 fixture scenarios/g },
   { what: "status-table V2", n: v2Forward, re: /proven by \d+ V1 \+ (\d+) V2 fixture scenarios/g },
   { what: "status-table reverse", n: reverse, re: /proven by (\d+) reverse fixtures/g },

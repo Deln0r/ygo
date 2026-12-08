@@ -3,6 +3,9 @@ package server
 import (
 	"net/http"
 	"sync/atomic"
+
+	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/encoding"
 )
 
 // ChangeSource says where a change the server applied came from.
@@ -60,6 +63,34 @@ type Change struct {
 	// Origin is the transaction origin: *ServerOrigin for a server write,
 	// *HTTPOrigin for HTTP sync, nil for a connection.
 	Origin any
+	// Doc is the copy of the document the change was made to. Unlike
+	// Update it stays valid after the call: a webhook that sends the
+	// document a while later reads it there (package server/webhook).
+	Doc *DocRef
+}
+
+// DocRef is the copy of a document a change was made to (Change.Doc). It
+// can be read at any time, from any goroutine, also after that copy was
+// let go, when it holds its last state, and after the server closed. It
+// does not keep the document resident: a copy loaded later in its place
+// is another DocRef. Do not read it from inside a transaction, an
+// observer or an update handler of the same document.
+type DocRef struct{ st *docState }
+
+// Name is the document's name.
+func (r *DocRef) Name() string { return r.st.name }
+
+// State is the copy's state as one V1 update, the pending buffer
+// included (Document.State).
+func (r *DocRef) State() []byte { return encoding.EncodeStateAsUpdateWithPending(r.st.doc) }
+
+// Read calls fn with a read transaction on the copy, under the copy's
+// read lock: fn reads through txn, and must not open a transaction on
+// the document or call the server.
+func (r *DocRef) Read(fn func(txn *doc.Transaction)) {
+	t := r.st.doc.ReadTxn()
+	defer t.Close()
+	fn(t)
 }
 
 // ConnectInfo is what Options.OnConnectContext is given about a connection
@@ -73,6 +104,24 @@ type ConnectInfo struct {
 	DocName  string
 	// Request is the upgrade request (see Change.Request).
 	Request *http.Request
+}
+
+// DisconnectInfo is what Options.OnDisconnectContext is given about a
+// connection that left its document.
+type DisconnectInfo struct {
+	// ConnID is the connection's ID, as OnConnectContext and Change name
+	// it.
+	ConnID string
+	// SocketID is the WebSocket's ID: ConnID on y-websocket, shared by the
+	// keys of one Hocuspocus socket.
+	SocketID string
+	DocName  string
+	// Request is the upgrade request (see Change.Request).
+	Request *http.Request
+	// Context is what OnConnectContext or OnAuthenticateContext attached
+	// to the connection, as it is when it leaves (a renewed Hocuspocus
+	// token's included).
+	Context any
 }
 
 // AuthenticateInfo is what Options.OnAuthenticateContext is given about a
@@ -155,9 +204,10 @@ func serverSender(origin any) changeSender {
 	return changeSender{source: SourceServer, origin: origin}
 }
 
-func (s changeSender) change(docName string, update []byte) Change {
+func (s changeSender) change(st *docState, update []byte) Change {
 	return Change{
-		DocName:  docName,
+		Doc:      &DocRef{st: st},
+		DocName:  st.name,
 		Update:   update,
 		Source:   s.source,
 		ConnID:   s.connID,

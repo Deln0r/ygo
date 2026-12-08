@@ -294,6 +294,32 @@ OnChangeFrom: func(c server.Change) {
 
 `Stamp` attributes only the IDs the record has not seen: a client that reconnects sends items others made while it was away, and those keep the stamp they have. Since 1.62.0 the server reports only what an update changed, so an update delivered twice is not reported at all, and items the server already had are not in `c.Update`; content that waited for a missing update is reported twice, as given when it arrives and again with the update that releases it, and keeps its first stamp. So the record says whose change carrying each item was stamped first, which for a live edit is its author. The order is the order of the `OnChangeFrom` calls. The server makes that call for a change only after it has broadcast the update and then stored it, flushed it when `FlushEvery` says so, published it on the Backplane and called `OnChange`, and any of these can take time: if alice's change waits there while bob reconnects with her edit, which he already received, bob's change can be stamped first and the items become bob's. Nothing in the server orders the stamps more strictly than that. The record and the update are stored separately, not in one write: a crash between the two loses the stamp of that change. `Stamp` refuses what ygo's update utilities refuse (legacy `ContentJSON`, a V2 string cut inside a surrogate pair). A renderer reads a range's attributes with `IdMap.Slice` and turns them into yjs's JSON form with `attribution.Attribution`.
 
+### Webhooks (package server/webhook)
+
+Since 1.63.0 the server can send its document events to an HTTP endpoint in the format of Hocuspocus's webhook extension (`@hocuspocus/extension-webhook`), so a receiver written for Hocuspocus works unchanged:
+
+```go
+wh, err := webhook.New(webhook.Config{
+    URL:    "https://api.example.com/collab",
+    Secret: os.Getenv("WEBHOOK_SECRET"),
+    Events: []webhook.Event{webhook.Connect, webhook.Change, webhook.Disconnect},
+})
+if err != nil {
+    log.Fatal(err)
+}
+srv := server.New(wh.Options(server.Options{Store: store}))
+// On shutdown: srv.Close(ctx), then wh.Close(ctx), which sends what is waiting.
+```
+
+Each request is a POST of `{"event": ..., "payload": {...}}` signed with `X-Hocuspocus-Signature-256: sha256=<hex HMAC-SHA256 of the body>`; `webhook.VerifySignature` checks it in a Go receiver.
+
+- `change` carries the document, by default as Hocuspocus's TiptapTransformer writes it (`{"default": {"type": "doc", "content": [...]}}`, one entry per root), with the context and request of the connection that made the last change. It goes once a document's changes have paused for `Debounce` (2 s), at the latest `DebounceMaxWait` (10 s) after the first. The document is read when the request goes, from the copy the change was made to, so a document whose last client left meanwhile is still sent. `Transformer` writes another form.
+- `connect` goes while a connection is admitted. An answer that is not 2xx refuses it (y-websocket: close 1008; Hocuspocus: PermissionDenied "Forbidden"). A JSON object answer becomes the connection's context, merged with what your own `OnConnectContext` returns (your keys win).
+- `disconnect` goes when a connection leaves, with its context.
+- `update` (ygo's own) carries the V1 updates of a change window, merged into one, base64.
+
+Where it departs from Hocuspocus 4: `requestHeaders` holds the upgrade request's headers as Hocuspocus 2 and 3 sent them, cookies included (Hocuspocus 4 sends `{}`; `NoRequestHeaders` does too); a failed request (network, timeout, 429, 5xx) is sent again after 1, 2 and 4 seconds, the same bytes, unless a newer change of the document waits; a document's requests go one at a time; the format cleanup the server's document runs after a change does not replace that change's context in the window; `create` (seeding a new document from the answer) is not supported yet. In a cluster each instance sends the changes its own clients, writes and cleanups made, with its copy of the document; two instances' requests reach the receiver in any order.
+
 ### Changing documents from the server
 
 Since 1.52.0 server code can change a document the way a client does. The

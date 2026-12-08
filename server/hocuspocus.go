@@ -475,8 +475,8 @@ func (s *hocuspocusSession) releaseKey(key, cause string) {
 	if c.accepted {
 		c.logClosed(cause)
 	}
-	if c.accepted && s.server.opts.OnDisconnect != nil {
-		s.server.opts.OnDisconnect(c.idForLog, c.state.name)
+	if c.accepted {
+		s.server.disconnected(c, c.state.name, s.transport.idForLog, s.request)
 	}
 }
 

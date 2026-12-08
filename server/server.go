@@ -145,6 +145,12 @@ type Options struct {
 	// serve goroutine after the room teardown; keep it fast.
 	OnDisconnect func(connID, docName string)
 
+	// OnDisconnectContext is OnDisconnect with the connection's upgrade
+	// request and the context attached to it (DisconnectInfo). It fires
+	// where OnDisconnect fires, after it (a panic in OnDisconnect skips it),
+	// on the same goroutine.
+	OnDisconnectContext func(DisconnectInfo)
+
 	// ReadOnly, when set and it returns true for a connection, marks
 	// that connection read-only: the server drops any document update it
 	// sends (the update reaches neither the document nor other peers),
@@ -915,6 +921,23 @@ func (s *Server) Close(ctx context.Context) error {
 	return firstErr
 }
 
+// disconnected calls OnDisconnect and then OnDisconnectContext for an
+// admitted connection that left docName.
+func (s *Server) disconnected(c *conn, docName, socketID string, r *http.Request) {
+	if s.opts.OnDisconnect != nil {
+		s.opts.OnDisconnect(c.idForLog, docName)
+	}
+	if s.opts.OnDisconnectContext != nil {
+		s.opts.OnDisconnectContext(DisconnectInfo{
+			ConnID:   c.idForLog,
+			SocketID: socketID,
+			DocName:  docName,
+			Request:  r,
+			Context:  c.appCtx.get(),
+		})
+	}
+}
+
 // maxConnsPerDoc resolves the per-document connection cap from options:
 // zero selects the default, a negative option disables the cap
 // (returned as -1, which addConn treats as unlimited). Resolved lazily
@@ -1130,8 +1153,8 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		if accepted {
 			c.logClosed(c.endCause(pre))
 		}
-		if accepted && s.opts.OnDisconnect != nil {
-			s.opts.OnDisconnect(c.idForLog, docName)
+		if accepted {
+			s.disconnected(c, docName, c.idForLog, r)
 		}
 	}()
 	// releaseConn gives the slot back from here on.
@@ -2574,7 +2597,7 @@ func (s *Server) afterUpdate(st *docState, payload []byte, from changeSender, st
 		s.opts.OnChange(st.name, payload)
 	}
 	if s.opts.OnChangeFrom != nil {
-		s.opts.OnChangeFrom(from.change(st.name, payload))
+		s.opts.OnChangeFrom(from.change(st, payload))
 	}
 	return storeErr
 }

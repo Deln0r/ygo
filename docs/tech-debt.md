@@ -498,6 +498,20 @@
   - No public function applies an update and reports what it changed (reearth's `ApplyUpdateV1Held`); a transport built on the core forwards from `Doc.OnUpdate`, which fires only for a transaction that changed something.
 - **When to address:** the whole-document store on unload, if a user loses data to a Store outage; a public apply-and-report, if a custom transport asks for the parked case.
 
+### Webhooks: where they depart from Hocuspocus 4 (1.63.0)
+
+- **Where:** `server/webhook`.
+- **What:**
+  - No `create` event: Hocuspocus seeds a new document from the answer (a ProseMirror JSON per field, through a schema). It needs a load hook with the request that may block, a seed stored once, and a schema-aware conversion (К14б).
+  - `requestHeaders` are the upgrade request's headers in Node's form (Hocuspocus 2 and 3); Hocuspocus 4 sends `{}` (its hooks get a web `Request`). Go's `http.Header` keeps no order, so the names are sorted, where Node keeps the order they came in; parameters keep theirs.
+  - The document's roots are written in name order; Hocuspocus keeps the order the document first saw them. A root typed as Array by server code is read as a fragment (ygo cannot tell it from an untyped root); Hocuspocus throws.
+  - A connection's context is a Go value: an answer merged into it keeps no key order, and a context of the application's that is not a `map[string]any` is kept as it is with the answer dropped. A text answer is spread by characters as Hocuspocus does, but a character outside the Basic Multilingual Plane stays whole under its first index (JavaScript gives each half its own).
+  - Retries are best effort: a request the receiver processed but answered too late is sent again (the same bytes); after the retries an update request's updates are dropped, and later updates may build on them.
+  - The format cleanup after a change keeps the change's context in the window; Hocuspocus empties it when the cleanup is the window's last change.
+  - Per instance: a change that came over the Backplane is sent by the instance its client wrote to. Hocuspocus with Redis fires onChange on every instance.
+  - In `toString` of a type inside a text (y-prosemirror writes it as the text node's text), a format whose key is `__proto__` is left out, where JavaScript's for...in would walk the prototype it sets.
+- **When to address:** `create` next (К14б); the rest when a receiver depends on it.
+
 ### HTTP sync: what it does not do (1.54.0)
 
 - **Where:** `server/http_sync.go`.
@@ -580,6 +594,7 @@
   - `AuthenticateInfo` has no `ConnID`: a key's connection is created when it is admitted, after its token is accepted.
   - A refused renewal drops the frames that reach the server afterwards; it cannot take back the provider's document. A provider that authenticates again (or a new token on the same socket) syncs what that document holds, edits made under the refused token included, and they are attributed to the new token, as a reconnecting client's are.
   - An update received from the Backplane fires neither hook (Hocuspocus fires `onChange` for Redis-relayed changes too); a token renewed with the older auth hooks is still only acknowledged.
+  - Since 1.63.0 `Change.Doc` reads the copy of the document the change was made to, also later (package `server/webhook` sends it a while after); `OnDisconnectContext` gets a leaving connection's request and context.
 - **When to address:** the merge and a ConnID before admission when asked; the rest is by design.
 
 ### A panicking callback: where ygo departs from yjs (1.58.1)

@@ -68,3 +68,14 @@ A panic in an adopter's hook reaches net/http, which logs it to `http.Server.Err
 ## Client lines
 
 Without `OnError`, `client.Options.Logger` gets `client error` with doc and err: at Warn for a local persistence error (loading or storing), a refused update (`ErrUpdateRefused`) and a failed token refresh the server asked for; at Debug for whatever ends a connection attempt or a session, which repeats on every retry: dial errors, a refused token or a failed token function at connect, a dropped connection, a sync frame that does not apply. `err` is cut to 1,024 bytes. The user information and query of the configured URL are removed from it, whole and piece by piece (a parse error can quote a password as a port), and every URL in it is written without user information or query (one that does not parse, as `<scheme>://(url)`). Text the server chose (a permission-denied reason) is logged as received.
+
+## Webhook lines
+
+Package `server/webhook` writes to `webhook.Config.Logger` (nil: `slog.Default()`), each line at most once a second with `suppressed`.
+
+| Message | Level | Attributes | When |
+|---|---|---|---|
+| `webhook request failed` | Warn | event, doc, attempts, status or err | A request failed and will not be sent again: an answer other than 2xx, 429 or 5xx, the retries spent, or `Close` before a retry. |
+| `webhook request not written` | Error | event, doc, err | The body could not be written: the document's conversion failed (a root that is not XML, a BigInt) or the `Transformer` returned an error. |
+| `webhook context not written` | Warn | event, doc | A connection's context does not marshal to JSON; `{}` is sent. |
+| `webhook refused a connection` | Info | event, doc, err | The connect request failed or was answered other than 2xx, or its JSON answer did not parse. |
