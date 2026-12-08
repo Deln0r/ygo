@@ -17,18 +17,18 @@ import (
 // holds the JavaScript conversions they go through.
 
 // errBigInt is the TypeError JSON.stringify throws for a BigInt.
-var errBigInt = errors.New("Do not know how to serialize a BigInt")
+var errBigInt = errors.New(`webhook: JSON.stringify throws "Do not know how to serialize a BigInt"`)
 
 // errUnexpected is lib0's error.unexpectedCase, which y-prosemirror
 // throws for content that is neither an XmlElement nor an XmlText.
-var errUnexpected = errors.New("Unexpected case")
+var errUnexpected = errors.New(`webhook: y-prosemirror throws "Unexpected case": content that is neither an XML element nor an XML text`)
 
 // errNotObject is the TypeError of Object.keys(undefined).
-var errNotObject = errors.New("Cannot convert undefined or null to object")
+var errNotObject = errors.New(`webhook: y-prosemirror throws "Cannot convert undefined or null to object": a mark whose value is undefined`)
 
 // errPrimitive is the TypeError String(obj) throws for an object whose own
 // toString is not a function (a value stored from JSON can hold one).
-var errPrimitive = errors.New("Cannot convert object to primitive value")
+var errPrimitive = errors.New(`webhook: String() throws "Cannot convert object to primitive value": an object with its own toString`)
 
 // jsValue is a JavaScript value the writer below serializes: a stored
 // value (anyValue), a shared type (*block.Branch: its toJSON), or one of

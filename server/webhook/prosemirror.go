@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -46,7 +47,7 @@ func proseMirror(t *doc.Transaction) (json.RawMessage, error) {
 		r := roots[name]
 		switch r.TypeRef {
 		case block.TypeRefMap, block.TypeRefText, block.TypeRefXmlText, block.TypeRefXmlHook, block.TypeRefXmlElement:
-			return nil, fmt.Errorf("Type with the name %s has already been defined with a different constructor", name)
+			return nil, fmt.Errorf(`webhook: getXmlFragment throws "Type with the name %s has already been defined with a different constructor"`, name)
 		}
 		if name == "__proto__" {
 			// data[field] = ... sets the object's prototype: the root is
@@ -175,7 +176,7 @@ func markName(key string) string {
 	}
 	for i := len(key) - 8; i < len(key); i++ {
 		c := key[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '=') {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '+' && c != '/' && c != '=' {
 			return key
 		}
 	}
@@ -444,7 +445,7 @@ func listString(br *block.Branch) (string, error) {
 	return s, nil
 }
 
-var errUnexpectedToString = fmt.Errorf("Cannot read properties of null (reading 'toString')")
+var errUnexpectedToString = errors.New(`webhook: toString throws "Cannot read properties of null (reading 'toString')"`)
 
 // xmlTextString is YXmlText.toString: each op of the delta wrapped in a
 // tag per attribute, tags and their attributes in sorted order.
