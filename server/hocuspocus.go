@@ -473,6 +473,8 @@ func (s *hocuspocusSession) releaseKey(key, cause string) {
 	// Counted before the key's connection leaves conns (see leaving).
 	c.state.leaving.Add(1)
 	defer c.state.leaving.Done()
+	s.server.leaving.add()
+	defer s.server.leaving.done()
 	// Cleanup must still persist after the request or read context ends.
 	s.server.releaseConn(context.Background(), c.state, c)
 	if c.accepted {

@@ -48,14 +48,18 @@ func proseMirror(t *doc.Transaction) (json.RawMessage, error) {
 		case block.TypeRefMap, block.TypeRefText, block.TypeRefXmlText, block.TypeRefXmlHook, block.TypeRefXmlElement:
 			return nil, fmt.Errorf("Type with the name %s has already been defined with a different constructor", name)
 		}
+		if name == "__proto__" {
+			// data[field] = ... sets the object's prototype: the root is
+			// converted (y-prosemirror can throw) but not written, so
+			// JSON.stringify never sees it.
+			if _, err := fragmentValue(r); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		one, err := appendFragment(nil, r)
 		if err != nil {
 			return nil, err
-		}
-		if name == "__proto__" {
-			// data[field] = ... sets the object's prototype: the root is
-			// converted (it can fail) and not written.
-			continue
 		}
 		if len(b) > 1 {
 			b = append(b, ',')
@@ -69,19 +73,29 @@ func proseMirror(t *doc.Transaction) (json.RawMessage, error) {
 
 // appendFragment writes yXmlFragmentToProsemirrorJSON of f.
 func appendFragment(b []byte, f *block.Branch) ([]byte, error) {
-	children, err := listValues(f)
+	v, err := fragmentValue(f)
 	if err != nil {
 		return b, err
+	}
+	return appendJSON(b, v)
+}
+
+// fragmentValue is yXmlFragmentToProsemirrorJSON of f, before
+// JSON.stringify.
+func fragmentValue(f *block.Branch) (jsValue, error) {
+	children, err := listValues(f)
+	if err != nil {
+		return nil, err
 	}
 	content := make([]jsValue, 0, len(children))
 	for _, c := range children {
 		v, err := serialize(c)
 		if err != nil {
-			return b, err
+			return nil, err
 		}
 		content = append(content, v) // not flattened at the top
 	}
-	return appendJSON(b, newObject([]string{"type", "content"}, map[string]jsValue{"type": "doc", "content": content}))
+	return newObject([]string{"type", "content"}, map[string]jsValue{"type": "doc", "content": content}), nil
 }
 
 // serialize is y-prosemirror's serialize: an XmlText as its text nodes

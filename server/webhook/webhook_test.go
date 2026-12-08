@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -678,7 +679,7 @@ func TestRetries(t *testing.T) {
 			t.Fatal("the update request does not hold both windows")
 		}
 	})
-	t.Run("a failed update goes with the next", func(t *testing.T) {
+	t.Run("a failed update is sent again, the next after it", func(t *testing.T) {
 		rcv := newReceiver(t)
 		release := make(chan struct{})
 		rcv.answer = func(event string, n int) (int, string, string) {
@@ -699,25 +700,31 @@ func TestRetries(t *testing.T) {
 		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
 		waitFor(t, func() bool { return w.queued("doc", Update) == 1 })
 		close(release)
+		// An update waiting does not make the failed one moot.
 		waitPending(t, clk, 1)
-		clk.add(time.Second)
-		got := rcv.wait(t, "update", 2)
-		var env struct {
-			Payload struct {
-				Update string `json:"update"`
-			} `json:"payload"`
+		clk.add(1200 * time.Millisecond)
+		got := rcv.wait(t, "update", 3)
+		if string(got[1].body) != string(got[0].body) || string(got[2].body) == string(got[0].body) {
+			t.Fatal("want the failed update again, then the next")
 		}
-		_ = json.Unmarshal(got[1].body, &env)
-		raw, _ := base64.StdEncoding.DecodeString(env.Payload.Update)
 		check := ygo.NewDoc()
-		if err := ygo.ApplyUpdate(check, raw); err != nil {
-			t.Fatal(err)
+		for _, g := range got[1:] {
+			var env struct {
+				Payload struct {
+					Update string `json:"update"`
+				} `json:"payload"`
+			}
+			_ = json.Unmarshal(g.body, &env)
+			raw, _ := base64.StdEncoding.DecodeString(env.Payload.Update)
+			if err := ygo.ApplyUpdate(check, raw); err != nil {
+				t.Fatal(err)
+			}
 		}
 		d, _ := s.OpenDocument(context.Background(), "doc")
 		state, _ := d.State()
 		d.Close()
 		if string(ygo.EncodeStateAsUpdate(check)) != string(state) {
-			t.Fatal("the update request after a failed one does not hold both")
+			t.Fatal("the two update requests do not hold the document")
 		}
 	})
 	t.Run("a newer window during the wait", func(t *testing.T) {
@@ -1122,7 +1129,9 @@ func TestLane_BackoffAndOrder(t *testing.T) {
 	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
 	rcv.wait(t, "change", 1)
 	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
-	waitPending(t, clk, 1)
+	// The second change waits in the queue for the lane's backoff (a timer
+	// to let the lane go may be set too, if it ran dry first).
+	waitFor(t, func() bool { return w.queued("doc", Change) == 1 && clk.pending() >= 1 })
 	time.Sleep(20 * time.Millisecond)
 	if n := len(rcv.events("change")); n != 1 {
 		t.Fatalf("%d change requests before the backoff ended", n)
@@ -1139,36 +1148,124 @@ func TestLane_BackoffAndOrder(t *testing.T) {
 	rcv.wait(t, "disconnect", 1)
 }
 
-// TestUpdates_CarriedAttempts: a failed update's bytes go with the next
-// update together with the attempts they took, so a receiver that keeps
-// failing makes them run out instead of carrying them for ever.
-func TestUpdates_CarriedAttempts(t *testing.T) {
+// TestUpdates_Exhausted: an update request that keeps failing is sent
+// Retries+1 times, the same bytes, then given up; the updates queued
+// behind it go after, each with its own retries, however many windows
+// keep coming.
+func TestUpdates_Exhausted(t *testing.T) {
 	rcv := newReceiver(t)
-	gate := make(chan struct{}, 8)
-	rcv.answer = func(string, int) (int, string, string) {
-		rcv.block(gate)
-		return 500, "", ""
-	}
+	rcv.answer = func(string, int) (int, string, string) { return 500, "", "" }
 	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Retries: 1, Events: []Event{Update}})
 	clk := newFakeClock()
 	w.clk = clk
 	url, _ := startServer(t, w, server.Options{})
 	c := dial(t, url+"/doc")
 	e := newEditor(1)
-	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
-	rcv.wait(t, "update", 1)
-	c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
-	waitFor(t, func() bool { return w.queued("doc", Update) == 1 })
-	gate <- struct{}{} // the first fails: carried, one attempt spent
-	waitPending(t, clk, 1)
-	clk.add(time.Second)
-	rcv.wait(t, "update", 2)
-	gate <- struct{}{} // the second fails: its two attempts are spent
-	waitFor(t, func() bool { return w.lanesIdle() })
-	clk.add(time.Hour)
-	if n := len(rcv.events("update")); n != 2 {
-		t.Fatalf("%d update requests, want 2", n)
+	for i := 0; i < 4; i++ {
+		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph(fmt.Sprint("p", i))))
+		waitFor(t, func() bool { return len(rcv.events("update")) > 0 })
 	}
+	for i := 0; i < 40 && !w.lanesIdle(); i++ {
+		waitFor(t, func() bool { return clk.pending() > 0 || w.lanesIdle() })
+		clk.add(time.Minute)
+	}
+	waitFor(t, func() bool { return w.lanesIdle() })
+	count := map[string]int{}
+	for _, g := range rcv.events("update") {
+		count[string(g.body)]++
+	}
+	for body, n := range count {
+		if n != 2 {
+			t.Fatalf("a body sent %d times, want 2: %.80s", n, body)
+		}
+	}
+}
+
+// TestBoundUpdates: a document's waiting update bytes stay under the
+// limit: merged when that is enough, the oldest dropped when not.
+func TestBoundUpdates(t *testing.T) {
+	old := maxPending
+	defer func() { maxPending = old }()
+	w, _ := New(Config{URL: "http://x.invalid/"})
+	e := newEditor(1)
+	var ups [][]byte
+	for i := 0; i < 6; i++ {
+		ups = append(ups, e.paragraph(fmt.Sprint("p", i)))
+	}
+	size := func(us [][]byte) int {
+		n := 0
+		for _, u := range us {
+			n += len(u)
+		}
+		return n
+	}
+	merged, _ := ygo.MergeUpdates(ups)
+	maxPending = len(merged)
+	got := w.boundUpdates("d", append([][]byte(nil), ups...))
+	if len(got) != 1 || string(got[0]) != string(merged) {
+		t.Fatalf("under the limit once merged: %d updates", len(got))
+	}
+	maxPending = len(ups[5]) + len(ups[4])
+	got = w.boundUpdates("d", append([][]byte(nil), ups...))
+	if size(got) > maxPending || len(got) != 2 || string(got[1]) != string(ups[5]) {
+		t.Fatalf("past the limit: %d updates, %d bytes", len(got), size(got))
+	}
+	maxPending = 1
+	if got = w.boundUpdates("d", append([][]byte(nil), ups...)); got != nil {
+		t.Fatalf("one update past the limit kept: %d", len(got))
+	}
+}
+
+// TestLane_Retired: a lane kept for its backoff after a last failure is
+// let go once the backoff ends.
+func TestLane_Retired(t *testing.T) {
+	rcv := newReceiver(t)
+	rcv.answer = func(string, int) (int, string, string) { return 503, "", "" }
+	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Retries: -1})
+	clk := newFakeClock()
+	w.clk = clk
+	url, _ := startServer(t, w, server.Options{})
+	dial(t, url+"/doc").send(t, syncpkg.EncodeSyncUpdate(newEditor(1).paragraph("x")))
+	rcv.wait(t, "change", 1)
+	waitFor(t, func() bool { return w.lanesIdle() && clk.pending() == 1 })
+	w.mu.Lock()
+	n := len(w.lanes)
+	w.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d lanes kept for the backoff, want 1", n)
+	}
+	clk.add(time.Second)
+	waitFor(t, func() bool { w.mu.Lock(); defer w.mu.Unlock(); return len(w.lanes) == 0 })
+}
+
+// TestRetry_UnrelatedRequestKeepsTheWait: a disconnect queued while a
+// failed change waits to be sent again neither ends the wait nor makes
+// the change moot.
+func TestRetry_UnrelatedRequestKeepsTheWait(t *testing.T) {
+	rcv := newReceiver(t)
+	rcv.answer = func(event string, n int) (int, string, string) {
+		if event == "change" && n == 1 {
+			return 503, "", ""
+		}
+		return 200, "", ""
+	}
+	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Events: []Event{Change, Disconnect}})
+	clk := newFakeClock()
+	w.clk = clk
+	url, _ := startServer(t, w, server.Options{})
+	c := dial(t, url+"/doc")
+	c.send(t, syncpkg.EncodeSyncUpdate(newEditor(1).paragraph("x")))
+	rcv.wait(t, "change", 1)
+	waitPending(t, clk, 1)
+	_ = c.ws.Close(websocket.StatusNormalClosure, "")
+	waitFor(t, func() bool { return w.queued("doc", Disconnect) == 1 })
+	time.Sleep(30 * time.Millisecond)
+	if n := len(rcv.events("change")); n != 1 {
+		t.Fatalf("%d change requests: the disconnect ended the wait", n)
+	}
+	clk.add(1200 * time.Millisecond)
+	rcv.wait(t, "change", 2)
+	rcv.wait(t, "disconnect", 1)
 }
 
 // TestShutdown: the sequence the package documents sends the last

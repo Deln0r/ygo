@@ -740,17 +740,14 @@ func TestCloseDocument_WaitsForDisconnectHooks(t *testing.T) {
 		t.Fatalf("CloseDocument returned with %d of 2 disconnect hooks done", n)
 	}
 
-	// A hook that opens the document it leaves: bounded by the close limit.
+	// A hook that waits for the document it leaves: bounded by the close
+	// limit.
+	stuck := make(chan struct{})
 	var s2 *server.Server
 	wsURL2, s2 := startTestServer(t, server.Options{
-		OnDisconnectContext: func(di server.DisconnectInfo) {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if d, err := s2.OpenDocument(ctx, di.DocName); err == nil {
-				d.Close()
-			}
-		},
+		OnDisconnectContext: func(di server.DisconnectInfo) { <-stuck },
 	})
+	t.Cleanup(func() { close(stuck) }) // before the server's Close, which waits for the hook
 	server.SetCloseHandshakeLimit(s2, 200*time.Millisecond)
 	c2 := dialClient(t, wsURL2, "doc", 2)
 	syncClient(t, c2)
@@ -758,7 +755,39 @@ func TestCloseDocument_WaitsForDisconnectHooks(t *testing.T) {
 	if err := s2.CloseDocument(context.Background(), "doc", true); err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Fatalf("CloseDocument took %v with a hook waiting for the document", d)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("CloseDocument took %v with a hook that does not return", d)
+	}
+}
+
+// TestClose_WaitsForDisconnectHooks: a connection that left on its own
+// let its document go before its disconnect hook ran; Close waits for the
+// hook all the same, within its context.
+func TestClose_WaitsForDisconnectHooks(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var done atomic.Bool
+	wsURL, s := startTestServer(t, server.Options{
+		OnDisconnectContext: func(server.DisconnectInfo) {
+			close(entered)
+			<-release
+			done.Store(true)
+		},
+	})
+	c := dialClient(t, wsURL, "doc", 1)
+	syncClient(t, c)
+	c.close()
+	<-entered
+	waitFor(t, 5*time.Second, func() bool { return s.Stats().Documents == 0 })
+	closed := make(chan error, 1)
+	go func() { closed <- s.Close(context.Background()) }()
+	select {
+	case err := <-closed:
+		t.Fatalf("Close returned (%v) while a disconnect hook ran", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := <-closed; err != nil || !done.Load() {
+		t.Fatalf("Close: %v, hook done %v", err, done.Load())
 	}
 }

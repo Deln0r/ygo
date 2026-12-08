@@ -331,7 +331,7 @@ func (w *Webhook) changed(c server.Change) {
 		win.context, win.request, win.client = c.Context, c.Request, !follow
 	}
 	if w.events[Update] && len(c.Update) > 0 {
-		win.updates = append(win.updates, append([]byte(nil), c.Update...))
+		win.updates = w.boundUpdates(c.DocName, append(win.updates, append([]byte(nil), c.Update...)))
 	}
 	if win.timer != nil {
 		win.timer.Stop()
@@ -364,8 +364,9 @@ func (w *Webhook) fire(name string, win *window, gen uint64) {
 type lane struct {
 	queue []*delivery
 	busy  bool
-	// wake is signalled when a request is queued, ending a wait between
-	// retries early so a newer request can make the failing one moot.
+	// wake is signalled, under Webhook.mu, when a request is queued, so
+	// a wait between retries can see whether it makes the failing one
+	// moot (mootLocked).
 	wake chan struct{}
 	// delay is the wait after the lane's last failure (doubling up to
 	// maxBackoff), 0 after a success, and retryAt when it ends: a
@@ -385,9 +386,6 @@ type delivery struct {
 	request *http.Request
 	updates [][]byte
 	body    []byte // disconnect: written when queued
-	// attempts already spent on what the delivery carries: a failed
-	// update's bytes merged into a later one keep their count.
-	attempts int
 }
 
 func (w *Webhook) dispatchLocked(name string, win *window) {
@@ -430,7 +428,7 @@ func (w *Webhook) queueLocked(d *delivery) {
 		l.queue = append(l.queue, d)
 	case d.event == Update && i >= 0:
 		q := l.queue[i]
-		q.updates = append(q.updates, d.updates...)
+		q.updates = w.boundUpdates(d.doc, append(q.updates, d.updates...))
 		q.context, q.request = d.context, d.request
 	default:
 		l.queue = append(l.queue, d)
@@ -452,8 +450,14 @@ func (w *Webhook) runLane(doc string, l *lane) {
 		w.mu.Lock()
 		if len(l.queue) == 0 {
 			l.busy = false
-			if w.lanes[doc] == l && (l.delay == 0 || !w.clk.now().Before(l.retryAt)) {
-				delete(w.lanes, doc)
+			if w.lanes[doc] == l {
+				if rest := l.retryAt.Sub(w.clk.now()); l.delay > 0 && rest > 0 {
+					// Kept until its wait ends, so a request queued
+					// meanwhile still waits; then let go.
+					w.clk.afterFunc(rest, func() { w.retire(doc, l) })
+				} else {
+					delete(w.lanes, doc)
+				}
 			}
 			w.mu.Unlock()
 			return
@@ -463,7 +467,7 @@ func (w *Webhook) runLane(doc string, l *lane) {
 			pause = l.retryAt.Sub(w.clk.now())
 		}
 		w.mu.Unlock()
-		if pause > 0 && !w.wait(l, pause, false) {
+		if pause > 0 && !w.pause(pause) {
 			// Closing: what waits goes now, once.
 			w.mu.Lock()
 			l.delay = 0
@@ -490,18 +494,25 @@ func (w *Webhook) runLane(doc string, l *lane) {
 	}
 }
 
+// retire lets go of a lane kept for its wait, unless it took a request
+// since.
+func (w *Webhook) retire(doc string, l *lane) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.lanes[doc] == l && !l.busy && len(l.queue) == 0 {
+		delete(w.lanes, doc)
+	}
+}
+
 // maxBackoff bounds a lane's wait after failures.
 const maxBackoff = time.Minute
 
-// maxCarried bounds the update bytes a failing receiver keeps queued for
-// a document: past it they are dropped with a line.
-const maxCarried = 16 << 20
-
 // deliver writes d's body once and sends it, again after a failure that
-// may pass, until it succeeds, the retries are spent, or a newer request
-// of the lane makes it moot (a change waiting carries a newer state; an
-// update waiting takes d's bytes with it). It reports false after a
-// failure that may pass, which makes the lane back off.
+// may pass, until it succeeds, the retries are spent, or a newer change of
+// the document waiting makes a failing change moot (it carries a newer
+// state; an update or a disconnect is never moot: its bytes are its own).
+// It reports false after a failure that may pass, which makes the lane
+// back off.
 func (w *Webhook) deliver(l *lane, d *delivery) bool {
 	body, err := w.body(d)
 	if err != nil {
@@ -510,7 +521,7 @@ func (w *Webhook) deliver(l *lane, d *delivery) bool {
 	}
 	sig := sign(w.cfg.Secret, body)
 	delay := w.backup
-	for attempt := d.attempts; ; attempt++ {
+	for attempt := 0; ; attempt++ {
 		status, _, _, err := w.post(w.stop, body, sig, false)
 		if err == nil && status >= 200 && status < 300 {
 			return true
@@ -518,7 +529,7 @@ func (w *Webhook) deliver(l *lane, d *delivery) bool {
 		retry := err != nil || status == http.StatusTooManyRequests || status >= 500
 		w.mu.Lock()
 		stopping := w.closed
-		moot := retry && !stopping && w.supersededLocked(l, d, attempt+1)
+		moot := retry && w.mootLocked(l, d)
 		w.mu.Unlock()
 		if moot {
 			return false
@@ -536,78 +547,109 @@ func (w *Webhook) deliver(l *lane, d *delivery) bool {
 			return !retry
 		}
 		jitter := time.Duration((rand.Float64()*0.4 - 0.2) * float64(delay))
-		if !w.wait(l, delay+jitter, true) {
+		switch w.wait(l, d, delay+jitter) {
+		case waitClosing:
 			w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.Int("attempts", attempt+1), slog.String("err", "closed before a retry"))
 			return false
-		}
-		w.mu.Lock()
-		moot = w.supersededLocked(l, d, attempt+1)
-		w.mu.Unlock()
-		if moot {
+		case waitMoot:
 			return false
 		}
 		delay *= 2
 	}
 }
 
-// supersededLocked reports whether a request queued in l makes d, which
-// failed after spent attempts, moot: a change waiting, or an update
-// waiting, which then carries d's bytes and their count.
-func (w *Webhook) supersededLocked(l *lane, d *delivery, spent int) bool {
-	i := lastQueued(l.queue, d.event)
-	if i < 0 {
-		return false
+// mootLocked reports whether a newer request in l makes d moot: a change
+// waiting behind a change. When it does not, it takes the lane's queue
+// signal, so a wait that follows hears only of requests queued after this
+// look (queueLocked signals under the same lock).
+func (w *Webhook) mootLocked(l *lane, d *delivery) bool {
+	if d.event == Change && lastQueued(l.queue, Change) >= 0 {
+		return true
 	}
-	switch d.event {
-	case Change:
-		return true
-	case Update:
-		q := l.queue[i]
-		q.updates = append(append([][]byte(nil), d.updates...), q.updates...)
-		if spent > q.attempts {
-			q.attempts = spent
-		}
-		size := 0
-		for _, u := range q.updates {
-			size += len(u)
-		}
-		if size > maxCarried {
-			if merged, err := ygo.MergeUpdates(q.updates); err == nil && len(merged) <= maxCarried {
-				q.updates = [][]byte{merged}
-			} else {
-				q.updates = q.updates[len(d.updates):]
-				w.logf(lineFailed, slog.LevelWarn, "webhook request failed", d, slog.Int("attempts", spent), slog.String("err", "updates dropped: more than 16 MiB waiting"))
-			}
-		}
-		return true
+	select {
+	case <-l.wake:
+	default:
 	}
 	return false
 }
 
-// wait waits d, or less when the webhook closes; with early, a request
-// queued in l ends it too. It reports false when closing ended it.
-func (w *Webhook) wait(l *lane, d time.Duration, early bool) bool {
+type waitEnd int
+
+const (
+	waitDone waitEnd = iota
+	waitClosing
+	waitMoot
+)
+
+// wait waits dur before d is sent again: to its end, unless the webhook
+// closes or a request queued meanwhile makes d moot. A request queued that
+// does not (a disconnect, an update) leaves the wait as it was.
+func (w *Webhook) wait(l *lane, d *delivery, dur time.Duration) waitEnd {
 	done := make(chan struct{})
-	t := w.clk.afterFunc(d, func() { close(done) })
+	t := w.clk.afterFunc(dur, func() { close(done) })
 	defer t.Stop()
-	var wake chan struct{}
-	if early {
-		// A signal left from a request queued before the failure is not
-		// news: what was queued then was checked under the lock.
+	for {
 		select {
+		case <-done:
+			return waitDone
+		case <-w.closing:
+			return waitClosing
 		case <-l.wake:
-		default:
+			w.mu.Lock()
+			moot := w.mootLocked(l, d)
+			w.mu.Unlock()
+			if moot {
+				return waitMoot
+			}
 		}
-		wake = l.wake
 	}
+}
+
+// pause waits a lane's backoff before its next request; false when the
+// webhook closes.
+func (w *Webhook) pause(dur time.Duration) bool {
+	done := make(chan struct{})
+	t := w.clk.afterFunc(dur, func() { close(done) })
+	defer t.Stop()
 	select {
 	case <-done:
-		return true
-	case <-wake:
 		return true
 	case <-w.closing:
 		return false
 	}
+}
+
+// maxPending is the most update bytes a document keeps waiting (in its
+// window and its queue): past it they are merged, and when the merge is
+// still past it the oldest are dropped, with a line. A variable so tests
+// can lower it.
+var maxPending = 16 << 20
+
+// boundUpdates keeps updates under maxPending.
+func (w *Webhook) boundUpdates(doc string, updates [][]byte) [][]byte {
+	size := 0
+	for _, u := range updates {
+		size += len(u)
+	}
+	if size <= maxPending {
+		return updates
+	}
+	if merged, err := ygo.MergeUpdates(updates); err == nil && len(merged) <= maxPending {
+		return [][]byte{merged}
+	}
+	dropped := 0
+	for len(updates) > 1 && size > maxPending {
+		size -= len(updates[0])
+		updates[0] = nil
+		updates = updates[1:]
+		dropped++
+	}
+	if size > maxPending {
+		dropped += len(updates)
+		updates = nil
+	}
+	w.logf(lineFailed, slog.LevelWarn, "webhook request failed", &delivery{event: Update, doc: doc}, slog.Int("dropped", dropped), slog.String("err", "more update bytes waiting than the limit"))
+	return updates
 }
 
 // body writes a delivery's request body.

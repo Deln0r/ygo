@@ -817,6 +817,48 @@
    "full": "{\"0\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":3}}]},\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}}"
   },
   {
+   "name": "a root named __proto__ holding a big integer (left out, so nothing throws) (gc on)",
+   "gc": true,
+   "v2": false,
+   "updates": [
+    "0101e907000701095f5f70726f746f5f5f03046e6f646500",
+    "0101e907012800e90700016e017aab54a98ceb1f0ad200",
+    "0101e9070207010764656661756c74030970617261677261706800"
+   ],
+   "roots": [
+    {
+     "root": "__proto__",
+     "error": "Do not know how to serialize a BigInt"
+    },
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    }
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}}"
+  },
+  {
+   "name": "a root named __proto__ holding a big integer (left out, so nothing throws) (gc off)",
+   "gc": false,
+   "v2": false,
+   "updates": [
+    "0101e907000701095f5f70726f746f5f5f03046e6f646500",
+    "0101e907012800e90700016e017aab54a98ceb1f0ad200",
+    "0101e9070207010764656661756c74030970617261677261706800"
+   ],
+   "roots": [
+    {
+     "root": "__proto__",
+     "error": "Do not know how to serialize a BigInt"
+    },
+    {
+     "root": "default",
+     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+    }
+   ],
+   "full": "{\"default\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}}"
+  },
+  {
    "name": "an object attribute with its own toString (toString throws) (gc on)",
    "gc": true,
    "v2": false,

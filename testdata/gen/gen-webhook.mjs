@@ -336,6 +336,13 @@ scenario('a root named __proto__ and one named 0', (doc) => {
   doc.getXmlFragment('default').insert(0, [el('paragraph')])
 })
 
+scenario('a root named __proto__ holding a big integer (left out, so nothing throws)', (doc) => {
+  const e = new Y.XmlElement('node')
+  doc.getXmlFragment('__proto__').insert(0, [e])
+  e.setAttribute('n', 12345678901234567890n)
+  doc.getXmlFragment('default').insert(0, [el('paragraph')])
+})
+
 scenario('an object attribute with its own toString (toString throws)', (doc) => {
   const t = new Y.XmlText()
   doc.getXmlFragment('default').insert(0, [el('paragraph', {}, [t])])

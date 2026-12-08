@@ -604,6 +604,11 @@ type Server struct {
 	// wait for a closing document.
 	closedCh chan struct{}
 
+	// leaving counts the connections between their release and the end of
+	// their disconnect hooks, server-wide: Close waits for them, also for
+	// one whose document its release already unloaded.
+	leaving hookCount
+
 	// outboxes counts the documents' outbox goroutines that are running
 	// (queueOwnChange) and outboxIdle, when not nil, is closed as the
 	// last one exits: Close waits for them before it flushes and closes
@@ -834,7 +839,10 @@ func (s *Server) Flush(ctx context.Context, docName string) error {
 // It does not close connections that are still open: they keep working
 // until their clients leave, and http.Server.Shutdown does not close
 // them either, because WebSocket connections are hijacked from the HTTP
-// server. A process that exits after Close ends them.
+// server. A process that exits after Close ends them. The disconnect hooks
+// of connections that already left are waited for (within ctx, at most
+// the close limit, 15 seconds by default); CloseDocument with force closes
+// a document's connections and waits for theirs.
 //
 // Returns the first error encountered while flushing or closing the
 // backplane, but continues past errors so partial failure leaves no
@@ -868,6 +876,15 @@ func (s *Server) Close(ctx context.Context) error {
 	if err := s.waitOutboxes(ctx); err != nil && firstErr == nil {
 		firstErr = fmt.Errorf("server: waiting for documents' own changes: %w", err)
 	}
+	// Disconnect hooks already running (a connection that left on its own,
+	// or one CloseDocument closed) finish before the server does, so a
+	// webhook closed after the server sends what they report: within ctx
+	// and at most the close limit, as CloseDocument waits for them.
+	hooksCtx, cancelHooks := context.WithTimeout(ctx, s.closeLimit)
+	if err := s.leaving.wait(hooksCtx); err != nil && ctx.Err() != nil && firstErr == nil {
+		firstErr = fmt.Errorf("server: waiting for disconnect hooks: %w", err)
+	}
+	cancelHooks()
 	s.stopVersioning()
 	s.stopAwarenessSweep()
 	s.stopIdleSweep()
@@ -919,6 +936,51 @@ func (s *Server) Close(ctx context.Context) error {
 		}
 	}
 	return firstErr
+}
+
+// hookCount counts work Close waits for. Unlike a WaitGroup it may grow
+// again while a wait runs.
+type hookCount struct {
+	mu   sync.Mutex
+	n    int
+	zero chan struct{} // closed when n drops to 0 while someone waits
+}
+
+func (h *hookCount) add() {
+	h.mu.Lock()
+	h.n++
+	h.mu.Unlock()
+}
+
+func (h *hookCount) done() {
+	h.mu.Lock()
+	h.n--
+	if h.n == 0 && h.zero != nil {
+		close(h.zero)
+		h.zero = nil
+	}
+	h.mu.Unlock()
+}
+
+// wait waits until the count is 0, or ctx ends.
+func (h *hookCount) wait(ctx context.Context) error {
+	for {
+		h.mu.Lock()
+		if h.n == 0 {
+			h.mu.Unlock()
+			return nil
+		}
+		if h.zero == nil {
+			h.zero = make(chan struct{})
+		}
+		zero := h.zero
+		h.mu.Unlock()
+		select {
+		case <-zero:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // disconnected calls OnDisconnect and then OnDisconnectContext for an
@@ -1153,6 +1215,8 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		// which waits for conns to empty, sees it and waits for its hooks.
 		state.leaving.Add(1)
 		defer state.leaving.Done()
+		s.leaving.add()
+		defer s.leaving.done()
 		s.releaseConn(r.Context(), state, c) // joins the writer
 		if accepted {
 			c.logClosed(c.endCause(pre))
