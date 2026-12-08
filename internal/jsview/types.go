@@ -252,20 +252,30 @@ func (c conv) typeStr(br *block.Branch) (string, error) {
 		keys, vals := forIn(raw, rawVals, 0)
 		keys = append([]string(nil), keys...)
 		sort.SliceStable(keys, func(i, j int) bool { return Less(keys[i], keys[j]) })
-		s := "<" + Lower(br.Name)
+		var b strings.Builder
+		b.WriteString("<")
+		b.WriteString(Lower(br.Name))
 		for _, k := range keys {
-			s += " "
 			v, err := c.str(vals[k])
 			if err != nil {
 				return "", err
 			}
-			s += k + `="` + v + `"`
+			b.WriteString(" ")
+			b.WriteString(k)
+			b.WriteString(`="`)
+			b.WriteString(v)
+			b.WriteString(`"`)
 		}
 		inner, err := c.listStr(br)
 		if err != nil {
 			return "", err
 		}
-		return s + ">" + inner + "</" + Lower(br.Name) + ">", nil
+		b.WriteString(">")
+		b.WriteString(inner)
+		b.WriteString("</")
+		b.WriteString(Lower(br.Name))
+		b.WriteString(">")
+		return b.String(), nil
 	case block.TypeRefXmlFragment:
 		return c.listStr(br)
 	case block.TypeRefXmlText:
@@ -280,7 +290,7 @@ func (c conv) typeStr(br *block.Branch) (string, error) {
 // listStr is YXmlFragment.toString: each child's toString, joined.
 func (c conv) listStr(br *block.Branch) (string, error) {
 	vals, _ := ListValues(br)
-	s := ""
+	var b strings.Builder
 	for _, v := range vals {
 		if !c.lenient && nullish(v) {
 			// null.toString() throws.
@@ -290,9 +300,9 @@ func (c conv) listStr(br *block.Branch) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		s += part
+		b.WriteString(part)
 	}
-	return s, nil
+	return b.String(), nil
 }
 
 // nullish reports whether v is null or undefined, as built or as stored.
@@ -323,7 +333,7 @@ func (c conv) xmlTextStr(br *block.Branch) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s := ""
+	var s strings.Builder
 	for _, op := range ops {
 		type node struct {
 			name  string
@@ -348,22 +358,22 @@ func (c conv) xmlTextStr(br *block.Branch) (string, error) {
 		}
 		sort.SliceStable(nodes, func(i, j int) bool { return Less(nodes[i].name, nodes[j].name) })
 		for _, n := range nodes {
-			s += "<" + n.name
+			s.WriteString("<" + n.name)
 			for _, a := range n.attrs {
-				s += a
+				s.WriteString(a)
 			}
-			s += ">"
+			s.WriteString(">")
 		}
 		ins, err := c.str(op.Insert)
 		if err != nil {
 			return "", err
 		}
-		s += ins
+		s.WriteString(ins)
 		for i := len(nodes) - 1; i >= 0; i-- {
-			s += "</" + nodes[i].name + ">"
+			s.WriteString("</" + nodes[i].name + ">")
 		}
 	}
-	return s, nil
+	return s.String(), nil
 }
 
 // StringUnits is a string's content as yjs's ContentString.getContent

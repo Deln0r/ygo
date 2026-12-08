@@ -6,6 +6,7 @@
 package jsview
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strconv"
@@ -188,8 +189,8 @@ func (c conv) str(v Value) (string, error) {
 	case []Value:
 		parts := make([]string, len(x))
 		for i, el := range x {
-			if el == nil || IsUndefined(el) {
-				continue
+			if nullish(el) {
+				continue // [null].join() is ""
 			}
 			s, err := c.str(el)
 			if err != nil {
@@ -199,6 +200,9 @@ func (c conv) str(v Value) (string, error) {
 		}
 		return strings.Join(parts, ","), nil
 	case anyValue:
+		if raw, ok := x.v.(json.RawMessage); ok {
+			return c.str(fromAny(raw, nil))
+		}
 		if ownToString(x.v) && !c.lenient {
 			return "", ErrPrimitive
 		}
@@ -420,6 +424,20 @@ func protoObject(v Value) bool {
 // objects and arrays can be walked.
 func fromAny(v any, o *block.KeyOrder) Value {
 	switch x := v.(type) {
+	case json.RawMessage:
+		// JSON text an embed or format value is stored as (anyval.ValidJSON):
+		// the value JSON.parse gives, its keys in their order.
+		parsed, err := anyval.ParseJSON(x)
+		if err != nil {
+			return undefinedValue{}
+		}
+		return fromAny(parsed, nil)
+	case *anyval.Object:
+		vals := make(map[string]Value, len(x.Vals))
+		for _, k := range x.Keys {
+			vals[k] = fromAny(x.Vals[k], nil)
+		}
+		return Object{Keys: x.Keys, Vals: vals}
 	case map[string]any:
 		keys, subs := anyval.ObjectKeys(x, o)
 		vals := make(map[string]Value, len(x))

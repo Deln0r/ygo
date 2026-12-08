@@ -160,11 +160,22 @@ function capture(name, ops, clientID = 7, replay = true, decoded = false) {
     Y.applyUpdate(r, Y.encodeStateAsUpdate(built));
     v2FromV1 = toHex(Y.encodeStateAsUpdateV2(r));
   }
+  // The toString of each XML root in documents yjs reads from each format:
+  // V1 carries format values as JSON and V2 as lib0 Any, whose readers
+  // build objects differently (an own "__proto__" key).
+  const readers = {};
+  for (const [fmt, bytes, read] of [["v1", v1 && Y.encodeStateAsUpdate(built), Y.applyUpdate], ["v2", Y.encodeStateAsUpdateV2(built), Y.applyUpdateV2]]) {
+    if (!bytes) continue;
+    const r = new Y.Doc();
+    read(r, bytes);
+    readers[fmt] = Object.fromEntries(Object.keys(xml).map((root) => [root, str(r.getXmlFragment(root)).to_string]));
+  }
   return {
     name,
     client_id: clientID,
     replay,
     decoded,
+    readers,
     ops: ops.map(tagOp),
     v1,
     v2: toHex(Y.encodeStateAsUpdateV2(built)),
@@ -322,6 +333,10 @@ readOnly("__proto__ attribute holding bytes", [
 readOnly("format value with bytes", [
   { op: "xmlText", root: "f", path: [], index: 0 },
   { op: "textInsert", root: "f", path: [0], index: 0, text: "x", attrs: { img: b(1, 2) } },
+]);
+add("format value with null array elements", [
+  { op: "xmlText", root: "f", path: [], index: 0 },
+  { op: "textInsert", root: "f", path: [0], index: 0, text: "x", attrs: { link: { x: [null, 1, [null, 2]] } } },
 ]);
 // JSON.parse makes "__proto__" an own key, and V1 carries format values
 // as JSON: toString writes it as one.

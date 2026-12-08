@@ -76,7 +76,19 @@ func TestSetters_RejectUnsupportedValues(t *testing.T) {
 				func() {
 					txn := d.WriteTxn()
 					defer txn.Commit()
-					defer func() { got = recover() }()
+					clock := txn.Store().GetClock(d.ClientID())
+					defer func() {
+						got = recover()
+						// Before the commit, which would merge back a split
+						// the refused call made: nothing changed at all.
+						if c := txn.Store().GetClock(d.ClientID()); c != clock {
+							t.Errorf("clock %d after the refused call, was %d", c, clock)
+						}
+						head := ygo.ArrayIn(txn, "a").Branch().Start
+						if head == nil || head.Len != 2 || head.Right != nil {
+							t.Errorf("the array's item was split or joined by the refused call")
+						}
+					}()
 					set(txn, v)
 				}()
 				err, ok := got.(error)
@@ -443,5 +455,23 @@ func TestSetters_DepthLimit(t *testing.T) {
 				ygo.MapIn(txn, "m").Set(txn, "deeper", nest(10001, obj))
 			}()
 		})
+	}
+}
+
+// TestJSONText_FormatAndEmbedValues: a format or embed value given as JSON
+// text (stored as such) renders as the value the text holds.
+func TestJSONText_FormatAndEmbedValues(t *testing.T) {
+	d := ygo.NewDoc()
+	txn := d.WriteTxn()
+	defer txn.Commit()
+	x := ygo.XmlFragmentIn(txn, "x").InsertXmlText(txn, 0)
+	if err := x.InsertWithAttributes(txn, 0, "x", ygo.Attrs{"link": json.RawMessage(`{"href":"h","a":[null,1]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.InsertEmbed(txn, 1, json.RawMessage(`"hi"`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := x.ToXMLString(), `<link a=",1" href="h">x</link>hi`; got != want {
+		t.Errorf("ToXMLString() = %q, want %q", got, want)
 	}
 }

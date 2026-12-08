@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -26,6 +27,17 @@ type typedAttrsFixture struct {
 	Maps     map[string]json.RawMessage `json:"maps"`
 	Arrays   map[string]json.RawMessage `json:"arrays"`
 	XML      map[string]typedAttrsRoot  `json:"xml"`
+	// Readers is the toString of each XML root in the documents yjs reads
+	// from the V1 and the V2 state ("v1", "v2").
+	Readers map[string]map[string]*string `json:"readers"`
+}
+
+// knownReaderDifference names the scenarios whose V2 reader in yjs builds a
+// value ygo does not (docs/tech-debt.md, "Values written from Go"): a format
+// value's own __proto__ key, which yjs's V2 reader makes the prototype and
+// ygo, as yjs's V1 reader, keeps a key.
+var knownReaderDifference = map[string]string{
+	"format value with an own __proto__ key": "v2",
 }
 
 type typedAttrsOp struct {
@@ -176,7 +188,7 @@ func replayTypedAttrs(t *testing.T, s typedAttrsFixture) *ygo.Doc {
 
 // checkTypedAttrsState compares d with the scenario: state bytes, map and
 // array values, attributes and toString.
-func checkTypedAttrsState(t *testing.T, s typedAttrsFixture, d *ygo.Doc) {
+func checkTypedAttrsState(t *testing.T, s typedAttrsFixture, d *ygo.Doc, reader string) {
 	t.Helper()
 	if s.V1 != nil {
 		if got := hex.EncodeToString(ygo.EncodeStateAsUpdate(d)); got != *s.V1 {
@@ -213,6 +225,22 @@ func checkTypedAttrsState(t *testing.T, s typedAttrsFixture, d *ygo.Doc) {
 	for root, want := range s.XML {
 		f := ygo.XmlFragmentIn(txn, root)
 		checkToString(t, s.Name, "root", f.ToString(), f.Branch(), want.ToString, want.ToStringThrows)
+		if reader != "" && want.ToString != nil {
+			// Also what yjs itself reads from these bytes.
+			got, theirs := f.ToString(), s.Readers[reader][root]
+			switch {
+			case theirs == nil:
+				t.Errorf("root %s: no %s reader string recorded", root, reader)
+			case knownReaderDifference[s.Name] == reader:
+				// Pinned: ygo gives the V1 reader's string, yjs's V2 reader
+				// another one. A change on either side shows here.
+				if v1 := s.Readers["v1"][root]; v1 == nil || got != *v1 || got == *theirs {
+					t.Errorf("root %s: ToString %q, want the V1 reader's %v and not the %s reader's %q", root, got, v1, reader, *theirs)
+				}
+			case got != *theirs:
+				t.Errorf("root %s ToString %q, yjs's %s reader %q", root, got, reader, *theirs)
+			}
+		}
 		for _, el := range want.Elements {
 			e, ok := xmlAt(t, f, el.Path).(*ygo.XmlElement)
 			if !ok {
@@ -297,7 +325,7 @@ func TestTypedAttrs_FromYjsBytes(t *testing.T) {
 						}
 						return
 					}
-					checkTypedAttrsState(t, s, d)
+					checkTypedAttrsState(t, s, d, strings.ToLower(name))
 				})
 			}
 		})
@@ -315,7 +343,7 @@ func TestTypedAttrs_WrittenFromGo(t *testing.T) {
 		}
 		replayed++
 		t.Run(s.Name, func(t *testing.T) {
-			checkTypedAttrsState(t, s, replayTypedAttrs(t, s))
+			checkTypedAttrsState(t, s, replayTypedAttrs(t, s), "")
 		})
 	}
 	if replayed < 40 {

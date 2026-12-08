@@ -6,6 +6,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -39,6 +43,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -72,6 +80,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -105,6 +117,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -147,6 +163,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -180,6 +200,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "mapSet",
@@ -246,6 +270,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -281,6 +309,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -332,6 +364,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -375,6 +411,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -426,6 +466,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -477,6 +521,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -545,6 +593,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -603,6 +655,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayPush",
@@ -659,6 +715,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -720,6 +780,10 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {},
+    "v2": {}
+   },
    "ops": [
     {
      "op": "arrayInsert",
@@ -783,6 +847,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"2\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"2\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -840,6 +912,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"0\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"0\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -897,6 +977,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"1.5\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"1.5\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -954,6 +1042,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"NaN\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"NaN\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1011,6 +1107,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"Infinity\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"Infinity\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1068,6 +1172,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"-Infinity\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"-Infinity\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1125,6 +1237,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"1e+21\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"1e+21\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1182,6 +1302,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"9007199254740992\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"9007199254740992\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1239,6 +1367,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"true\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"true\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1290,6 +1426,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"false\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"false\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1341,6 +1485,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"null\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"null\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1392,6 +1544,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"undefined\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"undefined\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1447,6 +1607,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"s\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"s\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1498,6 +1666,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1549,6 +1725,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"1,a,,,2\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"1,a,,,2\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1644,6 +1828,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"[object Object]\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"[object Object]\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1745,6 +1937,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"1,2\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"1,2\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1802,6 +2002,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h v=\"5\"></h>"
+    },
+    "v2": {
+     "f": "<h v=\"5\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -1859,6 +2067,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<heading arr=\"1,a,,,2\" bytes=\"1,2\" e21=\"1e+21\" empty=\"\" frac=\"1.5\" inf=\"Infinity\" int=\"2\" nan=\"NaN\" neginf=\"-Infinity\" negzero=\"0\" no=\"false\" nul=\"null\" obj=\"[object Object]\" str=\"s\" two53=\"9007199254740992\" undef=\"undefined\" yes=\"true\"></heading>"
+    },
+    "v2": {
+     "f": "<heading arr=\"1,a,,,2\" bytes=\"1,2\" e21=\"1e+21\" empty=\"\" frac=\"1.5\" inf=\"Infinity\" int=\"2\" nan=\"NaN\" neginf=\"-Infinity\" negzero=\"0\" no=\"false\" nul=\"null\" obj=\"[object Object]\" str=\"s\" two53=\"9007199254740992\" undef=\"undefined\" yes=\"true\"></heading>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2238,6 +2454,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h level=\"3\"></h>"
+    },
+    "v2": {
+     "f": "<h level=\"3\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2310,6 +2534,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<li start=\"undefined\"></li>"
+    },
+    "v2": {
+     "f": "<li start=\"undefined\"></li>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2382,6 +2614,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "document-store": "<blockgroup><blockcontainer id=\"b1\"><heading isToggleable=\"false\" level=\"2\" textAlignment=\"left\">Title</heading></blockcontainer><blockcontainer><numberedlistitem start=\"undefined\"></numberedlistitem></blockcontainer><table colwidth=\"120,80.5\"></table></blockgroup>"
+    },
+    "v2": {
+     "document-store": "<blockgroup><blockcontainer id=\"b1\"><heading isToggleable=\"false\" level=\"2\" textAlignment=\"left\">Title</heading></blockcontainer><blockcontainer><numberedlistitem start=\"undefined\"></numberedlistitem></blockcontainer><table colwidth=\"120,80.5\"></table></blockgroup>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2669,6 +2909,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p 10=\"integer-like\" 9=\"integer-like\" a😀=\"astral\" a�=\"bmp\"></p>"
+    },
+    "v2": {
+     "f": "<p 10=\"integer-like\" 9=\"integer-like\" a😀=\"astral\" a�=\"bmp\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2753,6 +3001,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<paragraph>pl<italic>ain </italic><bold><italic>bo</italic></bold><bold>ld</bold><link href=\"https://x\" target=\"1\"> link</link><bold><textColor 0=\"r\" 1=\"e\" 2=\"d\">c</textColor></bold></paragraph>"
+    },
+    "v2": {
+     "f": "<paragraph>pl<italic>ain </italic><bold><italic>bo</italic></bold><bold>ld</bold><link href=\"https://x\" target=\"1\"> link</link><bold><textColor 0=\"r\" 1=\"e\" 2=\"d\">c</textColor></bold></paragraph>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2885,6 +3141,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p>a[object Object]b</p>"
+    },
+    "v2": {
+     "f": "<p>a[object Object]b</p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -2956,6 +3220,14 @@
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<em a=\"2\">x</em><br></br>"
+    },
+    "v2": {
+     "f": "<em a=\"2\">x</em><br></br>"
+    }
+   },
    "ops": [
     {
      "op": "xmlText",
@@ -3023,6 +3295,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p own=\"o\" x=\"2\"></p>"
+    },
+    "v2": {
+     "f": "<p own=\"o\" x=\"2\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3092,6 +3372,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p 0=\"a\" 1=\"b\"></p>"
+    },
+    "v2": {
+     "f": "<p 0=\"a\" 1=\"b\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3145,6 +3433,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p a=\"1\"></p>"
+    },
+    "v2": {
+     "f": "<p a=\"1\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3211,6 +3507,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p 0=\"5\" 1=\"6\"></p>"
+    },
+    "v2": {
+     "f": "<p 0=\"5\" 1=\"6\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3261,6 +3565,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<img 0=\"1\" 1=\"2\">x</img>"
+    },
+    "v2": {
+     "f": "<img 0=\"1\" 1=\"2\">x</img>"
+    }
+   },
    "ops": [
     {
      "op": "xmlText",
@@ -3300,10 +3612,90 @@
    }
   },
   {
+   "name": "format value with null array elements",
+   "client_id": 7,
+   "replay": true,
+   "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<link x=\",1,,2\">x</link>"
+    },
+    "v2": {
+     "f": "<link x=\",1,,2\">x</link>"
+    }
+   },
+   "ops": [
+    {
+     "op": "xmlText",
+     "root": "f",
+     "path": [],
+     "index": 0
+    },
+    {
+     "op": "textInsert",
+     "root": "f",
+     "path": [
+      0
+     ],
+     "index": 0,
+     "text": "x",
+     "attrs": {
+      "$": "object",
+      "v": {
+       "link": {
+        "$": "object",
+        "v": {
+         "x": {
+          "$": "array",
+          "v": [
+           null,
+           {
+            "$": "number",
+            "v": "1"
+           },
+           {
+            "$": "array",
+            "v": [
+             null,
+             {
+              "$": "number",
+              "v": "2"
+             }
+            ]
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "v1": "01040700070101660606000700046c696e6b177b2278223a5b6e756c6c2c312c5b6e756c6c2c325d5d7d8407010178860702046c696e6b046e756c6c00",
+   "v2": "00020002024702030003000007070006008400860f0a666c696e6b786c696e6b01040104030100000106000104007601017875037e7d0175027e7d027e00",
+   "v2_from_v1": "00020002024702030003000007070006008400860f0a666c696e6b786c696e6b01040104030100000106000104007601017875037e7d0175027e7d027e00",
+   "maps": {},
+   "arrays": {},
+   "xml": {
+    "f": {
+     "to_string": "<link x=\",1,,2\">x</link>",
+     "elements": []
+    }
+   }
+  },
+  {
    "name": "format value with an own __proto__ key",
    "client_id": 7,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<link __proto__=\"[object Object]\" title=\"y\">x</link>"
+    },
+    "v2": {
+     "f": "<link href=\"x\" title=\"y\">x</link>"
+    }
+   },
    "ops": [
     {
      "op": "xmlText",
@@ -3355,6 +3747,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": true,
+   "readers": {
+    "v1": {
+     "f": "<p x=\"1\" y=\"2\"></p>"
+    },
+    "v2": {
+     "f": "<p x=\"1\" y=\"2\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3419,6 +3819,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": null
+    },
+    "v2": {
+     "f": null
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3467,6 +3875,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p child=\"<span></span>\"></p>"
+    },
+    "v2": {
+     "f": "<p child=\"<span></span>\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3521,6 +3937,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<p sub=\"[object Object]\"></p>"
+    },
+    "v2": {
+     "f": "<p sub=\"[object Object]\"></p>"
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3575,6 +3999,14 @@
    "client_id": 7,
    "replay": false,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": null
+    },
+    "v2": {
+     "f": null
+    }
+   },
    "ops": [
     {
      "op": "xmlElement",
@@ -3638,6 +4070,14 @@
    "client_id": 9007199254740991,
    "replay": true,
    "decoded": false,
+   "readers": {
+    "v1": {
+     "f": "<h level=\"3\"></h>"
+    },
+    "v2": {
+     "f": "<h level=\"3\"></h>"
+    }
+   },
    "ops": [
     {
      "op": "mapSet",

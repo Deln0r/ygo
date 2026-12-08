@@ -112,7 +112,7 @@ func marshalArrayDelta(delta []ygo.ArrayDeltaOp) []byte {
 		m := map[string]any{}
 		switch {
 		case len(op.Insert) > 0:
-			m["insert"] = op.Insert
+			m["insert"] = xmlAsNull(op.Insert)
 		case op.Delete > 0:
 			m["delete"] = op.Delete
 		case op.Retain > 0:
@@ -155,11 +155,32 @@ func marshalMapKeys(keys map[string]ygo.KeyChange) []byte {
 	for k, c := range keys {
 		entry := map[string]any{"action": c.Action}
 		if c.OldValue != nil {
-			entry["oldValue"] = c.OldValue
+			entry["oldValue"] = xmlAsNull([]any{c.OldValue})[0]
 		}
 		out[k] = entry
 	}
 	// ForJSON drops an undefined oldValue, as JSON.stringify does.
 	b, _ := json.Marshal(ygo.JSONValue(out))
 	return b
+}
+
+// xmlAsNull returns values with each XML type a peer stored (an element, a
+// fragment, a text) as nil, so it renders as null in an event, as it did
+// before the core read such values as their wrappers (1.64.0). Other values
+// are kept; the caller's slice is not changed.
+func xmlAsNull(values []any) []any {
+	var out []any
+	for i, v := range values {
+		switch v.(type) {
+		case *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText:
+			if out == nil {
+				out = append([]any(nil), values...)
+			}
+			out[i] = nil
+		}
+	}
+	if out == nil {
+		return values
+	}
+	return out
 }

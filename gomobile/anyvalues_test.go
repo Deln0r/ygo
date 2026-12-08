@@ -78,3 +78,41 @@ func TestJSON_XMLValuesAreNull(t *testing.T) {
 		}
 	}
 }
+
+type arrayChanges struct{ got []string }
+
+func (a *arrayChanges) OnArrayChange(deltaJSON []byte) { a.got = append(a.got, string(deltaJSON)) }
+
+// TestJSON_XMLValuesAreNullInEvents: an XML value a peer inserts into an
+// array, or replaces in a map, reads as null in the change events, as it
+// did before the core read such values as wrappers.
+func TestJSON_XMLValuesAreNullInEvents(t *testing.T) {
+	apply := func(d *gomobile.Doc, hexes ...string) {
+		t.Helper()
+		for _, h := range hexes {
+			u, err := hex.DecodeString(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.ApplyUpdate(u); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	da := gomobile.NewDoc()
+	arr := &arrayChanges{}
+	da.Array("a").ObserveChanges(arr)
+	apply(da, "010101000701016103017000") // yjs: a.insert(0, [new Y.XmlElement("p")])
+	if len(arr.got) != 1 || arr.got[0] != `[{"insert":[null]}]` {
+		t.Errorf("array events %q, want [{\"insert\":[null]}]", arr.got)
+	}
+
+	dm := gomobile.NewDoc()
+	mc := &mapChanges{}
+	dm.Map("m").ObserveChanges(mc)
+	// yjs, client 1: m.set("e", new Y.XmlElement("p")), then m.set("e", 1).
+	apply(dm, "010101002701016d016503017000", "01010101a80100017d010101010001")
+	if len(mc.got) != 2 || mc.got[1] != `{"e":{"action":"update","oldValue":null}}` {
+		t.Errorf("map events %q, want the update's oldValue null", mc.got)
+	}
+}
