@@ -74,6 +74,7 @@ const (
 	evOwnChangeDropped
 	evWholeNotStored
 	evSeedFailed
+	evSeedPanic
 	numLogEvents
 )
 

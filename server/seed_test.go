@@ -29,7 +29,13 @@ import (
 // written by client 900.
 func seedOf(t *testing.T, root string, values ...any) []byte {
 	t.Helper()
-	d := doc.NewDocWithOptions(doc.Options{ClientID: 900})
+	return seedBy(t, 900, root, values...)
+}
+
+// seedBy is seedOf written by client.
+func seedBy(t *testing.T, client uint64, root string, values ...any) []byte {
+	t.Helper()
+	d := doc.NewDocWithOptions(doc.Options{ClientID: client})
 	txn := d.WriteTxn()
 	types.NewArray(txn.GetOrCreateBranch(root)).Push(txn, values...)
 	txn.Commit()
@@ -184,7 +190,8 @@ func TestSeed_OnlyIntoEmptyRoots(t *testing.T) {
 // TestSeed_DroppedForAnotherResidency: a seed that ends after its document
 // was let go and loaded again is dropped; the new residency seeds again.
 func TestSeed_DroppedForAnotherResidency(t *testing.T) {
-	var calls atomic.Int32
+	var calls, seedWrites atomic.Int32
+	var lateChange atomic.Bool
 	firstRelease := make(chan struct{})
 	firstDone := make(chan struct{})
 	url, srv := startTestServer(t, server.Options{
@@ -195,6 +202,17 @@ func TestSeed_DroppedForAnotherResidency(t *testing.T) {
 				return []server.Seed{{Root: "items", Update: seedOf(t, "items", "late")}}, nil
 			}
 			return []server.Seed{{Root: "items", Update: seedOf(t, "items", "second")}}, nil
+		},
+		OnServerWrite: func(_ context.Context, w server.ServerWrite) error {
+			if w.Op == "seed" {
+				seedWrites.Add(1)
+			}
+			return nil
+		},
+		OnChangeFrom: func(c server.Change) {
+			if bytes.Contains(c.Update, []byte("late")) {
+				lateChange.Store(true)
+			}
 		},
 	})
 	a := dialClient(t, url, "room", 1)
@@ -219,6 +237,13 @@ func TestSeed_DroppedForAnotherResidency(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := fmt.Sprint(serverValues(t, srv, "room", "items")); got != "[second]" {
 		t.Errorf("items = %s, want [second]: a seed for a document let go must be dropped", got)
+	}
+	// Nor written to the copy let go: no server write, no change.
+	if n := seedWrites.Load(); n != 1 {
+		t.Errorf("%d seed writes, want 1 (the second residency's)", n)
+	}
+	if lateChange.Load() {
+		t.Error("the late seed was reported as a change")
 	}
 }
 
@@ -314,17 +339,57 @@ func TestSeed_HocuspocusKey(t *testing.T) {
 	if info.DocName != "room" || info.Context != "user-1" || info.Request == nil {
 		t.Errorf("SeedInfo %+v", info)
 	}
+	// The seed may land before the key is ready for broadcasts: ask for
+	// the state, and again after each answer that does not hold it yet.
+	c.send(t, "room", syncpkg.EncodeSyncStep1([]byte{0}))
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if time.Now().After(deadline) {
 			t.Fatal("the key never got the seed")
 		}
 		_, f := c.read(t)
-		if f.Type == syncpkg.MessageSync && (f.SyncSub == syncpkg.SyncUpdate || f.SyncSub == syncpkg.SyncStep2) && len(f.Payload) > 2 {
-			if fmt.Sprint(hpValues(t, f.Payload)) == "[seeded]" {
-				break
-			}
+		if f.Type != syncpkg.MessageSync || (f.SyncSub != syncpkg.SyncUpdate && f.SyncSub != syncpkg.SyncStep2) {
+			continue
 		}
+		if fmt.Sprint(hpValues(t, f.Payload)) == "[seeded]" {
+			break
+		}
+		if f.SyncSub == syncpkg.SyncStep2 {
+			time.Sleep(10 * time.Millisecond)
+			c.send(t, "room", syncpkg.EncodeSyncStep1([]byte{0}))
+		}
+	}
+}
+
+// TestSeed_ApplyPanicLogged: a hook that panics during a seed's server
+// write is logged instead of ending the process; the write stays and the
+// next seed applies.
+func TestSeed_ApplyPanicLogged(t *testing.T) {
+	var buf syncBuffer
+	var panicked atomic.Bool
+	url, srv := startTestServer(t, server.Options{
+		Logger: slog.New(slog.NewTextHandler(&buf, nil)),
+		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+			return []server.Seed{
+				{Root: "items", Update: seedOf(t, "items", "first")},
+				{Root: "other", Update: seedBy(t, 901, "other", "second")},
+			}, nil
+		},
+		OnChangeFrom: func(c server.Change) {
+			if c.Source == server.SourceServer && panicked.CompareAndSwap(false, true) {
+				panic("boom")
+			}
+		},
+	})
+	c := dialClient(t, url, "room", 1)
+	defer c.close()
+	waitSeed(t, "the second seed", func() bool { return len(serverValues(t, srv, "room", "other")) == 1 })
+	if got := fmt.Sprint(serverValues(t, srv, "room", "items")); got != "[first]" {
+		t.Errorf("items = %s, want [first]: the panicking write committed", got)
+	}
+	waitSeed(t, "the panic line", func() bool { return strings.Contains(buf.String(), `msg="panic applying a seed"`) })
+	if !strings.Contains(buf.String(), "panic=boom") {
+		t.Errorf("log:\n%s", buf.String())
 	}
 }
 
@@ -372,4 +437,39 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// TestDocRef_Seeded: the copy holds the seeds as the server would apply
+// them (only into an empty root, a bad one left out); the document does
+// not change.
+func TestDocRef_Seeded(t *testing.T) {
+	release := make(chan struct{})
+	got := make(chan string, 1)
+	url, srv := startTestServer(t, server.Options{
+		OnSeed: func(_ context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			<-release
+			copied := info.Doc.Seeded([]server.Seed{
+				{Root: "items", Update: seedBy(t, 901, "items", "seeded")},
+				{Root: "bad", Update: []byte{0xff}},
+				{Root: "other", Update: seedBy(t, 902, "other", "seeded")},
+			})
+			read := func(r *server.DocRef, root string) string {
+				local := doc.NewDoc()
+				if err := encoding.ApplyUpdate(local, r.State()); err != nil {
+					return err.Error()
+				}
+				return fmt.Sprint(types.NewArray(local.Branch(root)).ToSlice())
+			}
+			got <- strings.Join([]string{copied.Name(), read(copied, "items"), read(copied, "other"), read(info.Doc, "items"), read(info.Doc, "other")}, " ")
+			return nil, nil
+		},
+	})
+	c := dialClient(t, url, "room", 1)
+	defer c.close()
+	pushItem(t, c, "items", "first")
+	waitSeed(t, "the client's item", func() bool { return len(serverValues(t, srv, "room", "items")) == 1 })
+	close(release)
+	if g, want := <-got, "room [first] [seeded] [first] []"; g != want {
+		t.Errorf("copy items, copy other, document items, document other = %q, want %q", g, want)
+	}
 }

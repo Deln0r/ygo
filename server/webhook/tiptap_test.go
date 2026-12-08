@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"math"
@@ -8,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	ygo "github.com/Deln0r/ygo"
 )
 
 type schemaDump struct {
@@ -128,18 +131,18 @@ func TestProseMirrorToYdoc_Fixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if reason, known := toYdocKnown[c.Name]; known {
-				// Pinned: the bytes differ for the reason given; a change on
-				// either side shows here.
-				if got := hex.EncodeToString(u); got == c.V1 {
-					t.Errorf("now equal to yjs's bytes; drop %q from toYdocKnown (%s)", c.Name, reason)
-				}
-				return
-			}
-			if got := hex.EncodeToString(u); got != c.V1 {
+			reason, known := toYdocKnown[c.Name]
+			got := hex.EncodeToString(u)
+			switch {
+			case known && got == c.V1:
+				t.Errorf("now equal to yjs's bytes; drop %q from toYdocKnown (%s)", c.Name, reason)
+			case !known && got != c.V1:
 				t.Errorf("V1\n got %s\nwant %s", got, c.V1)
 			}
-			d := serverDoc(t, true, false, []string{c.V1})
+			// Read back from ygo's own bytes. A pinned case differs only
+			// in what its reason says: it reads back as the same JSON
+			// but for the key order of objects.
+			d := serverDoc(t, true, false, []string{got})
 			txn := d.ReadTxn()
 			br := txn.RootBranches()[c.Field]
 			if br == nil {
@@ -154,9 +157,52 @@ func TestProseMirrorToYdoc_Fixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if known {
+				var g, w any
+				if json.Unmarshal(back, &g) != nil || json.Unmarshal([]byte(c.Back), &w) != nil || !reflect.DeepEqual(g, w) {
+					t.Errorf("read back, keys in any order\n got %s\nwant %s", back, c.Back)
+				}
+				return
+			}
+			if reason, ok := readBackKnown[c.Name]; ok {
+				if string(back) == c.Back {
+					t.Errorf("now reads back as yjs does; drop %q from readBackKnown (%s)", c.Name, reason)
+				}
+				return
+			}
 			if string(back) != c.Back {
 				t.Errorf("read back\n got %s\nwant %s", back, c.Back)
 			}
 		})
+	}
+}
+
+// readBackKnown names the cases whose bytes are yjs's but which ygo reads
+// back otherwise, and why.
+var readBackKnown = map[string]string{
+	// docs/tech-debt.md, "Wire details yjs reads that ygo does not" (2):
+	// the JSON of a format value decodes an escaped lone surrogate as
+	// U+FFFD, so two keys that differ only there become one.
+	"lone surrogate keys stay apart in the hash": "format value keys with lone surrogates merge on decoding",
+}
+
+// TestProseMirrorToYdoc_ClientIDRange: a ygo document cannot be given
+// client ID 0 (zero draws a random one), so 0 is refused, as is an ID a
+// JavaScript peer cannot read exactly; the bounds convert.
+func TestProseMirrorToYdoc_ClientIDRange(t *testing.T) {
+	for _, id := range []uint64{0, ygo.MaxClientID + 1} {
+		if _, err := ProseMirrorToYdoc(nil, "default", []byte(pmHello), id); err == nil {
+			t.Errorf("client ID %d accepted", id)
+		}
+	}
+	for _, id := range []uint64{1, ygo.MaxClientID} {
+		a, err := ProseMirrorToYdoc(nil, "default", []byte(pmHello), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := ProseMirrorToYdoc(nil, "default", []byte(pmHello), id)
+		if !bytes.Equal(a, b) {
+			t.Errorf("client ID %d: two conversions differ", id)
+		}
 	}
 }

@@ -2767,6 +2767,16 @@
       }
      ],
      "overlapping": false
+    },
+    {
+     "name": "size",
+     "attrs": [
+      {
+       "name": "n",
+       "default": 1
+      }
+     ],
+     "overlapping": false
     }
    ]
   },
@@ -2914,6 +2924,54 @@
     "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"align\":[1,\"a\"],\"meta\":{\"z\":1,\"a\":2}},\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"s.png\"}}]}]}",
     "v1": "0105070007010764656661756c740309706172616772617068070007000305696d6167652800070103737263017705732e706e672800070005616c69676e0175027d0177016128000700046d657461017602017a7d0101617d0200",
     "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"align\":[1,\"a\"],\"meta\":{\"z\":1,\"a\":2}},\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"s.png\"}}]}]}"
+   },
+   {
+    "name": "a default and an equal given number join",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"size\"}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"size\",\"attrs\":{\"n\":1}}]}]}]}",
+    "v1": "0105070007010764656661756c7403097061726167726170680700070006060007010473697a65077b226e223a317d8407020261628607040473697a65046e756c6c00",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"ab\",\"marks\":[{\"type\":\"size\",\"attrs\":{\"n\":1}}]}]}]}"
+   },
+   {
+    "name": "surrogate halves across a dropped ychange mark join",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"\\ud83d\",\"marks\":[{\"type\":\"ychange\"}]},{\"type\":\"text\",\"text\":\"\\ude00\"}]}]}",
+    "v1": "0103070007010764656661756c74030970617261677261706807000700060400070104f09f988000",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"😀\"}]}]}"
+   },
+   {
+    "name": "equal nested mark attrs apart by a ychange mark",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"data\":{\"x\":1}}},{\"type\":\"ychange\",\"attrs\":{\"user\":\"u\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"data\":{\"x\":1}}}]}]}]}",
+    "v1": "0108070007010764656661756c74030970617261677261706807000700060600070111636f6d6d656e742d2d4a70773668324b351a7b226964223a6e756c6c2c2264617461223a7b2278223a317d7d840702016186070311636f6d6d656e742d2d4a70773668324b35046e756c6c86070411636f6d6d656e742d2d4a70773668324b351a7b226964223a6e756c6c2c2264617461223a7b2278223a317d7d840705016286070611636f6d6d656e742d2d4a70773668324b35046e756c6c00",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":null,\"data\":{\"x\":1}}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":null,\"data\":{\"x\":1}}}]}]}]}"
+   },
+   {
+    "name": "equal flat mark attrs apart by a ychange mark",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}},{\"type\":\"ychange\",\"attrs\":{\"user\":\"u\"}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1}}]}]}]}",
+    "v1": "0108070007010764656661756c74030970617261677261706807000700060600070111636f6d6d656e742d2d6d39716a707a7945147b226964223a312c2264617461223a6e756c6c7d840702016186070311636f6d6d656e742d2d6d39716a707a7945046e756c6c86070411636f6d6d656e742d2d6d39716a707a7945147b226964223a312c2264617461223a6e756c6c7d840705016286070611636f6d6d656e742d2d6d39716a707a7945046e756c6c00",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1,\"data\":null}}]},{\"type\":\"text\",\"text\":\"b\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":1,\"data\":null}}]}]}]}"
+   },
+   {
+    "name": "lone surrogate keys stay apart in the hash",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"data\":{\"\\ud800\":1,\"\\ud801\":2}}}]}]}]}",
+    "v1": "0105070007010764656661756c74030970617261677261706807000700060600070111636f6d6d656e742d2d51486c67356e74442a7b226964223a6e756c6c2c2264617461223a7b225c7564383030223a312c225c7564383031223a327d7d840702017886070311636f6d6d656e742d2d51486c67356e7444046e756c6c00",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"comment\",\"attrs\":{\"id\":null,\"data\":{\"\\ud800\":1,\"\\ud801\":2}}}]}]}]}"
+   },
+   {
+    "name": "negative zero and infinity in node attrs",
+    "schema": "custom",
+    "field": "default",
+    "json": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"align\":-0,\"meta\":1e400}}]}",
+    "v1": "0103070007010764656661756c7403097061726167726170682800070005616c69676e017d4028000700046d657461017c7f80000000",
+    "back": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"align\":0,\"meta\":null}}]}"
    },
    {
     "name": "unknown node",

@@ -62,6 +62,7 @@ import (
 	"sync"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	ygo "github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/internal/anyval"
@@ -288,10 +289,15 @@ func (w *Webhook) Options(o server.Options) server.Options {
 		prev := o.OnSeed
 		o.OnSeed = func(ctx context.Context, info server.SeedInfo) ([]server.Seed, error) {
 			// The webhook's seeds first, as Hocuspocus runs its extensions
-			// before the configured hook; the application's are applied
-			// after them, each into a root still empty then.
+			// before the configured hook; the application's hook reads
+			// the document with them in it (a private copy), and its
+			// seeds are applied after them, each into a root still empty
+			// then.
 			seeds := w.create(ctx, info)
 			if prev != nil {
+				if len(seeds) > 0 && info.Doc != nil {
+					info.Doc = info.Doc.Seeded(seeds)
+				}
 				more, err := prev(ctx, info)
 				if err != nil {
 					return seeds, err
@@ -840,16 +846,42 @@ func forInFields(v any) ([]string, map[string]any) {
 		}
 		return keys, vals
 	case string:
-		units := utf16.Encode([]rune(x))
+		units := wtf8Units(x)
 		keys := make([]string, len(units))
 		vals := make(map[string]any, len(units))
 		for i, u := range units {
 			keys[i] = strconv.Itoa(i)
-			vals[keys[i]] = string(utf16.Decode([]uint16{u}))
+			vals[keys[i]] = u
 		}
 		return keys, vals
 	}
 	return nil, nil
+}
+
+// wtf8Units is a JavaScript string held as WTF-8 (anyval.ParseJSON's form)
+// split into its UTF-16 code units, each a one-unit string in the same
+// form: a character beyond the BMP gives its two surrogates, as s[i] does
+// in JavaScript, and a lone surrogate stays itself.
+func wtf8Units(s string) []string {
+	var out []string
+	for i := 0; i < len(s); {
+		if _, ok := surrogate(s, i); ok {
+			out = append(out, s[i:i+3])
+			i += 3
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if r1, r2 := utf16.EncodeRune(r); r1 != utf8.RuneError || r2 != utf8.RuneError {
+			// utf8 refuses to write a surrogate: its three WTF-8 bytes.
+			for _, h := range []rune{r1, r2} {
+				out = append(out, string([]byte{0xE0 | byte(h>>12), 0x80 | byte(h>>6)&0x3F, 0x80 | byte(h)&0x3F}))
+			}
+		} else {
+			out = append(out, s[i:i+n])
+		}
+		i += n
+	}
+	return out
 }
 
 // toYdoc converts one field of a create answer. With ToYdoc unset it is
@@ -858,21 +890,22 @@ func forInFields(v any) ([]string, map[string]any) {
 // converting the same answer seed the same items, which the second apply
 // of either then finds known.
 func (w *Webhook) toYdoc(docName, field string, v any) ([]byte, error) {
-	raw := anyval.AppendStringify(nil, v)
 	if w.cfg.ToYdoc != nil {
-		return w.cfg.ToYdoc(field, json.RawMessage(raw))
+		return w.cfg.ToYdoc(field, json.RawMessage(anyval.AppendStringify(nil, v)))
 	}
 	if !truthy(v) {
 		// TiptapTransformer.toYdoc throws before Node.fromJSON reads it.
 		return nil, errors.New("webhook: an empty or invalid document passed to the transformer")
 	}
-	probe, err := ProseMirrorToYdoc(w.cfg.Schema, field, raw, seedProbeClient)
+	// The parsed value itself, as Hocuspocus passes it: -0 and an
+	// Infinity would not survive JSON text.
+	probe, err := proseMirrorValueToYdoc(w.cfg.Schema, field, v, seedProbeClient)
 	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(append([]byte(docName+"\x00"), probe...))
 	id := binary.BigEndian.Uint64(sum[:8])&(1<<52-1) | 1<<52
-	return ProseMirrorToYdoc(w.cfg.Schema, field, raw, id)
+	return proseMirrorValueToYdoc(w.cfg.Schema, field, v, id)
 }
 
 // seedProbeClient is the client ID a seed is first built with, to take its

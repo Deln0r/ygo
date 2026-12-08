@@ -750,7 +750,8 @@ const custom = new PMSchema({
   marks: {
     comment: { attrs: { id: { default: null }, data: { default: null } }, excludes: '' },
     bold: {},
-    ychange: { attrs: { user: { default: null } } }
+    ychange: { attrs: { user: { default: null } } },
+    size: { attrs: { n: { default: 1 } } }
   }
 })
 const schemaOf = (s) => {
@@ -815,6 +816,12 @@ toYdocCase('overlapping marks get hashed names', 'custom', 'default', doc(p(t('x
 toYdocCase('the hash depends on nested key order', 'custom', 'default', doc(p(t('x', { type: 'comment', attrs: { id: 1, data: { a: 1, b: 2 } } }))))
 toYdocCase('a ychange mark and attribute are left out', 'custom', 'default', doc({ type: 'paragraph', attrs: { align: 'left', ychange: 'x' }, content: [t('x', { type: 'ychange', attrs: { user: 'u' } }, { type: 'bold' })] }))
 toYdocCase('object and array attrs', 'custom', 'default', doc({ type: 'paragraph', attrs: { align: [1, 'a'], meta: { z: 1, a: 2 } }, content: [{ type: 'image', attrs: { src: 's.png' } }] }))
+toYdocCase('a default and an equal given number join', 'custom', 'default', doc(p(t('a', { type: 'size' }), t('b', { type: 'size', attrs: { n: 1 } }))))
+toYdocCase('surrogate halves across a dropped ychange mark join', 'custom', 'default', '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"\\ud83d","marks":[{"type":"ychange"}]},{"type":"text","text":"\\ude00"}]}]}')
+toYdocCase('equal nested mark attrs apart by a ychange mark', 'custom', 'default', doc(p(t('a', { type: 'comment', attrs: { data: { x: 1 } } }, { type: 'ychange', attrs: { user: 'u' } }), t('b', { type: 'comment', attrs: { data: { x: 1 } } }))))
+toYdocCase('equal flat mark attrs apart by a ychange mark', 'custom', 'default', doc(p(t('a', { type: 'comment', attrs: { id: 1 } }, { type: 'ychange', attrs: { user: 'u' } }), t('b', { type: 'comment', attrs: { id: 1 } }))))
+toYdocCase('lone surrogate keys stay apart in the hash', 'custom', 'default', '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"comment","attrs":{"data":{"\\ud800":1,"\\ud801":2}}}]}]}]}')
+toYdocCase('negative zero and infinity in node attrs', 'custom', 'default', '{"type":"doc","content":[{"type":"paragraph","attrs":{"align":-0,"meta":1e400}}]}')
 toYdocCase('unknown node', 'starterkit', 'default', doc({ type: 'table' }))
 toYdocCase('unknown mark', 'starterkit', 'default', doc(p(t('x', { type: 'highlight' }))))
 toYdocCase('empty text', 'starterkit', 'default', doc(p(t(''))))

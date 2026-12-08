@@ -988,7 +988,7 @@ func TestTransformer(t *testing.T) {
 
 // TestNew_Checks: New refuses what cannot work.
 func TestNew_Checks(t *testing.T) {
-	for _, c := range []Config{{URL: ""}, {URL: "ftp://x/"}, {URL: "http:///path"}, {URL: "http://x/", Events: []Event{"create"}}} {
+	for _, c := range []Config{{URL: ""}, {URL: "ftp://x/"}, {URL: "http:///path"}, {URL: "http://x/", Events: []Event{"nope"}}} {
 		if _, err := New(c); err == nil {
 			t.Errorf("%+v accepted", c)
 		}

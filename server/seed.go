@@ -76,20 +76,37 @@ func (s *Server) applySeeds(st *docState, seeds []Seed) {
 	d := &Document{s: s, st: st}
 	defer d.Close()
 	for _, seed := range seeds {
-		_, err := d.apply(s.seedCtx, "seed", func(txn *doc.TransactionMut) error {
-			if !rootEmpty(txn, seed.Root) {
-				return nil
-			}
-			u, _, err := encoding.DecodeUpdate(seed.Update)
-			if err != nil {
-				return fmt.Errorf("seed of root %q: %w", seed.Root, err)
-			}
-			return u.Apply(txn)
-		})
-		if err != nil {
+		if err := s.applySeed(d, seed); err != nil {
 			s.logLimited(evSeedFailed, slog.LevelWarn, "seed failed", docAttr(st.name), errAttrDoc(st.name, err))
 		}
 	}
+}
+
+// applySeed applies one seed in a server write. A panic of a hook the
+// write calls (OnServerWrite, OnChange, the Store, the Backplane) has no
+// caller to reach on the seed's goroutine and would end the process: it
+// is logged, what the write committed and sent stays, and the next seed
+// goes on.
+func (s *Server) applySeed(d *Document, seed Seed) (err error) {
+	done := false
+	defer func() {
+		if !done {
+			s.logLimited(evSeedPanic, slog.LevelError, "panic applying a seed", docAttr(d.st.name),
+				slog.String("panic", cutText(fmt.Sprint(recover()), maxLoggedErr)))
+		}
+	}()
+	_, err = d.apply(s.seedCtx, "seed", func(txn *doc.TransactionMut) error {
+		if !rootEmpty(txn, seed.Root) {
+			return nil
+		}
+		u, _, err := encoding.DecodeUpdate(seed.Update)
+		if err != nil {
+			return fmt.Errorf("seed of root %q: %w", seed.Root, err)
+		}
+		return u.Apply(txn)
+	})
+	done = true
+	return err
 }
 
 // pinResident pins st for a server write if it is still the registered
@@ -114,4 +131,30 @@ func (s *Server) pinResident(st *docState) bool {
 func rootEmpty(txn *doc.TransactionMut, name string) bool {
 	br := txn.RootBranches()[name]
 	return br == nil || (br.Start == nil && len(br.Map) == 0)
+}
+
+// Seeded is a private copy of the document with seeds applied as the
+// server applies them: each only into a root still empty in the copy, one
+// that does not decode or apply left out. It shows a hook that composes
+// seeds (package server/webhook wrapping an application's OnSeed) what
+// the document will hold once the earlier seeds land; it is not the
+// document, and nothing written to it reaches the server.
+func (r *DocRef) Seeded(seeds []Seed) *DocRef {
+	d := doc.NewDoc()
+	if err := encoding.ApplyUpdate(d, r.State()); err != nil {
+		// The state of a document never fails to apply to an empty one.
+		panic(fmt.Sprintf("server: copying %q: %v", r.st.name, err))
+	}
+	for _, seed := range seeds {
+		u, _, err := encoding.DecodeUpdate(seed.Update)
+		if err != nil {
+			continue
+		}
+		txn := d.WriteTxn()
+		if rootEmpty(txn, seed.Root) {
+			_ = u.Apply(txn)
+		}
+		txn.Commit()
+	}
+	return &DocRef{st: &docState{name: r.st.name, doc: d}}
 }

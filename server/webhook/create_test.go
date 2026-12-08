@@ -1,7 +1,10 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -241,8 +244,13 @@ func TestCreate_ToYdocAndApplicationSeed(t *testing.T) {
 		gotField.Store(field + "=" + string(value))
 		return ProseMirrorToYdoc(nil, field, []byte(pmHello), 77)
 	}})
+	var appSaw atomic.Value
 	url, s := startServer(t, w, server.Options{
-		OnSeed: func(context.Context, server.SeedInfo) ([]server.Seed, error) {
+		OnSeed: func(_ context.Context, info server.SeedInfo) ([]server.Seed, error) {
+			// The application's hook sees the webhook's seed in the
+			// document.
+			roots, err := stateRoots(info.Doc.State())
+			appSaw.Store(fmt.Sprint(roots, err))
 			u, err := ProseMirrorToYdoc(nil, "default", []byte(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"app"}]}]}`), 78)
 			if err != nil {
 				return nil, err
@@ -262,6 +270,9 @@ func TestCreate_ToYdocAndApplicationSeed(t *testing.T) {
 	}
 	if f, _ := gotField.Load().(string); f != `default={"any":"thing"}` {
 		t.Errorf("ToYdoc got %q", f)
+	}
+	if saw, _ := appSaw.Load().(string); !strings.Contains(saw, "Hello") {
+		t.Errorf("the application's OnSeed read %q, want the webhook's seed in it", saw)
 	}
 }
 
@@ -339,9 +350,18 @@ func rootsJSON(t *testing.T, s *server.Server, docName string) map[string]string
 	if err != nil {
 		t.Fatal(err)
 	}
+	out, err := stateRoots(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// stateRoots is each root of a V1 state as ProseMirror JSON.
+func stateRoots(state []byte) (map[string]string, error) {
 	local := ygo.NewDoc()
 	if err := ygo.ApplyUpdate(local, state); err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	out := map[string]string{}
 	txn := local.ReadTxn()
@@ -349,9 +369,62 @@ func rootsJSON(t *testing.T, s *server.Server, docName string) map[string]string
 	for name, br := range txn.RootBranches() {
 		js, err := appendFragment(nil, br)
 		if err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
 		out[name] = string(js)
 	}
-	return out
+	return out, nil
+}
+
+// TestCreate_ParsedValueConverts: a create answer's field is converted from
+// its parsed value, as Hocuspocus hands it to the transformer: -0 and an
+// Infinity (1e400) reach the attributes, which JSON text in between would
+// turn into 0 and null.
+func TestCreate_ParsedValueConverts(t *testing.T) {
+	const raw = `{"type":"doc","content":[{"type":"heading","attrs":{"level":-0}},{"type":"heading","attrs":{"level":1e400}}]}`
+	w, _ := New(Config{URL: "http://127.0.0.1:1/hook", Events: []Event{Create}})
+	v, _, _ := parseAnswer(t, raw)
+	got, err := w.toYdoc("doc", "default", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe, err := ProseMirrorToYdoc(nil, "default", []byte(raw), seedProbeClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(append([]byte("doc\x00"), probe...))
+	want, _ := ProseMirrorToYdoc(nil, "default", []byte(raw), binary.BigEndian.Uint64(sum[:8])&(1<<52-1)|1<<52)
+	if !bytes.Equal(got, want) {
+		t.Errorf("seed\n got %x\nwant %x", got, want)
+	}
+}
+
+// TestCreate_StringAnswerUnits: a string answer is visited as for...in
+// visits it, one UTF-16 unit a field: a character beyond the BMP gives its
+// two surrogates, each given to ToYdoc as an escaped lone surrogate, and a
+// lone surrogate is one field.
+func TestCreate_StringAnswerUnits(t *testing.T) {
+	var got []string
+	w, _ := New(Config{URL: "http://127.0.0.1:1/hook", Events: []Event{Create}, ToYdoc: func(field string, value json.RawMessage) ([]byte, error) {
+		got = append(got, field+"="+string(value))
+		return nil, nil
+	}})
+	for _, c := range []struct{ answer, want string }{
+		{`"a😀"`, `[0="a" 1="\ud83d" 2="\ude00"]`},
+		{`"😀"`, `[0="\ud83d" 1="\ude00"]`},
+		{`"x\ud83d"`, `[0="x" 1="\ud83d"]`},
+		{`"\ude00\ud83d"`, `[0="\ude00" 1="\ud83d"]`},
+	} {
+		got = nil
+		v, _, _ := parseAnswer(t, c.answer)
+		keys, vals := forInFields(v)
+		for _, k := range keys {
+			if _, err := w.toYdoc("doc", k, vals[k]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if s := fmt.Sprint(got); s != c.want {
+			t.Errorf("%s: ToYdoc got %s, want %s", c.answer, s, c.want)
+		}
+	}
 }

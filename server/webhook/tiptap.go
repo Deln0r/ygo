@@ -105,15 +105,28 @@ type pmMark struct {
 // ones dropped, marks put in rank order, adjacent texts with the same marks
 // joined), then the root node's content written into the field's
 // XmlFragment as y-prosemirror 1.3.7 writes it into an empty fragment.
-// clientID is the document's client ID (y-prosemirror draws a random one).
-// A nil schema is StarterKitSchema. The errors are Node.fromJSON's.
+// clientID is the document's client ID (y-prosemirror draws a random one),
+// 1 to ygo.MaxClientID: a ygo document cannot be given ID 0, so it is
+// refused. A nil schema is StarterKitSchema. The other errors are
+// Node.fromJSON's.
 func ProseMirrorToYdoc(schema *Schema, field string, raw []byte, clientID uint64) ([]byte, error) {
-	if schema == nil {
-		schema = StarterKitSchema()
-	}
 	v, err := anyval.ParseJSON(raw)
 	if err != nil {
 		return nil, fmt.Errorf("webhook: ProseMirror JSON: %w", err)
+	}
+	return proseMirrorValueToYdoc(schema, field, v, clientID)
+}
+
+// proseMirrorValueToYdoc is ProseMirrorToYdoc of JSON already parsed (as
+// anyval.ParseJSON gives it): a create answer's field goes in as
+// Hocuspocus hands it to the transformer, -0 and an Infinity included,
+// which a JSON text would not carry.
+func proseMirrorValueToYdoc(schema *Schema, field string, v any, clientID uint64) ([]byte, error) {
+	if clientID == 0 || clientID > ygo.MaxClientID {
+		return nil, fmt.Errorf("webhook: client ID %d is not between 1 and %d", clientID, uint64(ygo.MaxClientID))
+	}
+	if schema == nil {
+		schema = StarterKitSchema()
 	}
 	root, err := nodeFromJSON(schema, v)
 	if err != nil {
@@ -286,11 +299,26 @@ func computeAttrs(specs []AttrSpec, v any) ([]attrValue, error) {
 			if a.Required {
 				return nil, fmt.Errorf("webhook: No value supplied for attribute %s", a.Name)
 			}
-			given = a.Default
+			given = jsDefault(a.Default)
 		}
 		out = append(out, attrValue{name: a.Name, value: given})
 	}
 	return out, nil
+}
+
+// jsDefault is an attribute's default as JSON parses it: a Go integer is
+// the JavaScript number it stands for, so a default and an equal value an
+// answer gives compare equal (compareDeep) and write the same.
+func jsDefault(v any) any {
+	switch x := v.(type) {
+	case int:
+		return float64(x)
+	case int64:
+		return float64(x)
+	case int32:
+		return float64(x)
+	}
+	return v
 }
 
 // setFrom is Mark.setFrom: the marks sorted by rank (a stable sort).
@@ -451,15 +479,28 @@ func writeElement(txn *ygo.TransactionMut, el *ygo.XmlElement, n *pmNode) error 
 }
 
 // writeText is createTypeFromTextNodes: one delta insert per text node,
-// with its marks as attributes in rank order (marksToAttributes).
+// with its marks as attributes in rank order (marksToAttributes). After
+// an insert with attributes yjs writes a format ending each (its
+// negation), so the next insert starts after formats even when its
+// attributes are equal; only inserts in a row without attributes (texts
+// whose marks were all ychange) put nothing between them, and their items
+// merge into one string before it is encoded. Those are joined here
+// while still WTF-8, so surrogate halves split over two such text nodes
+// become their character, as they do in yjs.
 func writeText(txn *ygo.TransactionMut, x *ygo.XmlText, nodes []*pmNode) error {
 	ops := make([]ygo.DeltaOp, 0, len(nodes))
+	var texts []string
 	for _, n := range nodes {
-		attrs, keys, err := marksToAttributes(n.marks)
-		if err != nil {
-			return err
+		attrs, keys := marksToAttributes(n.marks)
+		if k := len(ops) - 1; k >= 0 && len(keys) == 0 && len(ops[k].AttributeKeys) == 0 {
+			texts[k] += *n.text
+			continue
 		}
-		ops = append(ops, ygo.DeltaOp{Insert: wtf8ToUTF8(*n.text), Attributes: attrs, AttributeKeys: keys})
+		ops = append(ops, ygo.DeltaOp{Attributes: attrs, AttributeKeys: keys})
+		texts = append(texts, *n.text)
+	}
+	for i := range ops {
+		ops[i].Insert = wtf8ToUTF8(texts[i])
 	}
 	return x.ApplyDelta(txn, ops)
 }
@@ -468,9 +509,8 @@ func writeText(txn *ygo.TransactionMut, x *ygo.XmlText, nodes []*pmNode) error {
 // ychange under its type's name, or name--hash for a type whose marks can
 // overlap, with the mark's attributes (in spec order) as the value. A key
 // given twice keeps its first place and its last value.
-func marksToAttributes(marks []pmMark) (ygo.Attrs, []string, error) {
-	attrs := ygo.Attrs{}
-	var keys []string
+func marksToAttributes(marks []pmMark) (attrs ygo.Attrs, keys []string) {
+	attrs = ygo.Attrs{}
 	for _, m := range marks {
 		if m.spec.Name == "ychange" {
 			continue
@@ -484,7 +524,7 @@ func marksToAttributes(marks []pmMark) (ygo.Attrs, []string, error) {
 		}
 		attrs[key] = json.RawMessage(anyval.AppendStringify(nil, attrsObject(m.attrs)))
 	}
-	return attrs, keys, nil
+	return attrs, keys
 }
 
 // attrsObject is a mark's or node's attributes as a JavaScript object.
@@ -541,8 +581,10 @@ func jsNumbers(v any) any {
 	return v
 }
 
-// sanitized is v with each string as lib0's TextEncoder writes it (a lone
-// surrogate U+FFFD), for the bytes encodeAny hashes.
+// sanitized is v with each string value as lib0's TextEncoder writes it (a
+// lone surrogate U+FFFD), for the bytes encodeAny hashes. Object keys are
+// left as they are: EncodeAny writes each key so, and two keys that differ
+// only in a lone surrogate stay two entries, as in yjs.
 func sanitized(v any) any {
 	switch x := v.(type) {
 	case string:
@@ -554,10 +596,9 @@ func sanitized(v any) any {
 		}
 		return out
 	case *anyval.Object:
-		o := &anyval.Object{Keys: make([]string, len(x.Keys)), Vals: make(map[string]any, len(x.Vals))}
-		for i, k := range x.Keys {
-			o.Keys[i] = anyval.SanitizeJSString(k)
-			o.Vals[o.Keys[i]] = sanitized(x.Vals[k])
+		o := &anyval.Object{Keys: x.Keys, Vals: make(map[string]any, len(x.Vals))}
+		for _, k := range x.Keys {
+			o.Vals[k] = sanitized(x.Vals[k])
 		}
 		return o
 	}
