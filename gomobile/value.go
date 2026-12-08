@@ -7,6 +7,7 @@ import (
 
 	"github.com/Deln0r/ygo"
 	"github.com/Deln0r/ygo/internal/anyval"
+	"github.com/Deln0r/ygo/internal/utf16"
 )
 
 // jsonToValue decodes one JSON value as JSON.parse does (anyval.ParseJSON:
@@ -31,13 +32,18 @@ func jsonToValue(b []byte) (any, error) {
 }
 
 // fromParsed turns what ParseJSON returns into stored values: objects into
-// maps, whole numbers within ±(2^31-1) (not -0) into int64.
+// maps, whole numbers within ±(2^31-1) (not -0) into int64, and strings
+// and keys made valid UTF-8 at every depth: a lone surrogate escape, which
+// ParseJSON keeps, becomes one U+FFFD, as lib0's TextEncoder writes it (two
+// keys that differ only there become one, as encoding/json made them).
 func fromParsed(v any) any {
 	switch x := v.(type) {
+	case string:
+		return jsString(x)
 	case *anyval.Object:
 		m := make(map[string]any, len(x.Keys))
 		for _, k := range x.Keys {
-			m[k] = fromParsed(x.Vals[k])
+			m[jsString(k)] = fromParsed(x.Vals[k])
 		}
 		return m
 	case []any:
@@ -67,6 +73,12 @@ func valueToJSON(v any) []byte {
 		return []byte("null")
 	}
 	return b
+}
+
+// jsString is s as lib0 writes the JavaScript string JSON.parse made of
+// it: each lone surrogate one U+FFFD, any other invalid byte U+FFFD too.
+func jsString(s string) string {
+	return utf16.ValidString(anyval.SanitizeJSString(s))
 }
 
 // nestedValue reports whether v is a shared type or a subdocument, which

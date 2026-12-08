@@ -144,3 +144,57 @@ func TestJSON_NestedAttributeAndEventNaN(t *testing.T) {
 		t.Errorf("array event %q, want [{\"insert\":[null,1]}]", changes.got)
 	}
 }
+
+// TestJSON_OldValueNaNNullInPlace: a replaced value holding a NaN reaches
+// the map event as JSON with null in place (the whole event JSON was
+// empty). yjs, client 1: m.set("o", {a: NaN, b: [Infinity]}), then
+// m.set("o", 0).
+func TestJSON_OldValueNaNNullInPlace(t *testing.T) {
+	d := gomobile.NewDoc()
+	changes := &mapChanges{}
+	d.Map("m").ObserveChanges(changes)
+	for _, h := range []string{
+		"010101002801016d016f01760201617b7ff8000000000000016275017c7f80000000",
+		"01010101a80100017d000101010001",
+	} {
+		if err := d.ApplyUpdate(mustHexBytes(t, h)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(changes.got) != 2 || changes.got[1] != `{"o":{"action":"update","oldValue":{"a":null,"b":[null]}}}` {
+		t.Errorf("map events %q", changes.got)
+	}
+}
+
+// TestJSON_LoneSurrogates: a lone surrogate escape in JSON text is one
+// U+FFFD, in a string and in a key, at any depth, as lib0 writes the
+// string JSON.parse made. yjs, client 1: m.set("s", JSON.parse('"\ud800x"')),
+// m.set("k", JSON.parse('{"\udc00":1}')).
+func TestJSON_LoneSurrogates(t *testing.T) {
+	d := gomobile.NewDocWithClientID(1)
+	m := d.Map("m")
+	if err := m.SetJSON("s", []byte(`"\ud800x"`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetJSON("k", []byte(`{"\udc00":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := d.EncodeStateAsUpdate(), mustHexBytes(t, "010201002801016d0173017704efbfbd782801016d016b01760103efbfbd7d0100"); !bytes.Equal(got, want) {
+		t.Errorf("update\n got %x\nwant %x", got, want)
+	}
+	if got := string(m.GetJSON("s")); got != "\"�x\"" {
+		t.Errorf("GetJSON(s) = %q", got)
+	}
+	// Nested past the 1000 levels the core's own check walks.
+	deep := strings.Repeat("[", 1001) + `"\ud800"` + strings.Repeat("]", 1001)
+	if err := m.SetJSON("deep", []byte(deep)); err != nil {
+		t.Fatal(err)
+	}
+	r := gomobile.NewDoc()
+	if err := r.ApplyUpdate(d.EncodeStateAsUpdate()); err != nil {
+		t.Fatalf("the update does not read back: %v", err)
+	}
+	if got := string(r.Map("m").GetJSON("deep")); !strings.Contains(got, "\"�\"") || strings.Count(got, "�") != 1 {
+		t.Errorf("deep string read back as %.40q...", got[len(got)/2-10:])
+	}
+}
