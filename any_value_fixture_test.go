@@ -1,6 +1,7 @@
 package ygo_test
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -83,6 +84,16 @@ func untagValue(t *testing.T, v any) any {
 			return int64(f)
 		}
 		return f
+	case "bytes":
+		b, err := hex.DecodeString(m["v"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	case "type":
+		return jsTypeTag(m["v"].(string))
+	case "doc":
+		return ygo.SubdocRef{GUID: m["v"].(string)}
 	case "array":
 		out := []any{} // an empty JS array is [], not null
 		for _, el := range m["v"].([]any) {
@@ -98,6 +109,28 @@ func untagValue(t *testing.T, v any) any {
 	}
 	t.Fatalf("unknown tag %v", m)
 	return nil
+}
+
+// jsTypeTag is a shared type in a fixture value: its yjs class name.
+type jsTypeTag string
+
+// goTypeName is the yjs class name of the ygo wrapper got.
+func goTypeName(got any) string {
+	switch got.(type) {
+	case *ygo.XmlElement:
+		return "YXmlElement"
+	case *ygo.XmlText:
+		return "YXmlText"
+	case *ygo.XmlFragment:
+		return "YXmlFragment"
+	case *ygo.Map:
+		return "YMap"
+	case *ygo.Array:
+		return "YArray"
+	case *ygo.Text:
+		return "YText"
+	}
+	return fmt.Sprintf("%T", got)
 }
 
 // sameJSValue reports whether got, a value read from ygo, is the JS value
@@ -136,12 +169,24 @@ func sameJSValue(got, want any) error {
 		default:
 			return fmt.Errorf("got %#v (%T), want number %v", got, got, wf)
 		}
+		if math.IsNaN(gf) && math.IsNaN(wf) {
+			return nil
+		}
 		if gf != wf || math.Signbit(gf) != math.Signbit(wf) {
 			return fmt.Errorf("got %v (sign %v), want %v (sign %v)", gf, math.Signbit(gf), wf, math.Signbit(wf))
 		}
-	case string, bool:
+	case string, bool, ygo.SubdocRef:
 		if got != want {
 			return fmt.Errorf("got %#v, want %#v", got, want)
+		}
+	case []byte:
+		g, ok := got.([]byte)
+		if !ok || g == nil || !bytes.Equal(g, w) {
+			return fmt.Errorf("got %#v (%T), want bytes %x", got, got, w)
+		}
+	case jsTypeTag:
+		if name := goTypeName(got); name != string(w) {
+			return fmt.Errorf("got %T, want a %s", got, w)
 		}
 	case []any:
 		g, ok := got.([]any)

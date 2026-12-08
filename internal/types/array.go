@@ -145,12 +145,14 @@ func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *
 	}
 }
 
-// anyContent packs values into one ContentAny, anyval.Valid applied to
-// each (the caller's slice is not modified).
+// anyContent packs values into one ContentAny, anyval.Valid and JSNaN
+// applied to each (the caller's slice is not modified).
 func anyContent(values []any) block.Content {
 	values = validValues(values)
 	anys := make([]block.Any, len(values))
-	copy(anys, values)
+	for i, v := range values {
+		anys[i] = anyval.JSNaN(v)
+	}
 	return block.Content{Kind: block.KindAny, Anys: anys}
 }
 

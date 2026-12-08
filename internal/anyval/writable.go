@@ -3,6 +3,7 @@ package anyval
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/Deln0r/ygo/internal/block"
 )
@@ -55,4 +56,70 @@ func firstUnwritable(v any, depth int) (bad *any, deep bool) {
 		return nil, false
 	}
 	return &v, false
+}
+
+// jsNaNBits are the bits of JavaScript's NaN as V8 writes it.
+const jsNaNBits = 0x7ff8000000000000
+
+// JSNaN returns v with every NaN made JavaScript's NaN: a float64 with the
+// bits V8 gives NaN (7ff8000000000000), which lib0 writes as a float64.
+// Go's math.NaN() has other bits (7ff8000000000001), and a float32 NaN
+// would be written as a float32, which lib0 never writes for NaN. The
+// setters of map, array and attribute values apply it, so a Go writer's
+// NaN is written as a JavaScript writer's; a value without such a NaN is
+// returned as it is. Format values are left alone: a reused object there
+// is compared by identity, as yjs compares it.
+func JSNaN(v any) any {
+	if !hasGoNaN(v, 0) {
+		return v
+	}
+	return toJSNaN(v, 0)
+}
+
+func hasGoNaN(v any, depth int) bool {
+	if depth > MaxNesting {
+		return false
+	}
+	switch x := v.(type) {
+	case float64:
+		return math.IsNaN(x) && math.Float64bits(x) != jsNaNBits
+	case float32:
+		return math.IsNaN(float64(x))
+	case []any:
+		for _, el := range x {
+			if hasGoNaN(el, depth+1) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, el := range x {
+			if hasGoNaN(el, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func toJSNaN(v any, depth int) any {
+	if !hasGoNaN(v, depth) {
+		return v
+	}
+	switch x := v.(type) {
+	case float64, float32:
+		return math.Float64frombits(jsNaNBits)
+	case []any:
+		out := make([]any, len(x))
+		for i, el := range x {
+			out[i] = toJSNaN(el, depth+1)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, el := range x {
+			out[k] = toJSNaN(el, depth+1)
+		}
+		return out
+	}
+	return v
 }
