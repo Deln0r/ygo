@@ -96,14 +96,31 @@ func TestServer_RefusesInvalidUTF8Update(t *testing.T) {
 	if n := changes.Load(); n != 2 {
 		t.Fatalf("OnChange fired %d times, want 2 (the valid edits only)", n)
 	}
+	// The spy's callback runs on its own subscription goroutine, so the other
+	// instance can have both edits before the spy has run (CI 47990014949).
+	// A subscription gets messages in publish order: once the spy has the
+	// "after" edit, it has everything published before it.
+	sawAfter := func() bool {
+		publishedMu.Lock()
+		defer publishedMu.Unlock()
+		for _, msg := range published {
+			if bytes.Contains(msg, []byte("after")) {
+				return true
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(3 * time.Second); !sawAfter() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !sawAfter() {
+		t.Error(`the spy never saw the "after" edit: the valid edits should be published`)
+	}
 	publishedMu.Lock()
 	for i, msg := range published {
 		if bytes.Contains(msg, raw) {
 			t.Errorf("backplane message %d carries the refused update", i)
 		}
-	}
-	if len(published) == 0 {
-		t.Error("the spy saw no backplane message at all: the valid edits should be published")
 	}
 	publishedMu.Unlock()
 
