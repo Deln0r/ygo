@@ -21,13 +21,21 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.67.1] - 2026-12-08
+
+The core is unchanged from 1.67.0; this release is `cmd/yserve/v1.67.1`, which requires it.
+
 ### Added
 
-- **yserve sends webhooks** (`cmd/yserve`): `-webhook-url` points it at a receiver written for Hocuspocus's webhook extension, with `-webhook-events` (change by default; connect, disconnect, create, update), `-webhook-debounce`, `-webhook-debounce-max-wait`, `-webhook-timeout`, `-webhook-retries`, `-webhook-request-headers` and `-webhook-close-timeout`. The signature key comes from `YSERVE_WEBHOOK_SECRET` only, never a flag. A URL with a user name or password is refused, and the receiver is logged by its origin only. A flag error no longer quotes the argument the flag package quoted (`yserve ---webhook-url=https://...` printed the URL, and an unset variable before `-http-sync-token` could print the token): it names the flag only. Request headers are off by default, as in Hocuspocus 4. At shutdown the webhook sends what it holds after the server closes, within `-webhook-close-timeout`. Connections still open then are cut without their disconnect requests (docs/yserve.md, "Webhooks in yserve").
+- **yserve sends webhooks** (`cmd/yserve`): `-webhook-url` points it at a receiver written for Hocuspocus's webhook extension, with `-webhook-events` (change by default; connect, disconnect, create, update), `-webhook-debounce`, `-webhook-debounce-max-wait`, `-webhook-timeout`, `-webhook-retries`, `-webhook-request-headers` and `-webhook-close-timeout`. The signature key comes from `YSERVE_WEBHOOK_SECRET` only, never a flag. A URL with a user name or password is refused, and the receiver is logged by its origin only. A flag error no longer quotes the argument. The flag package's errors did: `yserve ---webhook-url=https://...` printed the URL, and an unset variable before `-http-sync-token` could print the token. Now the error names the flag only, and only when it is one of yserve's. The `-origins`, `-path-prefix`, `-log-level` and `-log-format` errors no longer quote their values either. Request headers are off by default, as in Hocuspocus 4. At shutdown the webhook sends what it holds after the server closes, within `-webhook-close-timeout`. Connections still open then are cut without their disconnect requests (docs/yserve.md, "Webhooks in yserve").
 
 ### Tests
 
-- yserve: each misuse of the webhook flags is refused without echoing the URL or the secret. A client's visit reaches a receiver as connect, create (whose answer seeds the client's document), change and disconnect requests, signed with the env secret, with and without request headers. An empty key still signs. A debounced change is sent at shutdown before `run` returns. A receiver that never answers holds the shutdown only until `-webhook-close-timeout`, with exit code 1. A listen failure with a webhook exits 1 and closes the webhook. Flag errors quote no argument; the secret is not read without `-webhook-url` or for `-h`; a client's `Cookie` and `Authorization` reach the receiver only with `-webhook-request-headers`. 15 mutation controls, each caught.
+- yserve: each misuse of the webhook flags is refused without echoing the URL or the secret. A client's visit reaches a receiver as connect, create (whose answer seeds the client's document), change and disconnect requests, signed with the env secret, with and without request headers. An empty key still signs. A debounced change is sent at shutdown before `run` returns. A receiver that never answers holds the shutdown only until `-webhook-close-timeout`, with exit code 1. A listen failure with a webhook exits 1 and closes the webhook. Flag errors quote no argument; the secret is not read without `-webhook-url` or for `-h`; a client's `Cookie` and `Authorization` reach the receiver only with `-webhook-request-headers`. 19 mutation controls, each caught.
+
+### Known and not fixed
+
+- Connections still open at shutdown are cut when the process exits, and their disconnect requests are not sent; `Server.Shutdown` is its own item (docs/tech-debt.md, "Server.Close leaves live connections open").
 
 ## [1.67.0] - 2026-12-08
 
@@ -3129,6 +3137,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.67.1]: https://github.com/Deln0r/ygo/releases/tag/v1.67.1
 [1.67.0]: https://github.com/Deln0r/ygo/releases/tag/v1.67.0
 [1.66.0]: https://github.com/Deln0r/ygo/releases/tag/v1.66.0
 [1.65.0]: https://github.com/Deln0r/ygo/releases/tag/v1.65.0
