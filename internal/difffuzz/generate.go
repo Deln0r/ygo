@@ -20,7 +20,8 @@ import (
 //     that stay" (1)), a null embed (yjs throws), shared types as embeds;
 //   - attribute keys other than ascending, and attribute objects shared
 //     between ops;
-//   - XML attribute values other than ASCII strings, non-ASCII XML names;
+//   - XML attribute strings other than ASCII (typed attribute values are
+//     drawn as map values are), non-ASCII XML names;
 //   - subdocuments (random GUIDs), relative positions, snapshots.
 
 var clientPool = []uint64{1, 2, 3, 7, 100, 101, 1<<31 - 1, 1<<32 + 5, 1<<53 - 1}
@@ -226,6 +227,9 @@ func (g *gen) fill(op *Op) {
 		op.Key = xmlAttrs[g.pick(len(xmlAttrs))]
 		if g.pick(5) == 0 {
 			op.O = OpRmAttr
+		} else if g.pick(3) == 0 {
+			// A typed attribute (SetAttributeAny, yjs setAttribute).
+			op.O, op.V = OpSetAttr, g.value(0)
 		} else {
 			op.O, op.S = OpSetAttr, g.ascii(1+g.pick(5))
 		}
@@ -315,6 +319,15 @@ func (g *gen) values() json.RawMessage {
 }
 
 func (g *gen) value(depth int) json.RawMessage {
+	if g.pick(12) == 0 {
+		// Bytes: a ContentBinary item of their own at the top of a map
+		// value or an array insert, Any binary inside a container.
+		b := make([]byte, g.pick(4))
+		for i := range b {
+			b[i] = byte(g.pick(256))
+		}
+		return tagBytes(b)
+	}
 	max := 7
 	if depth >= 2 {
 		max = 5

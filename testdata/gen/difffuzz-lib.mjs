@@ -28,6 +28,7 @@ function value(t) {
   switch (t[0]) {
     case "n": return null;
     case "i": case "f": case "s": case "b": return t[1];
+    case "x": return new Uint8Array(Buffer.from(t[1], "hex"));
     case "a": return t[1].map(value);
     case "o": {
       const o = {};
@@ -81,6 +82,7 @@ const byCodePoint = (a, b) => {
   return A.length - B.length;
 };
 function canon(v) {
+  if (v instanceof Uint8Array) return { $bytes: toHex(v) };
   if (Array.isArray(v)) return v.map(canon);
   if (v !== null && typeof v === "object" && !(v instanceof Y.AbstractType) && !(v instanceof Uint8Array)) {
     const o = Object.create(null);
@@ -254,7 +256,7 @@ function runOp(p, op) {
     throw new Error(`map op ${op.o}`);
   }
   if (t instanceof Y.XmlFragment) {
-    if (t instanceof Y.XmlElement && op.o === "setattr") { t.setAttribute(op.key ?? "", op.s ?? ""); return; }
+    if (t instanceof Y.XmlElement && op.o === "setattr") { t.setAttribute(op.key ?? "", op.v !== undefined ? value(op.v) : op.s ?? ""); return; }
     if (t instanceof Y.XmlElement && op.o === "rmattr") { t.removeAttribute(op.key ?? ""); return; }
     const l = t.length;
     switch (op.o) {

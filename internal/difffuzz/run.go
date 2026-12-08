@@ -631,6 +631,14 @@ func (r *runner) op(p *peer, txn *ygo.TransactionMut, op Op) error {
 	case *ygo.XmlElement:
 		switch op.O {
 		case OpSetAttr:
+			if len(op.V) > 0 {
+				v, err := DecodeValue(op.V)
+				if err != nil {
+					return err
+				}
+				t.SetAttributeAny(txn, op.Key, v)
+				return nil
+			}
 			t.SetAttribute(txn, op.Key, op.S)
 			return nil
 		case OpRmAttr:
@@ -784,6 +792,20 @@ func valueView(v any) any {
 		return xmlView(x)
 	case *ygo.XmlFragment:
 		return xmlView(x)
+	case []byte:
+		return map[string]any{"$bytes": hex.EncodeToString(x)}
+	case []any:
+		out := make([]any, len(x))
+		for i, el := range x {
+			out[i] = valueView(el)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, el := range x {
+			out[k] = valueView(el)
+		}
+		return out
 	}
 	return v
 }
@@ -816,7 +838,7 @@ func textView(t *ygo.Text) any {
 			op["insert"] = d.Insert
 		}
 		if len(d.Attributes) > 0 {
-			op["attributes"] = map[string]any(d.Attributes)
+			op["attributes"] = valueView(map[string]any(d.Attributes))
 		}
 		out = append(out, op)
 	}
@@ -842,12 +864,22 @@ func xmlView(n any) any {
 			children = []any{}
 		}
 		attrs := map[string]any{}
-		for k, v := range x.Attributes() {
-			// Both reads of an attribute must agree (yjs has one, typeMapGet).
-			if g, ok := x.GetAttribute(k); !ok || g != v {
-				v = "!GetAttribute=" + g + " Attributes=" + v
+		for k, v := range x.AttributesAny() {
+			// The reads of an attribute must agree (yjs has one, typeMapGet):
+			// GetAttributeAny, HasAttribute, and GetAttribute for a string.
+			view := valueView(v)
+			g, ok := x.GetAttributeAny(k)
+			gs, sok := x.GetAttribute(k)
+			str, isStr := v.(string)
+			switch {
+			case !ok || !x.HasAttribute(k):
+				view = "!GetAttributeAny or HasAttribute: not set"
+			case string(anyval.AppendStringify(nil, valueView(g))) != string(anyval.AppendStringify(nil, view)):
+				view = "!GetAttributeAny differs from AttributesAny"
+			case sok != isStr || (isStr && gs != str):
+				view = "!GetAttribute=" + gs + " for a " + fmt.Sprintf("%T", v)
 			}
-			attrs[k] = v
+			attrs[k] = view
 		}
 		return map[string]any{"$el": x.NodeName(), "attrs": attrs, "ch": children}
 	}
@@ -917,7 +949,7 @@ func eventValue(v any) any {
 	case *ygo.XmlFragment:
 		kind, br = "$xml", x.Branch()
 	default:
-		return v
+		return valueView(v) // bytes as JS canon writes them
 	}
 	if br == nil || br.Item == nil {
 		return kind
@@ -977,7 +1009,7 @@ func textChange(delta []ygo.DeltaOp) string {
 			op["insert"] = d.Insert
 		}
 		if len(d.Attributes) > 0 {
-			op["attributes"] = map[string]any(d.Attributes)
+			op["attributes"] = valueView(map[string]any(d.Attributes))
 		}
 		out = append(out, op)
 	}

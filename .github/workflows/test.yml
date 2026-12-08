@@ -612,6 +612,9 @@ jobs:
       - name: regenerate webhook fixtures (y-prosemirror 1.3.7, Hocuspocus 4.10.0)
         working-directory: testdata/gen
         run: node gen-webhook.mjs > ../webhook-fixtures.json
+      - name: regenerate typed value and attribute fixtures
+        working-directory: testdata/gen
+        run: node gen-typed-attrs.mjs
       - name: regenerate reverse (Go encodes → JS decodes) fixtures
         run: go run ./cmd/gen-go-fixtures
       - name: verify no diff
@@ -638,6 +641,7 @@ jobs:
           go test . -run TestUpdateEvents_Fixtures
           go test . -run TestInvalidUTF8_Fixtures
           go test . -run 'TestAnyValues_'
+          go test . -run 'TestTypedAttrs_'
           go test ./attribution/ -run 'TestFixtures|TestRender_|TestDiffDocsToDelta_'
           go test ./server/webhook/ -run 'TestProseMirror|TestHeaders_|TestBodies_|TestAnswerContext|TestDebounce_|TestLive_'
       - name: package protocol against y-protocols (fixtures, and a Node peer over stdio)

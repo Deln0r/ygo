@@ -2,6 +2,7 @@ package difffuzz
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -9,15 +10,17 @@ import (
 
 // Values travel tagged so that an integer stays an integer in Go:
 //
-//	["i", 5]  ["f", 1.5]  ["s", "x"]  ["b", true]  ["n"]
+//	["i", 5]  ["f", 1.5]  ["s", "x"]  ["b", true]  ["n"]  ["x", "0102"]
 //	["a", [v, ...]]  ["o", [["k", v], ...]]
+//
+// "x" is bytes, in hex: a Uint8Array in yjs, a []byte here.
 //
 // Object keys come in the order ygo writes a Go-built object (array-index
 // keys first, ascending, then the rest sorted), which is also the order a
 // JavaScript object built in that order iterates.
 
 // DecodeValue builds the Go value of a tagged value: int64, float64,
-// string, bool, nil, []any, map[string]any.
+// string, bool, nil, []byte, []any, map[string]any.
 func DecodeValue(raw json.RawMessage) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -81,6 +84,20 @@ func fromTagged(v any) (any, error) {
 		b, ok := a.(bool)
 		if !ok {
 			return nil, fmt.Errorf("difffuzz: bool %v", a)
+		}
+		return b, nil
+	case "x":
+		a, err := arg()
+		if err != nil {
+			return nil, err
+		}
+		h, ok := a.(string)
+		if !ok {
+			return nil, fmt.Errorf("difffuzz: bytes %v", a)
+		}
+		b, err := hex.DecodeString(h)
+		if err != nil {
+			return nil, fmt.Errorf("difffuzz: bytes %q: %w", h, err)
 		}
 		return b, nil
 	case "a":
@@ -149,6 +166,7 @@ func tagFloat(f float64) json.RawMessage { return mustJSON([]any{"f", f}) }
 func tagStr(s string) json.RawMessage    { return mustJSON([]any{"s", s}) }
 func tagBool(b bool) json.RawMessage     { return mustJSON([]any{"b", b}) }
 func tagNull() json.RawMessage           { return mustJSON([]any{"n"}) }
+func tagBytes(b []byte) json.RawMessage  { return mustJSON([]any{"x", hex.EncodeToString(b)}) }
 
 func tagArr(items []json.RawMessage) json.RawMessage {
 	return mustJSON([]any{"a", items})

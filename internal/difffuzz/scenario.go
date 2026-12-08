@@ -102,7 +102,7 @@ const (
 	OpSetText = "settext" //
 	OpClear   = "clear"   // map: clear
 	OpInsEl   = "insel"   // xml: insert element S at Pos
-	OpSetAttr = "setattr" // xml element: attribute Key = S
+	OpSetAttr = "setattr" // xml element: attribute Key = S, or the typed value V when given
 	OpRmAttr  = "rmattr"  // xml element: remove attribute Key
 )
 
