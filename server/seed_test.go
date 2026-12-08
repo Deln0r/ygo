@@ -78,6 +78,7 @@ func TestSeed_OnceAfterAdmission(t *testing.T) {
 	var mu sync.Mutex
 	var infos []server.SeedInfo
 	var changes []server.Change
+	var ops []string
 	url, _ := startTestServer(t, server.Options{
 		Store: store,
 		OnConnectContext: func(ci server.ConnectInfo) (any, error) {
@@ -96,6 +97,12 @@ func TestSeed_OnceAfterAdmission(t *testing.T) {
 			mu.Lock()
 			changes = append(changes, c)
 			mu.Unlock()
+		},
+		OnServerWrite: func(_ context.Context, w server.ServerWrite) error {
+			mu.Lock()
+			ops = append(ops, w.Op)
+			mu.Unlock()
+			return nil
 		},
 	})
 	denied := dialClient(t, url, "deny", 3)
@@ -131,6 +138,9 @@ func TestSeed_OnceAfterAdmission(t *testing.T) {
 	if !seeded {
 		t.Errorf("OnChangeFrom did not report the seed as a server change: %+v", changes)
 	}
+	if fmt.Sprint(ops) != "[seed]" {
+		t.Errorf("OnServerWrite ops %v, want [seed]", ops)
+	}
 }
 
 // TestSeed_OnlyIntoEmptyRoots: a seed whose root a client wrote first is
@@ -142,6 +152,7 @@ func TestSeed_OnlyIntoEmptyRoots(t *testing.T) {
 			<-release
 			return []server.Seed{
 				{Root: "items", Update: seedOf(t, "items", "seeded")},
+				{Root: "gone", Update: seedOf(t, "gone", "seeded")},
 				{Root: "other", Update: seedOf(t, "other", "seeded")},
 			}, nil
 		},
@@ -149,11 +160,24 @@ func TestSeed_OnlyIntoEmptyRoots(t *testing.T) {
 	a := dialClient(t, url, "room", 1)
 	defer a.close()
 	pushItem(t, a, "items", "first")
+	// "gone" held an item a client deleted: not empty for a seed either.
+	gone := types.NewArray(a.doc.Branch("gone"))
+	txn := a.doc.WriteTxn()
+	gone.Push(txn, "x")
+	txn.Commit()
+	txn = a.doc.WriteTxn()
+	gone.Delete(txn, 0, 1)
+	txn.Commit()
+	a.write(t, syncpkg.EncodeSyncUpdate(encoding.EncodeStateAsUpdate(a.doc)))
 	waitSeed(t, "the client's item", func() bool { return len(serverValues(t, srv, "room", "items")) == 1 })
+	time.Sleep(50 * time.Millisecond)
 	close(release)
 	waitSeed(t, "the other root's seed", func() bool { return len(serverValues(t, srv, "room", "other")) == 1 })
 	if got := fmt.Sprint(serverValues(t, srv, "room", "items")); got != "[first]" {
 		t.Errorf("items = %s, want [first]: the seed of a root a client wrote first must not apply", got)
+	}
+	if got := fmt.Sprint(serverValues(t, srv, "room", "gone")); got != "[]" {
+		t.Errorf("gone = %s, want []: a root whose items were deleted is not empty", got)
 	}
 }
 

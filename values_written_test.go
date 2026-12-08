@@ -475,3 +475,35 @@ func TestJSONText_FormatAndEmbedValues(t *testing.T) {
 		t.Errorf("ToXMLString() = %q, want %q", got, want)
 	}
 }
+
+// TestApplyDelta_AttributeKeys: an insert's attribute order decides the
+// order of its format markers; AttributeKeys must name each key once.
+func TestApplyDelta_AttributeKeys(t *testing.T) {
+	encode := func(keys []string) ([]byte, error) {
+		d := ygo.NewDocWithOptions(ygo.Options{ClientID: 1})
+		txn := d.WriteTxn()
+		err := ygo.TextIn(txn, "t").ApplyDelta(txn, []ygo.DeltaOp{{Insert: "x", Attributes: ygo.Attrs{"link": true, "bold": true}, AttributeKeys: keys}})
+		txn.Commit()
+		return ygo.EncodeStateAsUpdate(d), err
+	}
+	sorted, err := encode(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asGiven, err := encode([]string{"link", "bold"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, _ := encode([]string{"bold", "link"})
+	if bytes.Equal(sorted, asGiven) || !bytes.Equal(sorted, same) {
+		t.Error("AttributeKeys did not decide the marker order")
+	}
+	if bytes.Index(asGiven, []byte("link")) > bytes.Index(asGiven, []byte("bold")) {
+		t.Error("link's marker is not first")
+	}
+	for _, bad := range [][]string{{"link"}, {"link", "bold", "bold"}, {"link", "italic"}} {
+		if _, err := encode(bad); err == nil {
+			t.Errorf("AttributeKeys %v accepted", bad)
+		}
+	}
+}

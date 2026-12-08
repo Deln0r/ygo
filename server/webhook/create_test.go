@@ -75,6 +75,9 @@ func seededJSON(t *testing.T, s *server.Server, docName string, cond func(string
 	}
 }
 
+// titleOnly is the test document holding only its "title" root.
+const titleOnly = `{"title":{"type":"doc","content":[{"type":"paragraph"}]}}`
+
 const pmHello = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold"}]}]}]}`
 
 // TestCreate_SeedsEmptyRoots: the create request carries the document name,
@@ -136,10 +139,13 @@ func TestCreate_AnswerForms(t *testing.T) {
 		want                      func(string) bool
 	}{
 		{"array", "application/json", `[` + pmHello + `]`, "200", func(s string) bool { return strings.HasPrefix(s, `{"0":`) && strings.Contains(s, "Hello") }},
-		{"text", "text/plain", pmHello, "200", func(s string) bool { return s == `{}` }},
-		{"empty", "application/json", ``, "200", func(s string) bool { return s == `{}` }},
-		{"refused", "application/json", `{"default":` + pmHello + `}`, "403", func(s string) bool { return s == `{}` }},
-		{"not JSON", "application/json", `{`, "200", func(s string) bool { return s == `{}` }},
+		{"text", "text/plain", pmHello, "200", func(s string) bool { return s == titleOnly }},
+		{"empty", "application/json", ``, "200", func(s string) bool { return s == titleOnly }},
+		{"refused", "application/json", `{"default":` + pmHello + `}`, "403", func(s string) bool { return s == titleOnly }},
+		{"not JSON", "application/json", `{`, "200", func(s string) bool { return s == titleOnly }},
+		{"a bad field of a full root is skipped", "application/json", `{"title":{"type":"nope"},"default":` + pmHello + `}`, "200", func(s string) bool {
+			return strings.Contains(s, `"default":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"`)
+		}},
 		{"a bad field stops the rest", "application/json", `{"a":` + pmHello + `,"b":{"type":"nope"},"c":` + pmHello + `}`, "200", func(s string) bool {
 			return strings.HasPrefix(s, `{"a":`) && !strings.Contains(s, `"c":`)
 		}},
@@ -159,6 +165,18 @@ func TestCreate_AnswerForms(t *testing.T) {
 			}
 			w, _ := New(Config{URL: rcv.URL, Events: []Event{Create}})
 			url, s := startServer(t, w, server.Options{})
+			// "title" holds content, so its field is not converted.
+			d, err := s.OpenDocument(context.Background(), "doc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Apply(context.Background(), func(txn *doc.TransactionMut) error {
+				ygo.XmlFragmentIn(txn, "title").InsertXmlElement(txn, 0, "paragraph")
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
 			c := dial(t, url+"/doc")
 			defer c.ws.CloseNow()
 			rcv.wait(t, "create", 1)
