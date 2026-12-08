@@ -303,13 +303,15 @@ func Less(a, b string) bool {
 func Lower(s string) string { return strings.ToLower(s) }
 
 // ForInKeys are the keys a for...in loop visits on v, as yjs's
-// YXmlText.toString walks a format value: an object's keys and then those
-// of the prototype its "__proto__" key set, a string's, an array's and a
-// Uint8Array's indexes, none for other values.
+// YXmlText.toString walks a format value: an object's own keys, a
+// string's, an array's and a Uint8Array's indexes, none for other values.
+// A "__proto__" key is an own key here, as JSON.parse makes it: V1 carries
+// format values as JSON. (A V2 update carries them as lib0 Any, whose
+// reader assigns the key and so sets the prototype; ygo reads both alike.)
 func ForInKeys(v Value) ([]string, map[string]Value) {
 	switch x := v.(type) {
 	case Object:
-		return forIn(x.Keys, x.Vals, 0)
+		return x.Keys, x.Vals
 	case []Value:
 		keys := make([]string, len(x))
 		vals := make(map[string]Value, len(x))
@@ -351,7 +353,8 @@ func ForInKeys(v Value) ([]string, map[string]Value) {
 const maxProtoChain = anyval.MaxNesting
 
 // forIn is a for...in walk over the object JavaScript builds by assigning
-// keys in turn (obj[key] = vals[key]): its own keys, then the keys of the
+// keys in turn (obj[key] = vals[key]), as yjs's getAttributes builds an
+// element's attributes: its own keys, then the keys of the
 // prototype a "__proto__" key set, those not already seen. Assigning an
 // object, an array or a Uint8Array to __proto__ sets the prototype; any
 // other value (a string, a number, null, undefined) leaves it unchanged or
@@ -374,6 +377,13 @@ func forIn(keys []string, vals map[string]Value, depth int) ([]string, map[strin
 	}
 	if !hasProto || depth >= maxProtoChain || !protoObject(proto) {
 		return out, outVals
+	}
+	// A stored object was read by lib0's readAny, which assigns its keys
+	// too: its own "__proto__" key sets its prototype in turn.
+	if a, ok := proto.(anyValue); ok {
+		if v := fromAny(a.v, a.o); !isAnyValue(v) {
+			proto = v
+		}
 	}
 	var pk []string
 	var pv map[string]Value

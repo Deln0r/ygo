@@ -28,9 +28,8 @@ listed in the core's entries.
 - **A value lib0 Any cannot write broke the document for good.** `Map.Set(txn, "k", []string{"a"})` (likewise a `uint64`, an `int8`, a struct, a pointer, a `json.RawMessage`, a shared type, or such a value inside a `[]any` or `map[string]any`) stored it, and every later `EncodeStateAsUpdate`, sync step and store write of the document panicked: a server holding it failed on every client. Now the setters check the value first and panic with an error wrapping `ErrUnsupportedValue`, naming the type, before anything changes, where yjs throws "Unexpected content type". An array insert is checked whole first, so none of it lands.
 - **A `[]byte` was written as an Any value, where yjs writes binary content.** `map.set(k, new Uint8Array(...))` in yjs writes a `ContentBinary` item; ygo wrote a `ContentAny` holding the bytes, and an array insert packed them with the values around them, where yjs gives each `Uint8Array` an item of its own. Documents read the same in JavaScript; update and state bytes differed. Now they are yjs's. Documents written before keep their items.
 - **An empty `[]byte` read back as nil after an undo or a redo**, and so rendered as `null` instead of an empty buffer.
-- **`XmlElement.ToString` and `XmlFragment.ToString` left out attributes that are not strings** and wrote formatted text as plain text, sorting attribute names by UTF-8 bytes. They are now yjs's `toString`: values as JavaScript's `String()` writes them (`2`, `true`, `null`, `undefined`, `1,2` for an array, `[object Object]` for an object), names in UTF-16 order, an `XmlText` child with a tag per format (`<bold>hi</bold>`), an attribute named `__proto__` holding an object adding that object's keys, as yjs's prototype does.
-- **A NaN set from Go was written with Go's NaN bits** (`math.NaN()` is `7ff8000000000001`); `Map.Set` and the array inserts now write JavaScript's (`7ff8000000000000`), as yjs writes a NaN.
-- **`Map.Get` of an XML type read nil**; it reads the `*XmlElement`, `*XmlFragment` or `*XmlText`.
+- **`XmlElement.ToString` and `XmlFragment.ToString` left out attributes that are not strings** and wrote formatted text as plain text, sorting attribute names by UTF-8 bytes. They are now yjs's `toString`: values as JavaScript's `String()` writes them (`2`, `true`, `null`, `undefined`, `1,2` for an array, `[object Object]` for an object), names in UTF-16 order, an `XmlText` child with a tag per format (`<bold>hi</bold>`), an attribute named `__proto__` holding an object adding that object's keys, as yjs's prototype does (a format value's own `__proto__` key, which V1 carries as JSON, stays a key).
+- **`Map.Get` of an XML type read nil**; it reads the `*XmlElement`, `*XmlFragment` or `*XmlText`. gomobile's `GetJSON` keeps reading such a value as `null`, as it reads the other nested types.
 
 ### Added
 
@@ -41,13 +40,13 @@ listed in the core's entries.
 
 ### Tests
 
-- 52 fixture scenarios from yjs 13.6.33 (`testdata/gen/gen-typed-attrs.mjs`, counted in the README total, which is now 978): `Uint8Array` map values and array inserts, typed attributes of every kind, overwritten and removed, a BlockNote-like tree, `__proto__` attributes, an element and a subdocument as attribute values, `toString` of typed attributes and formatted text, also where yjs throws; read from yjs's V1 and V2 and, for the 43 that ygo's API can write, written through it, byte for byte.
+- 54 fixture scenarios from yjs 13.6.33 (`testdata/gen/gen-typed-attrs.mjs`, counted in the README total, which is now 980): `Uint8Array` map values and array inserts, typed attributes of every kind, overwritten and removed, a BlockNote-like tree, `__proto__` attributes, an element and a subdocument as attribute values, `toString` of typed attributes and formatted text, also where yjs throws; read from yjs's V1 and V2 and, for the 44 that ygo's API can write, written through it, byte for byte.
 - The differential fuzzer draws bytes as values and typed attribute values (300 seeds per push, 5,000 run for this release).
-- Every unsupported kind through every setter, the document unchanged after the panic; empty buffers through events, undo, redo and both formats; `ClientIDBits` widths, rejections, collisions and subdocuments.
+- Every unsupported kind through every setter, the document unchanged after the panic; the nesting limit on both sides; a NaN read and set again keeping its bits; empty buffers through events, undo, redo and both formats; array indexes after inserts split by bytes; `ClientIDBits` widths, rejections, collisions and subdocuments.
 
 ### Known and not fixed
 
-- A Go caller can write `Undefined` and `BigInt` at the top of an array insert, which yjs rejects there (and reads from a peer); a nested shared type or a subdocument is not accepted as an attribute value by `SetAttributeAny` (yjs accepts both); the `server` package opens documents with the default client ID width. docs/tech-debt.md.
+- A Go caller can write `Undefined` and `BigInt` at the top of an array insert, which yjs rejects there (and reads from a peer); a nested shared type or a subdocument is not accepted as an attribute value by `SetAttributeAny` (yjs accepts both); the `server` package opens documents with the default client ID width; a NaN is written with its bits, so Go's `math.NaN()` is not JavaScript's NaN on the wire. docs/tech-debt.md.
 
 ## [1.63.0] - 2026-12-08
 

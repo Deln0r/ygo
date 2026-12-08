@@ -41,7 +41,8 @@ function tag(v) {
   if (v instanceof Y.Doc) return { $: "doc", v: v.guid };
   if (Object.prototype.hasOwnProperty.call(v, "_item") && v instanceof Y.AbstractType) return { $: "type", v: v.constructor.name };
   if (typeof v === "object") {
-    const o = {};
+    // No prototype, so an own "__proto__" key stays a key.
+    const o = Object.create(null);
     for (const k of Object.keys(v)) o[k] = tag(v[k]);
     return { $: "object", v: o };
   }
@@ -111,13 +112,29 @@ function elements(node, path, out) {
   return out;
 }
 
-function capture(name, ops, clientID = 7, replay = true) {
-  const doc = new Y.Doc();
-  doc.clientID = clientID;
-  for (const op of ops) apply(doc, op);
+// capture builds the document and records what it holds. With decoded,
+// the values and strings are those of a document read from the V2 bytes
+// (what a peer holds) rather than of the one the ops built: lib0's readAny
+// assigns object keys, so an own "__proto__" key of a value written from
+// JSON.parse becomes a prototype in the reader.
+function capture(name, ops, clientID = 7, replay = true, decoded = false) {
+  const built = new Y.Doc();
+  built.clientID = clientID;
+  for (const op of ops) apply(built, op);
+  let doc = built;
+  if (decoded) {
+    doc = new Y.Doc();
+    Y.applyUpdateV2(doc, Y.encodeStateAsUpdateV2(built));
+    for (const root of built.share.keys()) {
+      const t = built.share.get(root);
+      if (t instanceof Y.XmlFragment) doc.getXmlFragment(root);
+      else if (t instanceof Y.Map) doc.getMap(root);
+      else if (t instanceof Y.Array) doc.getArray(root);
+    }
+  }
   let v1 = null;
   try {
-    v1 = toHex(Y.encodeStateAsUpdate(doc));
+    v1 = toHex(Y.encodeStateAsUpdate(built));
   } catch (e) {
     if (!String(e).includes("BigInt")) throw e;
   }
@@ -135,19 +152,22 @@ function capture(name, ops, clientID = 7, replay = true) {
   // V1 writes format values and embeds as JSON, so a document read from
   // it can hold other values than the one written (bytes become an
   // object): its V2 is recorded for the reader of V1.
+  // (Not for a decoded scenario: there yjs's reader itself writes back
+  // less than it read, the own "__proto__" key gone, where ygo keeps it.)
   let v2FromV1 = null;
-  if (v1 !== null) {
+  if (v1 !== null && !decoded) {
     const r = new Y.Doc();
-    Y.applyUpdate(r, Y.encodeStateAsUpdate(doc));
+    Y.applyUpdate(r, Y.encodeStateAsUpdate(built));
     v2FromV1 = toHex(Y.encodeStateAsUpdateV2(r));
   }
   return {
     name,
     client_id: clientID,
     replay,
+    decoded,
     ops: ops.map(tagOp),
     v1,
-    v2: toHex(Y.encodeStateAsUpdateV2(doc)),
+    v2: toHex(Y.encodeStateAsUpdateV2(built)),
     v2_from_v1: v2FromV1,
     maps,
     arrays: Object.fromEntries([...doc.share].filter(([r]) => ops.some((o) => o.root === r && o.op.startsWith("array")))
@@ -162,6 +182,7 @@ const big = new Uint8Array(16384).map((_, i) => (i * 31) & 0xff);
 const fixtures = [];
 const add = (name, ops, clientID, replay) => fixtures.push(capture(name, ops, clientID, replay));
 const readOnly = (name, ops) => add(name, ops, 7, false);
+const readOnlyDecoded = (name, ops) => fixtures.push(capture(name, ops, 7, false, true));
 
 // Binary values (Б23).
 add("map set bytes", [{ op: "mapSet", root: "m", key: "k", value: b(1, 2) }]);
@@ -301,6 +322,16 @@ readOnly("__proto__ attribute holding bytes", [
 readOnly("format value with bytes", [
   { op: "xmlText", root: "f", path: [], index: 0 },
   { op: "textInsert", root: "f", path: [0], index: 0, text: "x", attrs: { img: b(1, 2) } },
+]);
+// JSON.parse makes "__proto__" an own key, and V1 carries format values
+// as JSON: toString writes it as one.
+add("format value with an own __proto__ key", [
+  { op: "xmlText", root: "f", path: [], index: 0 },
+  { op: "textInsert", root: "f", path: [0], index: 0, text: "x", attrs: { link: JSON.parse('{"__proto__":{"href":"x"},"title":"y"}') } },
+]);
+readOnlyDecoded("__proto__ attribute whose object has its own __proto__ key", [
+  { op: "xmlElement", root: "f", path: [], index: 0, tag: "p" },
+  { op: "setAttr", root: "f", path: [0], key: "__proto__", value: JSON.parse('{"x":1,"__proto__":{"y":2}}') },
 ]);
 readOnly("null child in a fragment", [
   { op: "xmlElement", root: "f", path: [], index: 0, tag: "p" },

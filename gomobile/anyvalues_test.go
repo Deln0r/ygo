@@ -1,6 +1,7 @@
 package gomobile_test
 
 import (
+	"encoding/hex"
 	"math"
 	"testing"
 
@@ -55,5 +56,25 @@ func TestJSON_AnyValuesAsJSONStringify(t *testing.T) {
 	}
 	if len(changes.got) != 1 || changes.got[0] != `{"u":{"action":"update"}}` {
 		t.Fatalf("map change JSON = %q, want {\"u\":{\"action\":\"update\"}}", changes.got)
+	}
+}
+
+// TestJSON_XMLValuesAreNull: a map value a peer stored as an XML type reads
+// as null, as the other nested types do. yjs: m.set("e", new Y.XmlElement("p")),
+// m.set("f", new Y.XmlFragment()), m.set("t", new Y.XmlText()), clientID 1.
+func TestJSON_XMLValuesAreNull(t *testing.T) {
+	u, err := hex.DecodeString("010301002701016d01650301702701016d0166042701016d01740600")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := gomobile.NewDoc()
+	if err := d.ApplyUpdate(u); err != nil {
+		t.Fatal(err)
+	}
+	gm := d.Map("m")
+	for _, k := range []string{"e", "f", "t"} {
+		if got := string(gm.GetJSON(k)); got != "null" {
+			t.Errorf("GetJSON(%q) = %s, want null", k, got)
+		}
 	}
 }

@@ -61,13 +61,12 @@ func mustWritable(op string, value any) {
 }
 
 // valueContent is the content yjs typeMapSet gives a value: binary for a
-// []byte (a copy, never nil, so an empty buffer stays one), Any otherwise,
-// with JavaScript's NaN (anyval.JSNaN).
+// []byte (a copy, never nil, so an empty buffer stays one), Any otherwise.
 func valueContent(value any) block.Content {
 	if b, ok := value.([]byte); ok {
 		return block.Content{Kind: block.KindBinary, Bytes: append(make([]byte, 0, len(b)), b...)}
 	}
-	return block.Content{Kind: block.KindAny, Anys: []block.Any{anyval.JSNaN(anyval.Valid(value))}}
+	return block.Content{Kind: block.KindAny, Anys: []block.Any{anyval.Valid(value)}}
 }
 
 // set integrates content under key, after whatever the key holds.

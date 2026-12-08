@@ -20,11 +20,12 @@ func jsonToValue(b []byte) (any, error) {
 }
 
 // valueToJSON renders a stored scalar / plain value as JSON. Nested
-// CRDT types (Map / Array / Text) marshal to null — read those with the
-// dedicated GetMap / GetArray / GetText accessors instead.
+// CRDT types (Map / Array / Text, and the XML types a peer can store) marshal
+// to null — read those with the dedicated GetMap / GetArray / GetText
+// accessors instead.
 func valueToJSON(v any) []byte {
 	switch v.(type) {
-	case *ygo.Map, *ygo.Array, *ygo.Text:
+	case *ygo.Map, *ygo.Array, *ygo.Text, *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText:
 		return []byte("null")
 	}
 	b, err := json.Marshal(ygo.JSONValue(v))

@@ -78,6 +78,11 @@ func untagValue(t *testing.T, v any) any {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if math.IsNaN(f) {
+			// JavaScript's NaN, as V8 writes it; Go's math.NaN() has
+			// other bits, which ygo writes as they are.
+			return math.Float64frombits(0x7ff8000000000000)
+		}
 		// What a Go caller writes for this JS number: an integer lib0 writes
 		// as a varint is an int64, anything else a float64.
 		if f == math.Trunc(f) && math.Abs(f) <= 0x7FFFFFFF {

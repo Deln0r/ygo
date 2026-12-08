@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -158,15 +157,28 @@ func TestBinary_EmptyStaysEmpty(t *testing.T) {
 				t.Fatalf("%d map events", len(mapEvents))
 			}
 			emptyBytes("MapEvent old value", mapEvents[1].Keys["k"].OldValue)
+			whole := func(where string) {
+				t.Helper()
+				if a.Len() != 3 || fmt.Sprint(a.Get(0), a.Get(2)) != "1 2" {
+					t.Errorf("%s: array %v %v %v, want [1 [] 2]", where, a.Get(0), a.Get(1), a.Get(2))
+				}
+				emptyBytes(where+": Map.Get", m.Get("k"))
+				emptyBytes(where+": Array.Get", a.Get(1))
+			}
 			if !um.Undo() {
 				t.Fatal("nothing to undo")
 			}
-			emptyBytes("Map.Get after undo", m.Get("k"))
-			emptyBytes("Array.Get after undo", a.Get(1))
-			um.Undo()
-			um.Redo()
-			emptyBytes("Map.Get after redo", m.Get("k"))
-			emptyBytes("Array.Get after redo", a.Get(1))
+			whole("after undoing the delete")
+			if !um.Undo() {
+				t.Fatal("the insert not undone")
+			}
+			if a.Len() != 0 || m.Has("k") {
+				t.Fatalf("after undoing the insert: array of %d, map has k %v", a.Len(), m.Has("k"))
+			}
+			if !um.Redo() {
+				t.Fatal("the insert not redone")
+			}
+			whole("after redoing the insert")
 
 			for _, v2 := range []bool{false, true} {
 				r := ygo.NewDoc()
@@ -370,37 +382,66 @@ func TestArray_IndexesAfterBinaryRuns(t *testing.T) {
 	}
 }
 
-// TestNaN_WrittenAsJavaScriptWrites: Go's NaN, a float32 NaN and a NaN
-// inside a container are written with the bits lib0 writes for NaN: a
-// float64 7ff8000000000000.
-func TestNaN_WrittenAsJavaScriptWrites(t *testing.T) {
-	goNaN := math.NaN()
-	if math.Float64bits(goNaN) == 0x7ff8000000000000 {
-		t.Skip("this Go's math.NaN has JavaScript's bits; nothing to check")
+// TestNaN_BitsKept: a NaN is written with its bits, so a value read from
+// the document and set again is written as yjs writes it (yjs keeps a
+// decoded NaN's payload). yjs: a map value NaN with bits 7ff8000000000001,
+// then m.set("again", m.get("k")) writes them again.
+func TestNaN_BitsKept(t *testing.T) {
+	d := ygo.NewDoc()
+	if err := ygo.ApplyUpdate(d, mustHex(t, "010101002801016d016b017b7ff800000000000100")); err != nil {
+		t.Fatal(err)
 	}
-	jsNaN := []byte{0x7b, 0x7f, 0xf8, 0, 0, 0, 0, 0, 0}
-	for name, v := range map[string]any{
-		"float64":           goNaN,
-		"float32":           float32(goNaN),
-		"in an array":       []any{goNaN},
-		"in an object":      map[string]any{"x": goNaN},
-		"in a nested array": []any{map[string]any{"y": []any{float32(goNaN)}}},
-	} {
-		for _, via := range []string{"map", "array"} {
-			t.Run(name+"/"+via, func(t *testing.T) {
-				d := ygo.NewDocWithOptions(ygo.Options{ClientID: 1})
-				txn := d.WriteTxn()
-				if via == "map" {
-					ygo.MapIn(txn, "m").Set(txn, "k", v)
-				} else {
-					ygo.ArrayIn(txn, "a").Push(txn, v)
-				}
-				txn.Commit()
-				u := ygo.EncodeStateAsUpdate(d)
-				if !bytes.Contains(u, jsNaN) {
-					t.Errorf("update %x does not hold JavaScript's NaN %x", u, jsNaN)
-				}
-			})
+	txn := d.WriteTxn()
+	m := ygo.MapIn(txn, "m")
+	v := m.Get("k")
+	m.Set(txn, "again", v)
+	ygo.ArrayIn(txn, "a").Push(txn, v, []any{v})
+	ygo.XmlFragmentIn(txn, "x").InsertXmlElement(txn, 0, "p").SetAttributeAny(txn, "n", v)
+	txn.Commit()
+	payload := mustHex(t, "7b7ff8000000000001")
+	if n := bytes.Count(ygo.EncodeStateAsUpdate(d), payload); n != 5 {
+		t.Errorf("the NaN's bits are written %d times, want 5 (the original, the copy, two in the array, the attribute)", n)
+	}
+}
+
+// TestSetters_DepthLimit: a container nested as deep as the decoders read
+// (10,000 levels) is written and read back; one more level is refused at
+// the call, so no update ygo writes fails to decode.
+func TestSetters_DepthLimit(t *testing.T) {
+	nest := func(levels int, obj bool) any {
+		var v any = []any{}
+		if obj {
+			v = map[string]any{}
 		}
+		for i := 1; i < levels; i++ {
+			if obj {
+				v = map[string]any{"x": v}
+			} else {
+				v = []any{v}
+			}
+		}
+		return v
+	}
+	for _, obj := range []bool{false, true} {
+		t.Run(fmt.Sprintf("object=%v", obj), func(t *testing.T) {
+			d := ygo.NewDoc()
+			txn := d.WriteTxn()
+			ygo.MapIn(txn, "m").Set(txn, "k", nest(10000, obj))
+			txn.Commit()
+			r := ygo.NewDoc()
+			if err := ygo.ApplyUpdate(r, ygo.EncodeStateAsUpdate(d)); err != nil {
+				t.Fatalf("10,000 levels written but not read back: %v", err)
+			}
+			func() {
+				txn := d.WriteTxn()
+				defer txn.Commit()
+				defer func() {
+					if err, _ := recover().(error); !errors.Is(err, ygo.ErrUnsupportedValue) {
+						t.Errorf("10,001 levels: recovered %v, want ErrUnsupportedValue", err)
+					}
+				}()
+				ygo.MapIn(txn, "m").Set(txn, "deeper", nest(10001, obj))
+			}()
+		})
 	}
 }

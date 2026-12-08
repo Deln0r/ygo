@@ -5,6 +5,7 @@
    "name": "map set bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -37,6 +38,7 @@
    "name": "map set empty bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -69,6 +71,7 @@
    "name": "map set 16 KiB bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -101,6 +104,7 @@
    "name": "map bytes over a string and back",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -142,6 +146,7 @@
    "name": "map bytes then delete",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -174,6 +179,7 @@
    "name": "map bytes nested in array and object stay Any",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
@@ -239,6 +245,7 @@
    "name": "array insert bytes alone",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -273,6 +280,7 @@
    "name": "array insert any bytes any",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -323,6 +331,7 @@
    "name": "array insert bytes bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -365,6 +374,7 @@
    "name": "array insert any any bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -415,6 +425,7 @@
    "name": "array insert bytes any any",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -465,6 +476,7 @@
    "name": "array insert bytes in the middle",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -532,6 +544,7 @@
    "name": "array insert bytes at the end",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -589,6 +602,7 @@
    "name": "array push bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayPush",
@@ -644,6 +658,7 @@
    "name": "array delete across bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -704,6 +719,7 @@
    "name": "array nested bytes stay Any",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "arrayInsert",
@@ -766,6 +782,7 @@
    "name": "attribute int",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -822,6 +839,7 @@
    "name": "attribute negzero",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -878,6 +896,7 @@
    "name": "attribute frac",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -934,6 +953,7 @@
    "name": "attribute nan",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -990,6 +1010,7 @@
    "name": "attribute inf",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1046,6 +1067,7 @@
    "name": "attribute neginf",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1102,6 +1124,7 @@
    "name": "attribute e21",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1158,6 +1181,7 @@
    "name": "attribute two53",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1214,6 +1238,7 @@
    "name": "attribute yes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1264,6 +1289,7 @@
    "name": "attribute no",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1314,6 +1340,7 @@
    "name": "attribute nul",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1364,6 +1391,7 @@
    "name": "attribute undef",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1418,6 +1446,7 @@
    "name": "attribute str",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1468,6 +1497,7 @@
    "name": "attribute empty",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1518,6 +1548,7 @@
    "name": "attribute arr",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1612,6 +1643,7 @@
    "name": "attribute obj",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1712,6 +1744,7 @@
    "name": "attribute bytes",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1768,6 +1801,7 @@
    "name": "attribute bigint",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -1824,6 +1858,7 @@
    "name": "all typed attributes on one element",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2202,6 +2237,7 @@
    "name": "attribute string to number and back",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2273,6 +2309,7 @@
    "name": "typed attribute removed",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2344,6 +2381,7 @@
    "name": "BlockNote-like blocks",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2630,6 +2668,7 @@
    "name": "attribute keys sorted by UTF-16 code units",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2713,6 +2752,7 @@
    "name": "xml text with formats",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2844,6 +2884,7 @@
    "name": "xml text with an embed",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -2914,6 +2955,7 @@
    "name": "xml text at the root",
    "client_id": 7,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlText",
@@ -2980,6 +3022,7 @@
    "name": "__proto__ attribute holding an object",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3048,6 +3091,7 @@
    "name": "__proto__ attribute holding an array",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3100,6 +3144,7 @@
    "name": "__proto__ attribute holding a string",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3165,6 +3210,7 @@
    "name": "__proto__ attribute holding bytes",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3214,6 +3260,7 @@
    "name": "format value with bytes",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlText",
@@ -3253,9 +3300,125 @@
    }
   },
   {
+   "name": "format value with an own __proto__ key",
+   "client_id": 7,
+   "replay": true,
+   "decoded": false,
+   "ops": [
+    {
+     "op": "xmlText",
+     "root": "f",
+     "path": [],
+     "index": 0
+    },
+    {
+     "op": "textInsert",
+     "root": "f",
+     "path": [
+      0
+     ],
+     "index": 0,
+     "text": "x",
+     "attrs": {
+      "$": "object",
+      "v": {
+       "link": {
+        "$": "object",
+        "v": {
+         "__proto__": {
+          "$": "object",
+          "v": {
+           "href": "x"
+          }
+         },
+         "title": "y"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "v1": "01040700070101660606000700046c696e6b267b225f5f70726f746f5f5f223a7b2268726566223a2278227d2c227469746c65223a2279227d8407010178860702046c696e6b046e756c6c00",
+   "v2": "00020002024702030003000007070006008400860f0a666c696e6b786c696e6b01040104030100000106000104007602095f5f70726f746f5f5f76010468726566770178057469746c657701797e00",
+   "v2_from_v1": "00020002024702030003000007070006008400860f0a666c696e6b786c696e6b01040104030100000106000104007602095f5f70726f746f5f5f76010468726566770178057469746c657701797e00",
+   "maps": {},
+   "arrays": {},
+   "xml": {
+    "f": {
+     "to_string": "<link __proto__=\"[object Object]\" title=\"y\">x</link>",
+     "elements": []
+    }
+   }
+  },
+  {
+   "name": "__proto__ attribute whose object has its own __proto__ key",
+   "client_id": 7,
+   "replay": false,
+   "decoded": true,
+   "ops": [
+    {
+     "op": "xmlElement",
+     "root": "f",
+     "path": [],
+     "index": 0,
+     "tag": "p"
+    },
+    {
+     "op": "setAttr",
+     "root": "f",
+     "path": [
+      0
+     ],
+     "key": "__proto__",
+     "value": {
+      "$": "object",
+      "v": {
+       "x": {
+        "$": "number",
+        "v": "1"
+       },
+       "__proto__": {
+        "$": "object",
+        "v": {
+         "y": {
+          "$": "number",
+          "v": "2"
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "v1": "010207000701016603017028000700095f5f70726f746f5f5f01760201787d01095f5f70726f746f5f5f760101797d0200",
+   "v2": "000100024700010000030700280f0b66705f5f70726f746f5f5f4100090301000001030101010200760201787d01095f5f70726f746f5f5f760101797d0200",
+   "v2_from_v1": null,
+   "maps": {},
+   "arrays": {},
+   "xml": {
+    "f": {
+     "to_string": "<p x=\"1\" y=\"2\"></p>",
+     "elements": [
+      {
+       "path": [
+        0
+       ],
+       "attributes": {
+        "$": "object",
+        "v": {}
+       },
+       "has": {},
+       "to_string": "<p x=\"1\" y=\"2\"></p>"
+      }
+     ]
+    }
+   }
+  },
+  {
    "name": "null child in a fragment",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3303,6 +3466,7 @@
    "name": "element as an attribute value",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3356,6 +3520,7 @@
    "name": "subdocument as an attribute value",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3409,6 +3574,7 @@
    "name": "object with its own toString key",
    "client_id": 7,
    "replay": false,
+   "decoded": false,
    "ops": [
     {
      "op": "xmlElement",
@@ -3471,6 +3637,7 @@
    "name": "53-bit client writes bytes and attributes",
    "client_id": 9007199254740991,
    "replay": true,
+   "decoded": false,
    "ops": [
     {
      "op": "mapSet",
