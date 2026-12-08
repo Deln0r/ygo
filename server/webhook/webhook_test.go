@@ -878,3 +878,48 @@ func TestHeader(t *testing.T) {
 		t.Fatalf("headers %v", got[0].header)
 	}
 }
+
+// TestRetries_Exhausted: with Retries 1 a request that keeps failing goes
+// twice, then is given up.
+func TestRetries_Exhausted(t *testing.T) {
+	rcv := newReceiver(t)
+	rcv.answer = func(string, int) (int, string, string) { return 502, "", "" }
+	w, _ := New(Config{URL: rcv.URL, Debounce: -1, Retries: 1})
+	clk := newFakeClock()
+	w.clk = clk
+	url, _ := startServer(t, w, server.Options{})
+	dial(t, url+"/doc").send(t, syncpkg.EncodeSyncUpdate(newEditor(1).paragraph("x")))
+	rcv.wait(t, "change", 1)
+	waitPending(t, clk, 1)
+	clk.add(2 * time.Second)
+	rcv.wait(t, "change", 2)
+	waitFor(t, func() bool { return w.lanesIdle() })
+	clk.add(time.Minute)
+	if n := len(rcv.events("change")); n != 2 {
+		t.Fatalf("%d requests, want 2", n)
+	}
+}
+
+// TestChange_LatestCopy: a window spans two copies of a document (the
+// first let go, another loaded for a new client, no Store): the request
+// carries the copy of the window's last change.
+func TestChange_LatestCopy(t *testing.T) {
+	rcv := newReceiver(t)
+	w, _ := New(Config{URL: rcv.URL})
+	clk := newFakeClock()
+	w.clk = clk
+	url, s := startServer(t, w, server.Options{})
+	a := dial(t, url+"/doc")
+	a.send(t, syncpkg.EncodeSyncUpdate(newEditor(1).paragraph("first copy")))
+	waitPending(t, clk, 1)
+	_ = a.ws.Close(websocket.StatusNormalClosure, "")
+	waitFor(t, func() bool { return s.Stats().Documents == 0 })
+	b := dial(t, url+"/doc")
+	b.send(t, syncpkg.EncodeSyncUpdate(newEditor(2).paragraph("second copy")))
+	waitFor(t, func() bool { return w.windowGen("doc") == 2 })
+	clk.add(2 * time.Second)
+	got := rcv.wait(t, "change", 1)
+	if doc := documentOf(t, got[0].body); !strings.Contains(doc, "second copy") || strings.Contains(doc, "first copy") {
+		t.Fatalf("document %s, want the second copy's", doc)
+	}
+}

@@ -18,9 +18,10 @@ import (
 // reads a root no one typed: elements become {type, attrs, content},
 // texts become text nodes with marks. Where y-prosemirror throws, it
 // returns an error: a root that holds anything but XML elements and
-// texts (Text, Array, Map content), an XmlHook, a value JSON.stringify
-// refuses (a BigInt), or a root typed as Map, Text or XmlText by server
-// code (getXmlFragment throws on a root of another type).
+// texts (Text or Array content), an XmlHook, a value JSON.stringify
+// refuses (a BigInt), or a root typed as Text or XmlText by server code
+// (getXmlFragment throws on a root of another type; a root typed as Map
+// or Array is not told from one no one typed, and reads as a fragment).
 //
 // The roots are written in name order (Hocuspocus: the order the
 // document first saw them), array-index names first as JavaScript does.

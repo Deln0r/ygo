@@ -504,7 +504,7 @@
 - **What:**
   - No `create` event: Hocuspocus seeds a new document from the answer (a ProseMirror JSON per field, through a schema). It needs a load hook with the request that may block, a seed stored once, and a schema-aware conversion (К14б).
   - `requestHeaders` are the upgrade request's headers in Node's form (Hocuspocus 2 and 3); Hocuspocus 4 sends `{}` (its hooks get a web `Request`). Go's `http.Header` keeps no order, so the names are sorted, where Node keeps the order they came in; parameters keep theirs.
-  - The document's roots are written in name order; Hocuspocus keeps the order the document first saw them. A root typed as Array by server code is read as a fragment (ygo cannot tell it from an untyped root); Hocuspocus throws.
+  - The document's roots are written in name order; Hocuspocus keeps the order the document first saw them. A root typed as Map or Array by server code is read as a fragment (ygo records no type for those roots, so it cannot tell them from an untyped one); Hocuspocus throws.
   - A connection's context is a Go value: an answer merged into it keeps no key order, and a context of the application's that is not a `map[string]any` is kept as it is with the answer dropped. A text answer is spread by characters as Hocuspocus does, but a character outside the Basic Multilingual Plane stays whole under its first index (JavaScript gives each half its own).
   - Retries are best effort: a request the receiver processed but answered too late is sent again (the same bytes); after the retries an update request's updates are dropped, and later updates may build on them.
   - The format cleanup after a change keeps the change's context in the window; Hocuspocus empties it when the cleanup is the window's last change.

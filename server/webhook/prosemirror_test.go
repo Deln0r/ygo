@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	ygo "github.com/Deln0r/ygo"
@@ -177,5 +178,26 @@ func TestProseMirrorJSON_Object(t *testing.T) {
 				t.Errorf("%s: root %q differs inside the object", sc.Name, r.Root)
 			}
 		}
+	}
+}
+
+// TestProseMirror_TypedRoot: a root server code typed as a Text or an
+// XmlText fails, as Hocuspocus's getXmlFragment throws on a root of
+// another type. (A Map or Array root is not told from an untyped one.)
+func TestProseMirror_TypedRoot(t *testing.T) {
+	for name, typ := range map[string]func(d *ygo.Doc){
+		"text":    func(d *ygo.Doc) { ygo.NewText(d, "r") },
+		"xmltext": func(d *ygo.Doc) { ygo.NewXmlText(d, "r") },
+	} {
+		d := ygo.NewDoc()
+		typ(d)
+		if _, err := ProseMirrorJSON(d); err == nil || !strings.Contains(err.Error(), "different constructor") {
+			t.Errorf("%s root: %v, want getXmlFragment's error", name, err)
+		}
+	}
+	d := ygo.NewDoc()
+	ygo.NewXmlFragment(d, "r")
+	if got, err := ProseMirrorJSON(d); err != nil || string(got) != `{"r":{"type":"doc","content":[]}}` {
+		t.Errorf("fragment root: %s %v", got, err)
 	}
 }
