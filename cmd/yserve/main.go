@@ -86,8 +86,12 @@ import (
 // -http-sync-token is not given.
 const tokenEnv = "YSERVE_HTTP_SYNC_TOKEN"
 
-// webhookClosed is called after the webhook is closed (a test hook).
-var webhookClosed = func() {}
+// webhookClosed is called after the webhook is closed, and changeReported,
+// when set, after the webhook took a change (test hooks).
+var (
+	webhookClosed  = func() {}
+	changeReported func()
+)
 
 // secretEnv names the environment variable the webhook's signature key is
 // read from, with -webhook-url. There is no flag: a flag shows in ps.
@@ -186,6 +190,13 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 			return 2
 		}
 		opts = wh.Options(opts)
+		if hook := changeReported; hook != nil {
+			prev := opts.OnChangeFrom
+			opts.OnChangeFrom = func(c server.Change) {
+				prev(c)
+				hook()
+			}
+		}
 		events := make([]string, len(wc.Events))
 		for i, e := range wc.Events {
 			events[i] = string(e)
@@ -340,7 +351,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		if errors.Is(err, flag.ErrHelp) {
 			return cfg, 0, false
 		}
-		fmt.Fprintln(stderr, "yserve:", parseError(err))
+		fmt.Fprintln(stderr, "yserve:", parseError(fs, err))
 		return cfg, 2, false
 	}
 	usage := func(msg string) (config, int, bool) {
@@ -397,7 +408,9 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 		for _, o := range strings.Split(*origins, ",") {
 			if o = strings.TrimSpace(o); o != "" {
 				if _, err := path.Match(o, ""); err != nil {
-					return usage(fmt.Sprintf("-origins: %q is not a valid pattern", o))
+					// Values are not echoed anywhere in a usage error: an
+					// argument out of place can be a token or a URL.
+					return usage("-origins names a pattern that is not valid (host patterns such as app.example.com or *.example.com)")
 				}
 				cfg.origins = append(cfg.origins, o)
 			}
@@ -409,7 +422,7 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 	}
 	trimmed := "/" + strings.Trim(cfg.pathPrefix, "/")
 	if strings.ContainsAny(cfg.pathPrefix, "{} \t") || path.Clean(trimmed) != trimmed {
-		return usage(fmt.Sprintf("-path-prefix %q: give a plain path such as /ws/, without spaces, braces, // or dot segments", cfg.pathPrefix))
+		return usage("-path-prefix: give a plain path such as /ws/, without spaces, braces, // or dot segments")
 	}
 	if _, err := newLogger(cfg.logFormat, cfg.logLevel, io.Discard); err != nil {
 		return usage(err.Error())
@@ -481,26 +494,25 @@ func parseConfig(args []string, stderr io.Writer, lookupEnv func(string) (string
 
 // parseError is what went wrong with the flags, without the argument the
 // flag package quotes: it can be a token, or a URL holding one.
-func parseError(err error) string {
+func parseError(fs *flag.FlagSet, err error) string {
 	msg := err.Error()
 	switch {
 	case strings.HasPrefix(msg, "flag provided but not defined: -"):
-		name := strings.TrimPrefix(msg, "flag provided but not defined: -")
-		if len(name) <= 40 && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" {
-			return "-" + name + " is not a flag (yserve -h lists them)"
-		}
+		// Not even its name: an unknown flag is not one of ours, so it
+		// can be anything (-$TOKEN).
 		return "an argument is not a flag (yserve -h lists them)"
 	case strings.HasPrefix(msg, "flag needs an argument: -"):
 		return msg
 	case strings.HasPrefix(msg, "invalid value ") || strings.HasPrefix(msg, "invalid boolean value "):
 		// "invalid value %q for flag -%s: %v", "invalid boolean value %q
-		// for -%s: %v": the name is after the last " for ".
+		// for -%s: %v": the name is after the last " for ", and only a
+		// registered flag's name is shown.
 		if i := strings.LastIndex(msg, " for "); i >= 0 {
 			name := strings.TrimPrefix(strings.TrimPrefix(msg[i+len(" for "):], "flag "), "-")
 			if j := strings.IndexByte(name, ':'); j >= 0 {
 				name = name[:j]
 			}
-			if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && name != "" {
+			if fs.Lookup(name) != nil {
 				return "-" + name + " has an invalid value"
 			}
 		}
@@ -521,7 +533,7 @@ func newLogger(format, level string, w io.Writer) (*slog.Logger, error) {
 	case "error":
 		lv = slog.LevelError
 	default:
-		return nil, fmt.Errorf("-log-level %q: use debug, info, warn or error", level)
+		return nil, errors.New("-log-level: use debug, info, warn or error")
 	}
 	opts := &slog.HandlerOptions{Level: lv}
 	switch format {
@@ -530,7 +542,7 @@ func newLogger(format, level string, w io.Writer) (*slog.Logger, error) {
 	case "json":
 		return slog.New(slog.NewJSONHandler(w, opts)), nil
 	}
-	return nil, fmt.Errorf("-log-format %q: use text or json", format)
+	return nil, errors.New("-log-format: use text or json")
 }
 
 func serverOptions(cfg config, store persist.Store, logger *slog.Logger) server.Options {

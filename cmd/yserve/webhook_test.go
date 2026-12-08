@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -196,7 +197,12 @@ func TestWebhookFlagsRefused(t *testing.T) {
 		{[]string{"---webhook-url=https://h/" + tok}, "the flags do not parse"},
 		{[]string{"-webhook-timeout", "-webhook-url=https://h/" + tok}, "-webhook-timeout has an invalid value"},
 		{[]string{"-webhook-request-headers=https://h/" + tok}, "-webhook-request-headers has an invalid value"},
-		{[]string{"-no-such=https://h/" + tok}, "-no-such is not a flag"},
+		{[]string{"-no-such=https://h/" + tok}, "an argument is not a flag"},
+		{[]string{"-" + tok}, "an argument is not a flag"},
+		{[]string{"-log-level", "https://h/" + tok}, "-log-level: use debug"},
+		{[]string{"-log-format", "https://h/" + tok}, "-log-format: use text or json"},
+		{[]string{"-origins", "https://h/[" + tok}, "-origins names a pattern that is not valid"},
+		{[]string{"-path-prefix", "/a b/" + tok}, "-path-prefix: give a plain path"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-debounce-max-wait", "-1s"}, "-webhook-debounce-max-wait is negative"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-timeout", "-1s"}, "-webhook-timeout is negative"},
 		{[]string{"-webhook-url", "https://h/?t=" + tok, "-webhook-retries", "-2"}, "-webhook-retries is below -1"},
@@ -367,16 +373,19 @@ func TestWebhookEmptySecret(t *testing.T) {
 // TestWebhookShutdownSendsDebounced: a change still waiting for its
 // debounce at shutdown is sent before run returns, with exit code 0.
 func TestWebhookShutdownSendsDebounced(t *testing.T) {
+	reported := make(chan struct{}, 16)
+	changeReported = func() { reported <- struct{}{} }
+	t.Cleanup(func() { changeReported = nil })
 	rcv := newHookReceiver(t, nil)
 	addr, _, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "1h", "-webhook-debounce-max-wait", "1h")
 	c := connect(t, addr, "room")
 	defer c.Close()
 	writeParagraph(c, "late")
-	// The server reports a change to the webhook as it applies it: once
-	// another client holds it, the change waits in the debounce.
-	seen := connect(t, addr, "room")
-	defer seen.Close()
-	waitState(t, seen, "late")
+	select {
+	case <-reported: // the webhook took the change: it waits in the debounce
+	case <-time.After(5 * time.Second):
+		t.Fatal("the change was never reported to the webhook")
+	}
 	if n := len(rcv.events("change")); n != 0 {
 		t.Fatalf("%d change requests before the debounce ended", n)
 	}
@@ -389,28 +398,31 @@ func TestWebhookShutdownSendsDebounced(t *testing.T) {
 }
 
 // TestWebhookCloseTimeout: a request in flight to a receiver that does not
-// answer holds the shutdown for -webhook-close-timeout and no longer; the
-// exit code is 1 and the log says what was cut.
+// answer holds the shutdown for -webhook-close-timeout and no longer (two
+// values, so no fixed wait passes both); the exit code is 1 and the log
+// says what was cut.
 func TestWebhookCloseTimeout(t *testing.T) {
-	rcv := newHookReceiver(t, nil)
-	rcv.block = make(chan struct{})
-	defer close(rcv.block)
-	addr, stderr, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "-1ns", "-webhook-timeout", "1h", "-webhook-close-timeout", "500ms")
-	c := connect(t, addr, "room")
-	defer c.Close()
-	writeParagraph(c, "stuck")
-	rcv.waitFor(t, "change", "stuck") // in flight, and held
-	start := time.Now()
-	code := stop(10 * time.Second)
-	took := time.Since(start)
-	if code != 1 {
-		t.Fatalf("exit code %d, want 1", code)
-	}
-	if took < 450*time.Millisecond || took > 2500*time.Millisecond {
-		t.Errorf("shutdown took %v with -webhook-close-timeout 500ms", took)
-	}
-	if !strings.Contains(stderr.String(), "webhook close") {
-		t.Errorf("log:\n%s", stderr)
+	for _, limit := range []time.Duration{300 * time.Millisecond, 1500 * time.Millisecond} {
+		rcv := newHookReceiver(t, nil)
+		rcv.block = make(chan struct{})
+		addr, stderr, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-debounce", "-1ns", "-webhook-timeout", "1h", "-webhook-close-timeout", limit.String())
+		c := connect(t, addr, "room")
+		writeParagraph(c, "stuck")
+		rcv.waitFor(t, "change", "stuck") // in flight, and held
+		start := time.Now()
+		code := stop(10 * time.Second)
+		took := time.Since(start)
+		c.Close()
+		close(rcv.block)
+		if code != 1 {
+			t.Fatalf("-webhook-close-timeout %v: exit code %d, want 1", limit, code)
+		}
+		if took < limit-50*time.Millisecond || took > limit+600*time.Millisecond {
+			t.Errorf("-webhook-close-timeout %v: shutdown took %v", limit, took)
+		}
+		if !strings.Contains(stderr.String(), "webhook close") {
+			t.Errorf("log:\n%s", stderr)
+		}
 	}
 }
 
@@ -445,14 +457,35 @@ func TestWebhookEarlyExit(t *testing.T) {
 	}
 }
 
-// waitState waits until c's document holds text.
-func waitState(t *testing.T, c *client.Client, text string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(string(ygo.EncodeStateAsUpdate(c.Doc())), text) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the document never held %q", text)
+// fakeAddrListener reports a non-loopback address, as when localhost
+// resolves elsewhere.
+type fakeAddrListener struct{ net.Listener }
+
+func (l fakeAddrListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1), Port: 8080}
+}
+
+// TestWebhookLoopbackRefusal: the refusal of writable HTTP sync without a
+// token on a socket that is not loopback exits 2 and closes the webhook.
+func TestWebhookLoopbackRefusal(t *testing.T) {
+	restoreDefaults(t)
+	var closed atomic.Int32
+	prevClosed, prevListen := webhookClosed, listen
+	webhookClosed = func() { closed.Add(1) }
+	listen = func(network, addr string) (net.Listener, error) {
+		ln, err := prevListen(network, addr)
+		if err != nil {
+			return nil, err
 		}
-		time.Sleep(10 * time.Millisecond)
+		return fakeAddrListener{ln}, nil
+	}
+	t.Cleanup(func() { webhookClosed, listen = prevClosed, prevListen })
+	var stderr syncBuffer
+	code := run(context.Background(), []string{"-addr", "127.0.0.1:0", "-http-sync", "-store", filepath.Join(t.TempDir(), "y.db"), "-webhook-url", "http://127.0.0.1:1/hook"}, &stderr, noEnv, nil)
+	if code != 2 || !strings.Contains(stderr.String(), "refusing to serve") {
+		t.Fatalf("exit code %d:\n%s", code, stderr.String())
+	}
+	if closed.Load() != 1 {
+		t.Errorf("the webhook was closed %d times", closed.Load())
 	}
 }
