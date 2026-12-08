@@ -147,7 +147,11 @@ without `attributes`, carry no formatting unless they name it.
 
 Beyond `Text`, the SDK binds the full shared type set. Values cross the
 binding as JSON, so they carry numbers, booleans, strings, and plain
-arrays / objects — byte-compatible with JS Yjs:
+arrays / objects — byte-compatible with JS Yjs. A value is read as
+`JSON.parse` reads the text and written as yjs writes that value (a whole
+number as an integer); reads render as `JSON.stringify` writes, a NaN or
+infinity a peer stored as `null` in its place, binary content as base64,
+and a nested type as `null`. Object keys are written in ascending order.
 
 ```go
 m := doc.Map("meta")
@@ -166,8 +170,12 @@ tree of collaborative objects.
 
 `Doc.XmlFragment` is the root of an XML document tree — the model
 ProseMirror and Tiptap map onto. `XmlElement` carries a node name,
-string attributes (`SetAttribute` / `GetAttribute` / `AttributesJSON`),
-and ordered children; `XmlText` is a rich-text leaf whose `Text()`
+attributes, and ordered children. `SetAttribute` / `GetAttribute` /
+`AttributesJSON` handle string attributes; `SetAttributeJSON` /
+`GetAttributeJSON` / `AttributesAnyJSON` handle attributes of any type,
+as yjs `setAttribute` / `getAttribute` / `getAttributes` do (BlockNote
+stores `level`, `checked`, `start` and `colwidth` as numbers, booleans and
+arrays), and `HasAttribute` counts both; `XmlText` is a rich-text leaf whose `Text()`
 handle exposes the full `ApplyDelta` / `Format` surface. `String`
 renders the subtree as HTML-like markup:
 
@@ -175,8 +183,10 @@ renders the subtree as HTML-like markup:
 frag := doc.XmlFragment("prose")
 p := frag.InsertElement(0, "paragraph")
 p.SetAttribute("align", "center")
+h := frag.InsertElement(1, "heading")
+h.SetAttributeJSON("level", []byte(`2`)) // GetAttributeJSON("level") == `2`
 p.InsertText(0).Text().InsertAt(0, "hello")
-// frag.String() == `<paragraph align="center">hello</paragraph>`
+// frag.String() == `<paragraph align="center">hello</paragraph><heading level="2"></heading>`
 ```
 
 ## Collaborator presence and live cursors

@@ -120,7 +120,7 @@ func marshalArrayDelta(delta []ygo.ArrayDeltaOp) []byte {
 		}
 		ops = append(ops, m)
 	}
-	b, _ := json.Marshal(ygo.JSONValue(ops))
+	b, _ := json.Marshal(finite(ygo.JSONValue(ops)))
 	return b
 }
 
@@ -145,7 +145,7 @@ func marshalTextDelta(delta []ygo.DeltaOp) []byte {
 		}
 		ops = append(ops, m)
 	}
-	b, _ := json.Marshal(ygo.JSONValue(ops))
+	b, _ := json.Marshal(finite(ygo.JSONValue(ops)))
 	return b
 }
 
@@ -160,7 +160,7 @@ func marshalMapKeys(keys map[string]ygo.KeyChange) []byte {
 		out[k] = entry
 	}
 	// ForJSON drops an undefined oldValue, as JSON.stringify does.
-	b, _ := json.Marshal(ygo.JSONValue(out))
+	b, _ := json.Marshal(finite(ygo.JSONValue(out)))
 	return b
 }
 

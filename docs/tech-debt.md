@@ -366,7 +366,7 @@
   - A NaN is written with its bits, as lib0 writes back a NaN it read (yjs keeps the payload of a decoded NaN through get and set). Go's `math.NaN()` is `7ff8000000000001`, JavaScript's NaN `7ff8000000000000`: a Go writer that wants a JavaScript writer's bytes passes `math.Float64frombits(0x7ff8000000000000)`. ygo cannot tell a Go NaN from a decoded one, so it changes neither.
   - A `__proto__` key of an object value: lib0's readAny assigns object keys, so in a yjs reader it sets the prototype, and yjs writes the object back without it; ygo keeps it as a key, and writes it back (as the writer wrote it). `XmlElement.ToString` follows the reader (an attribute named `__proto__` and a `__proto__` key inside its value give the prototype's keys). A format value: V1 carries it as JSON, whose parser keeps `__proto__` an own key, and V2 as lib0 Any, whose reader makes it the prototype; ygo reads both as the own key V1 gives, so `toString` of such a format read from V2 differs from yjs's.
   - `ClientIDBits` is not reachable from the `server` package (documents open with the default width) or from gomobile.
-  - The gomobile JSON setters write integral JSON numbers as float64 and lose a whole value to one NaN when rendering; the fix waits for the gomobile release that requires core 1.64.0.
+  - gomobile (resolved in 1.64.1): the JSON setters read text as JSON.parse does and write whole numbers as integers; a NaN renders as null in its place. Object keys from JSON are still written in ascending order, as other objects built in Go.
 
 ### `undefined` and -0 in Any values (resolved in v1.33.0; a format value or embed that is undefined itself in v1.44.0)
 

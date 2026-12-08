@@ -21,6 +21,22 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.64.1] - 2026-12-08
+
+gomobile only (`gomobile/v1.64.1`, which requires the core v1.64.0); the core library is unchanged since 1.64.0.
+
+**Upgrade impact** (`gomobile`): a whole JSON number given to `Map.SetJSON`, `Array.PushJSON` or `InsertJSON` is written as an integer, as yjs writes `JSON.parse` of the same text, where it was a float64: the update bytes change, and JavaScript peers read the same number. `XmlElement.HasAttribute` counts attributes of every type, where it counted strings only. A NaN or infinity in a value renders as `null` in its place, where the whole value was `null` (and a change event lost its whole JSON).
+
+### Added
+
+- **Typed XML attributes in gomobile:** `XmlElement.SetAttributeJSON`, `GetAttributeJSON` and `AttributesAnyJSON` (JSON.stringify of yjs's `getAttributes()`: an undefined value leaves its key out), on the core's `SetAttributeAny` / `GetAttributeAny` / `AttributesAny` (1.64.0).
+
+### Fixed
+
+- **JSON numbers were written as float64.** `encoding/json` reads every number as a float64, and ygo writes a whole float64 as a float64 where lib0 writes a JavaScript integer as a varint. The JSON setters now read the text as `JSON.parse` does (`anyval.ParseJSON`: a key given twice keeps its first place and last value) and store a whole number within ±(2^31-1) as an integer, so the bytes are yjs's (fixture: `{"a":[1,-0,3000000000,1.5],"n":2,"s":"x"}`).
+- **One NaN or infinity made a whole value `null`** in `GetJSON`, `ToJSON` and `AttributesJSON`, and made a change event's JSON empty; it now renders as `null` where it is, as JSON.stringify writes it.
+- **JSON nested deeper than the decoders read reached the core,** which since 1.64.0 refuses such a value with a panic, and so crashed the app; the JSON setters now return an error.
+
 ## [1.64.0] - 2026-12-08
 
 **Upgrade impact**: `Map.Set`, `Array.Insert`, `InsertRange` and `Push` panic on a value lib0 Any cannot write (a `[]string`, a `uint64`, a struct, a shared type), before the document changes. Such a value used to be stored and made every later encode of the document panic, so code that passed one already failed; the panic now comes at the call, with an error wrapping `ygo.ErrUnsupportedValue`. A `[]byte` value is written as binary content, so the update bytes of such a write change (JavaScript peers read a `Uint8Array` either way). `XmlElement.ToString` and `XmlFragment.ToString` now write typed attributes and formatted text as yjs's `toString` does.
@@ -3050,6 +3066,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.64.1]: https://github.com/Deln0r/ygo/releases/tag/v1.64.1
 [1.64.0]: https://github.com/Deln0r/ygo/releases/tag/v1.64.0
 [1.63.0]: https://github.com/Deln0r/ygo/releases/tag/v1.63.0
 [1.62.0]: https://github.com/Deln0r/ygo/releases/tag/v1.62.0

@@ -121,12 +121,57 @@ func (e *XmlElement) GetAttribute(name string) string {
 	return v
 }
 
-// HasAttribute reports whether name is set.
+// HasAttribute reports whether name is set, whatever its type (before
+// 1.64.1 only a string attribute counted).
 func (e *XmlElement) HasAttribute(name string) bool {
 	rtxn := e.d.inner.ReadTxn()
 	defer rtxn.Close()
-	_, ok := e.inner.GetAttribute(name)
-	return ok
+	return e.inner.HasAttribute(name)
+}
+
+// SetAttributeJSON sets a typed attribute from one JSON value (a number,
+// a boolean, null, a string, an array or an object), as yjs setAttribute
+// stores it: BlockNote keeps level, checked, start and colwidth this way.
+// The JSON is read as Map.SetJSON reads it.
+func (e *XmlElement) SetAttributeJSON(name string, valueJSON []byte) error {
+	v, err := jsonToValue(valueJSON)
+	if err != nil {
+		return err
+	}
+	txn := e.d.writeTxn()
+	defer txn.Commit()
+	e.inner.SetAttributeAny(txn, name, v)
+	return nil
+}
+
+// GetAttributeJSON returns the attribute's value as JSON, whatever its
+// type, rendered as Map.GetJSON renders a value; nil when it is not set.
+func (e *XmlElement) GetAttributeJSON(name string) []byte {
+	rtxn := e.d.inner.ReadTxn()
+	defer rtxn.Close()
+	v, ok := e.inner.GetAttributeAny(name)
+	if !ok {
+		return nil
+	}
+	return valueToJSON(v)
+}
+
+// AttributesAnyJSON returns every attribute as a JSON object, as
+// JSON.stringify writes yjs's getAttributes(): an undefined value leaves
+// its key out, the rest as Map.GetJSON renders a value. A nested type or
+// subdocument is null, as everywhere in this package (JSON.stringify would
+// write its toJSON: an XML type's markup, a map's entries); read it with
+// the typed accessors. AttributesJSON holds only the string attributes.
+func (e *XmlElement) AttributesAnyJSON() []byte {
+	rtxn := e.d.inner.ReadTxn()
+	defer rtxn.Close()
+	attrs := e.inner.AttributesAny()
+	for k, v := range attrs {
+		if nestedValue(v) {
+			attrs[k] = nil
+		}
+	}
+	return valueToJSON(attrs)
 }
 
 // RemoveAttribute deletes the attribute.
@@ -136,7 +181,8 @@ func (e *XmlElement) RemoveAttribute(name string) {
 	e.inner.RemoveAttribute(txn, name)
 }
 
-// AttributesJSON returns all attributes as a JSON object of strings.
+// AttributesJSON returns the string attributes as a JSON object of
+// strings; AttributesAnyJSON returns every attribute.
 func (e *XmlElement) AttributesJSON() []byte {
 	rtxn := e.d.inner.ReadTxn()
 	defer rtxn.Close()
