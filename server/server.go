@@ -258,6 +258,24 @@ type Options struct {
 	// server are stalled, not just this document's creation.
 	OnLoadDocument func(docName string) ([]byte, error)
 
+	// OnLoadDocumentContext is OnLoadDocument with a context; when set it
+	// is called instead (as the other Context hooks are). The context, also
+	// the Store's load's, ends with the caller's: an OpenDocument, Apply or
+	// ApplyUpdate ctx, an HTTP sync request whose client went away (not a
+	// WebSocket client that went away: its handler holds the request until
+	// the load returns). It also ends when Shutdown begins, which refuses
+	// the load's connection (1001), HTTP request (503) or server operation
+	// (ErrServerClosed) without logging a load failure. The load still
+	// runs under the server's document lock, which no context shortens.
+	OnLoadDocumentContext func(ctx context.Context, docName string) ([]byte, error)
+
+	// ClientIDBits is the width of the random client IDs the server's
+	// documents draw (ygo's Options.ClientIDBits): 0 is 32, otherwise 32
+	// to 53, as yrs draws them. The server's own writes, seeds and format
+	// cleanups take these IDs; more bits make instances of a cluster less
+	// likely to draw the same one. New panics on another value.
+	ClientIDBits int
+
 	// OnSeed, when set, is called once each time a document becomes
 	// resident (again after an eviction and reload), when the first
 	// WebSocket or Hocuspocus connection is admitted to it: after
@@ -647,8 +665,11 @@ type Server struct {
 	transportsMu             sync.Mutex
 	transports               map[*transport]struct{}
 	shutdownOnce             sync.Once
-	shutdownDone             chan struct{}
-	shutdownErr              error
+	// loadCtx ends when Shutdown begins, ending the loads in progress.
+	loadCtx      context.Context
+	loadCancel   context.CancelFunc
+	shutdownDone chan struct{}
+	shutdownErr  error
 	// flushing counts the final flushes running (flushDoc), and
 	// flushFailures those that failed or panicked.
 	flushing      hookCount
@@ -757,6 +778,9 @@ func resolveForeignAwarenessCap(maxClientsOpt, foreignOpt int) int {
 // is ready to accept WS connections; call Handler() to obtain the
 // http.Handler that performs the upgrade.
 func New(opts Options) *Server {
+	if b := opts.ClientIDBits; b != 0 && (b < 32 || b > 53) {
+		panic(fmt.Sprintf("server: Options.ClientIDBits is %d; want 0 or 32 to 53", b))
+	}
 	if opts.DocNameFn == nil {
 		opts.DocNameFn = defaultDocName
 	}
@@ -777,6 +801,7 @@ func New(opts Options) *Server {
 		shutdownDone: make(chan struct{}),
 	}
 	s.seedCtx, s.seedCancel = context.WithCancel(context.Background())
+	s.loadCtx, s.loadCancel = context.WithCancel(context.Background())
 	s.warnBadOriginPatterns()
 	s.startVersioning()
 	s.startAwarenessSweep()
@@ -1671,24 +1696,47 @@ func (s *Server) getOrCreateDocLocked(ctx context.Context, docName string) (*doc
 		}
 	}()
 
+	// The load's context ends with the caller's, or when Shutdown begins
+	// (cause errShuttingDown): a load cut short by it is a refusal, not a
+	// load failure.
+	loadCtx, cancelLoad := context.WithCancelCause(ctx)
+	defer cancelLoad(nil)
+	if s.loadCtx != nil {
+		stop := context.AfterFunc(s.loadCtx, func() { cancelLoad(errShuttingDown) })
+		defer stop()
+	}
+	failed := func(err error) error {
+		if errors.Is(context.Cause(loadCtx), errShuttingDown) {
+			return errShuttingDown
+		}
+		return err
+	}
+
+	docOpts := doc.Options{ClientIDBits: s.opts.ClientIDBits}
 	var d *doc.Doc
 	if s.opts.Store != nil {
-		loaded, err := persist.LoadDoc(ctx, s.opts.Store, docName, doc.Options{})
+		loaded, err := persist.LoadDoc(loadCtx, s.opts.Store, docName, docOpts)
 		if err != nil {
-			return nil, err
+			return nil, failed(err)
 		}
 		d = loaded
 	} else {
-		d = doc.NewDoc()
+		d = doc.NewDocWithOptions(docOpts)
 	}
 
 	// OnLoadDocument seeds/loads initial content on first load, applied
 	// on top of any Store history. An error aborts before registration
 	// (no half-doc); a returned update is applied as V1 content.
-	if s.opts.OnLoadDocument != nil {
-		seed, err := s.opts.OnLoadDocument(docName)
+	if s.opts.OnLoadDocumentContext != nil || s.opts.OnLoadDocument != nil {
+		var seed []byte
+		var err error
+		if s.opts.OnLoadDocumentContext != nil {
+			seed, err = s.opts.OnLoadDocumentContext(loadCtx, docName)
+		} else {
+			seed, err = s.opts.OnLoadDocument(docName)
+		}
 		if err != nil {
-			return nil, fmt.Errorf("OnLoadDocument(%q): %w", docName, err)
+			return nil, failed(fmt.Errorf("OnLoadDocument(%q): %w", docName, err))
 		}
 		if len(seed) > 0 {
 			if err := encoding.ApplyStoredUpdate(d, seed); err != nil {

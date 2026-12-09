@@ -128,6 +128,9 @@ func (s *Server) pinOnce(ctx context.Context, docName string) (*docState, error)
 		return nil, ErrServerClosed
 	}
 	st, err := s.getOrCreateDocLocked(ctx, docName)
+	if errors.Is(err, errShuttingDown) {
+		return nil, ErrServerClosed // a load Shutdown cut short
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +169,9 @@ func (s *Server) pinReadOnce(ctx context.Context, docName string) (*docState, er
 	}
 	_, resident := s.docs[docName]
 	st, err := s.getOrCreateDocLocked(ctx, docName)
+	if errors.Is(err, errShuttingDown) {
+		return nil, ErrServerClosed // a load Shutdown cut short: 503
+	}
 	if err != nil {
 		return nil, err
 	}

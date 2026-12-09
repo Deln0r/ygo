@@ -60,6 +60,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			open = append(open, t)
 		}
 		s.transportsMu.Unlock()
+		// Loads in progress end now (their connections are refused).
+		if s.loadCancel != nil {
+			s.loadCancel()
+		}
 		go s.runShutdown(base, open)
 	})
 	notFinished := func() error {

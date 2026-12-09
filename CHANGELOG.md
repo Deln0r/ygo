@@ -21,6 +21,15 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **`server.Options.OnLoadDocumentContext`:** `OnLoadDocument` with a context; when set it is called instead. The context, also the Store's load's, ends with the caller's (an `OpenDocument` or `Apply` ctx, an HTTP sync request whose client went away) and when `Shutdown` begins. A load `Shutdown` cuts short refuses its connection (1001), its HTTP request (503) or its server operation (`ErrServerClosed`), with no load failure logged. Before, a load that never returned kept `Shutdown` from finishing.
+- **`server.Options.ClientIDBits`:** the width of the random client IDs the server's documents draw, 32 (the default) to 53, as `ygo.Options.ClientIDBits` sets it for an application's documents since 1.64.0. The server's writes, seeds and format cleanups take these IDs; a cluster of many instances draws fewer equal ones with more bits. `New` panics on another value.
+
+### Tests
+
+- A load waiting in `OnLoadDocumentContext`, or in a Store's `GetUpdates`, ends when `Shutdown` begins: the connection is closed with 1001 and not admitted, no document stays, nothing is logged as a load failure. An `OpenDocument` load ends with its ctx, or with `ErrServerClosed` at `Shutdown`; an HTTP sync read, with 503. With both load hooks set, the context one is called. The server's documents draw `ClientIDBits`, with a Store and without, after a reload too.
+
 ## [1.68.1] - 2026-12-09
 
 The core is unchanged from 1.68.0; this release is `cmd/yserve/v1.68.1`, which requires it.

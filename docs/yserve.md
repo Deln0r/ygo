@@ -451,6 +451,8 @@ if err := srv.Shutdown(ctx); err != nil {
 
 It refuses new WebSocket and Hocuspocus connections, new keys and HTTP sync requests (503), closes every open WebSocket with 1001, waits for their disconnect hooks (a webhook sends their `disconnect` requests) and for the HTTP sync requests running, then does what `Close` does: seeds, server operations, outboxes, flushes, the Backplane. When ctx ends first it returns, and the rest goes on; a later call returns the result. A final flush that failed is `server.ErrFlushFailed`. `Close` alone still leaves open connections working, for a process that keeps running.
 
+A document load in progress (the Store's, and `OnLoadDocumentContext`, since 1.69.0) ends when Shutdown begins; its connection is refused (1001), its HTTP request answered 503, its `OpenDocument` given `ErrServerClosed`. `OnLoadDocument`, which takes no context, is waited for. For a cluster, `Options.ClientIDBits` (32 to 53) widens the client IDs the server's own writes draw, as yrs's 53-bit ones.
+
 ### Sync over HTTP
 
 Since 1.54.0 `HTTPSyncHandler` serves the server's documents to clients that

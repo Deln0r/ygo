@@ -249,3 +249,36 @@ func TestShutdown_WaiterGivesUp(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestClientIDBits_ServerDocuments: the server's documents draw the
+// configured width, with a Store and without, and again after a reload.
+func TestClientIDBits_ServerDocuments(t *testing.T) {
+	for _, withStore := range []bool{false, true} {
+		opts := Options{ClientIDBits: 53}
+		if withStore {
+			opts.Store = memstore.New()
+		}
+		s := New(opts)
+		for round := 0; round < 2; round++ { // the second load is a reload
+			d, err := s.OpenDocument(context.Background(), "doc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := d.st.doc.ClientIDBits(); got != 53 {
+				t.Errorf("store=%v round %d: ClientIDBits %d", withStore, round, got)
+			}
+			d.Close()
+			if withStore {
+				_ = s.CloseDocument(context.Background(), "doc", true)
+			}
+		}
+		_ = s.Close(context.Background())
+	}
+	s := New(Options{})
+	d, _ := s.OpenDocument(context.Background(), "doc")
+	if got := d.st.doc.ClientIDBits(); got != 32 {
+		t.Errorf("default ClientIDBits %d", got)
+	}
+	d.Close()
+	_ = s.Close(context.Background())
+}
