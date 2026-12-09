@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-10
+
+One release for three changes to the core API: subdocuments that behave as in yjs, observers on XML nodes and deep observers on texts, and less allocation when encoding (`gomobile/v1.70.0` too).
+
 **Upgrade impact.** Subdocuments now behave as in yjs, which changes what existing code sees: a locally added subdocument is reported loaded, `Map.Get` / `Array.Get` return a subdocument's `*Doc` instead of nil, a removed reference is reported twice and its handle loses its document listeners, `Subdocs()` lists referenced GUIDs only, and subdocument handles have GC on unless the reference says `gc:false`. Deep observers above XML nested in a Map or Array get `*XmlEvent`. Details under Changed.
 
 ### Added
@@ -51,6 +55,7 @@ listed in the core's entries.
 
 ### Fixed
 
+- **gomobile** (`gomobile/v1.70.0`): change events give null for a subdocument, as `GetJSON` does (the core gives its handle from 1.70.0). The module requires core v1.69.0.
 - **`Text.InsertEmbed` and `ApplyDelta` refuse a shared type as an embed** (`ErrSharedTypeEmbed`) instead of storing it as an empty object; `ToDelta` now gives such types for a text a peer wrote, and yjs refuses to integrate a type that is already in a document.
 - **`Text.ToDelta` and `Text.Range` include shared types embedded in the text.** A text holding a type a peer embedded (yjs `insertEmbed(i, new Y.Map())`) counted it in `Length` but left it out of `ToDelta` and `Range`, so the delta of "a", a map, "b" read "ab". The type is now an embed of the delta (`DeltaOp.Embed`, `ChunkEmbed`) as `*Map`, `*Array`, `*Text` or an XML node, as yjs `toDelta` gives it.
 
@@ -3232,6 +3237,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.70.0]: https://github.com/Deln0r/ygo/releases/tag/v1.70.0
 [1.69.0]: https://github.com/Deln0r/ygo/releases/tag/v1.69.0
 [1.68.1]: https://github.com/Deln0r/ygo/releases/tag/v1.68.1
 [1.68.0]: https://github.com/Deln0r/ygo/releases/tag/v1.68.0

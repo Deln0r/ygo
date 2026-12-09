@@ -169,7 +169,9 @@ func TestJSON_SubdocumentsAreNullInEvents(t *testing.T) {
 	mc := &mapChanges{}
 	dm.Map("m").ObserveChanges(mc)
 	apply(dm, updates["overwrite-a-key"]...) // m.set("k", Doc), then m.set("k", another Doc)
-	if len(mc.got) != 2 || mc.got[1] != `{"k":{"action":"update","oldValue":null}}` {
+	// A core before 1.70.0 gives no old value for a subdocument (the key
+	// is left out); 1.70.0 gives its handle, which reads as null.
+	if len(mc.got) != 2 || (mc.got[1] != `{"k":{"action":"update","oldValue":null}}` && mc.got[1] != `{"k":{"action":"update"}}`) {
 		t.Errorf("map events %q, want the update's oldValue null", mc.got)
 	}
 }
