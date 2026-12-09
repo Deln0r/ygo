@@ -282,3 +282,34 @@ func TestClientIDBits_ServerDocuments(t *testing.T) {
 	d.Close()
 	_ = s.Close(context.Background())
 }
+
+// TestClientIDBits_AfterACollision: an update from another writer with the
+// server document's client ID makes its next write draw a new ID, of the
+// configured width.
+func TestClientIDBits_AfterACollision(t *testing.T) {
+	s := New(Options{ClientIDBits: 53})
+	defer s.Close(context.Background())
+	d, err := s.OpenDocument(context.Background(), "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	taken := d.st.doc.ClientID()
+	other := doc.NewDocWithOptions(doc.Options{ClientID: taken})
+	txn := other.WriteTxn()
+	types.NewArray(txn.GetOrCreateBranch("items")).Push(txn, "theirs")
+	txn.Commit()
+	if err := d.ApplyUpdate(context.Background(), encoding.EncodeStateAsUpdate(other)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Apply(context.Background(), func(txn *doc.TransactionMut) error {
+		types.NewArray(txn.GetOrCreateBranch("items")).Push(txn, "ours")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := d.st.doc.ClientID()
+	if now == taken || d.st.doc.ClientIDBits() != 53 || now >= 1<<53 {
+		t.Errorf("after a collision: ID %d (was %d), width %d", now, taken, d.st.doc.ClientIDBits())
+	}
+}

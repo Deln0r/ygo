@@ -92,3 +92,38 @@ func jsonUint(c uint64) string {
 	b, _ := json.Marshal(c)
 	return string(b)
 }
+
+// waitingStruct is the second item of client c, whose first is missing.
+func waitingStruct(t *testing.T, c uint64) []byte {
+	t.Helper()
+	return waitingUpdates(t, c, 1)[0]
+}
+
+// waitingDelete is a deletion of client c's item, which the receiver
+// never got.
+func waitingDelete(t *testing.T, c uint64) []byte {
+	t.Helper()
+	return waitingUpdates(t, 1, c)[1]
+}
+
+// TestPending_CountsAndOrder: two waiting structs (clients 10 and 2) and
+// one waiting deletion give unequal counts and the clients ascending as
+// numbers ("2" before "10"); a deletion alone gives no client.
+func TestPending_CountsAndOrder(t *testing.T) {
+	d := gomobile.NewDoc()
+	for _, u := range [][]byte{waitingStruct(t, 10), waitingStruct(t, 2), waitingDelete(t, 9)} {
+		if err := d.ApplyUpdate(u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := string(d.PendingJSON()); got != `{"structs":2,"deleteRanges":1,"missingFor":["2","10"]}` {
+		t.Errorf("two structs and a deletion: %s", got)
+	}
+	only := gomobile.NewDoc()
+	if err := only.ApplyUpdate(waitingDelete(t, 9)); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(only.PendingJSON()); got != `{"structs":0,"deleteRanges":1,"missingFor":[]}` {
+		t.Errorf("a deletion alone: %s", got)
+	}
+}

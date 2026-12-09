@@ -12,7 +12,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/memstore"
+	syncpkg "github.com/Deln0r/ygo/internal/sync"
 	"github.com/Deln0r/ygo/server"
 )
 
@@ -193,4 +195,148 @@ func TestNew_ClientIDBitsChecked(t *testing.T) {
 	for _, bits := range []int{0, 32, 53} {
 		_ = server.New(server.Options{ClientIDBits: bits}).Close(context.Background())
 	}
+}
+
+// unsubSpy is a Backplane that counts the subscriptions let go.
+type unsubSpy struct {
+	subs, unsubs atomic.Int32
+}
+
+func (b *unsubSpy) Publish(context.Context, string, []byte) error { return nil }
+func (b *unsubSpy) Subscribe(string, func([]byte)) (func(), error) {
+	b.subs.Add(1)
+	return func() { b.unsubs.Add(1) }, nil
+}
+func (b *unsubSpy) Close() error { return nil }
+
+// TestLoadContext_MoreOutcomes: a seed that fails to apply after Shutdown
+// began is ErrServerClosed too, and Apply's cut load is ErrServerClosed; a
+// load that ignores the cancel and succeeds gives its server operation the
+// document; a cut load lets its Backplane subscription go before Close; an
+// HTTP client that goes away ends its load.
+func TestLoadContext_MoreOutcomes(t *testing.T) {
+	t.Run("bad seed after the cancel", func(t *testing.T) {
+		loading := make(chan struct{})
+		srv := server.New(server.Options{OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+			close(loading)
+			<-ctx.Done()
+			return []byte{0xff}, nil
+		}})
+		got := make(chan error, 1)
+		go func() {
+			_, err := srv.Apply(context.Background(), "doc", func(*doc.TransactionMut) error { return nil })
+			got <- err
+		}()
+		<-loading
+		if err := srv.Shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-got; !errors.Is(err, server.ErrServerClosed) {
+			t.Errorf("Apply: %v", err)
+		}
+	})
+	t.Run("a load that ignores the cancel", func(t *testing.T) {
+		loading := make(chan struct{})
+		srv := server.New(server.Options{OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+			close(loading)
+			<-ctx.Done()
+			return nil, nil
+		}})
+		got := make(chan *server.Document, 1)
+		go func() {
+			d, err := srv.OpenDocument(context.Background(), "doc")
+			if err != nil {
+				t.Error(err)
+			}
+			got <- d
+		}()
+		<-loading
+		done := make(chan error, 1)
+		go func() { done <- srv.Shutdown(context.Background()) }()
+		d := <-got
+		if d == nil {
+			t.Fatal("no document")
+		}
+		d.Close()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the subscription let go", func(t *testing.T) {
+		bp := &unsubSpy{}
+		loading := make(chan struct{})
+		srv := server.New(server.Options{Backplane: bp, OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+			close(loading)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}})
+		got := make(chan error, 1)
+		go func() {
+			_, err := srv.OpenDocument(context.Background(), "doc")
+			got <- err
+		}()
+		<-loading
+		if err := srv.Shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		<-got
+		if bp.subs.Load() != 1 || bp.unsubs.Load() != 1 {
+			t.Errorf("%d subscriptions, %d let go", bp.subs.Load(), bp.unsubs.Load())
+		}
+	})
+	t.Run("an HTTP client that goes away", func(t *testing.T) {
+		loading := make(chan struct{})
+		ended := make(chan error, 1)
+		srv := server.New(server.Options{OnHTTPRequest: openHTTP, OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+			close(loading)
+			<-ctx.Done()
+			ended <- ctx.Err()
+			return nil, ctx.Err()
+		}})
+		_, syncURL := shutdownServer(t, srv)
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			req, _ := http.NewRequestWithContext(ctx, "GET", syncURL+"doc", nil)
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}()
+		<-loading
+		cancel()
+		select {
+		case err := <-ended:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("the load ended with %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the load did not end when its client went away")
+		}
+	})
+	t.Run("a Hocuspocus key", func(t *testing.T) {
+		loading := make(chan struct{})
+		var connected atomic.Bool
+		srv := server.New(server.Options{
+			OnAuthenticate: func(string, string) error { return nil },
+			OnConnect:      func(string, string, *http.Request) error { connected.Store(true); return nil },
+			OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+				close(loading)
+				<-ctx.Done()
+				return nil, ctx.Err()
+			},
+		})
+		wsURL, _ := shutdownServer(t, srv)
+		c := hpDial(t, wsURL)
+		code := closeCode(c.ws)
+		c.send(t, "k1", syncpkg.EncodeAuthToken("token"))
+		<-loading
+		if err := srv.Shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-code; got != websocket.StatusGoingAway {
+			t.Errorf("the socket closed with %v", got)
+		}
+		if connected.Load() {
+			t.Error("the key was admitted")
+		}
+	})
 }

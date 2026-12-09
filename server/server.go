@@ -263,17 +263,23 @@ type Options struct {
 	// the Store's load's, ends with the caller's: an OpenDocument, Apply or
 	// ApplyUpdate ctx, an HTTP sync request whose client went away (not a
 	// WebSocket client that went away: its handler holds the request until
-	// the load returns). It also ends when Shutdown begins, which refuses
-	// the load's connection (1001), HTTP request (503) or server operation
-	// (ErrServerClosed) without logging a load failure. The load still
-	// runs under the server's document lock, which no context shortens.
+	// the load returns). It also ends when Shutdown begins: a load that
+	// then fails (it returns an error, or a seed that does not apply)
+	// refuses its connection (1001), HTTP request (503) or server operation
+	// (ErrServerClosed) without logging a load failure. A load that
+	// succeeds anyway goes on: its connection is refused at admission, a
+	// server operation gets its document. The context only asks; a hook
+	// that ignores it still holds Shutdown, and the load runs under the
+	// server's document lock, which no context shortens.
 	OnLoadDocumentContext func(ctx context.Context, docName string) ([]byte, error)
 
 	// ClientIDBits is the width of the random client IDs the server's
 	// documents draw (ygo's Options.ClientIDBits): 0 is 32, otherwise 32
-	// to 53, as yrs draws them. The server's own writes, seeds and format
-	// cleanups take these IDs; more bits make instances of a cluster less
-	// likely to draw the same one. New panics on another value.
+	// to 53, as yrs draws them. The IDs the server's documents draw (for
+	// its own writes and format cleanups, and after a collision) take this
+	// width; more bits make instances of a cluster less likely to draw the
+	// same one. A seed (OnLoadDocument, OnSeed) keeps the IDs its producer
+	// wrote. New panics on another value.
 	ClientIDBits int
 
 	// OnSeed, when set, is called once each time a document becomes
@@ -1740,7 +1746,7 @@ func (s *Server) getOrCreateDocLocked(ctx context.Context, docName string) (*doc
 		}
 		if len(seed) > 0 {
 			if err := encoding.ApplyStoredUpdate(d, seed); err != nil {
-				return nil, fmt.Errorf("apply OnLoadDocument seed for %q: %w", docName, err)
+				return nil, failed(fmt.Errorf("apply OnLoadDocument seed for %q: %w", docName, err))
 			}
 		}
 	}
