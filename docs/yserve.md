@@ -598,12 +598,16 @@ curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/te
   is not available in this binary: embed the `server` package with a
   backplane, or put a sticky-session load balancer in front and shard
   documents by path.
-- **Graceful shutdown.** On SIGINT/SIGTERM (since 1.68.1) yserve refuses
-  new connections and HTTP sync requests (503), closes the WebSockets
-  still open with 1001 (going away) so clients reconnect elsewhere, waits
-  for their disconnect hooks, and flushes every open document's update log
-  into a single compacted snapshot before exit; all within 10 seconds,
-  after up to 5 for HTTP requests to end.
+- **Graceful shutdown.** On SIGINT/SIGTERM (since 1.68.1) yserve stops
+  accepting connections, closes the WebSockets still open with 1001
+  (going away) so clients reconnect elsewhere, waits for their disconnect
+  hooks, and flushes every open document's update log into a single
+  compacted snapshot before exit. Each step has its own budget: 5 seconds
+  for HTTP requests to end, 10 for the server's `Shutdown`, then
+  `-webhook-close-timeout` for the webhook. A step that runs out exits 1;
+  what it had not finished (a slow close handshake or flush, a disconnect
+  hook still running) may not complete, and its webhook requests may not
+  be sent.
 - **`ygo-server`** is the deprecated former name of this binary; it
   still builds and runs and takes the log flags, but other new flags land
   in yserve only.
