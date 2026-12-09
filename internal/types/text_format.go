@@ -707,9 +707,10 @@ const (
 	// ChunkString is a contiguous run of UTF-8 text from a KindString
 	// item; the value passed to fn is a string.
 	ChunkString ChunkKind = iota
-	// ChunkEmbed is a single embedded value from a KindEmbed item;
-	// the value passed to fn is whatever the embed payload's runtime
-	// type is (typically map[string]any or a primitive Any).
+	// ChunkEmbed is a single embedded value: an embed payload (whatever
+	// its runtime type is, typically map[string]any or a primitive Any),
+	// or a shared type a peer embedded (*Map, *Array, *Text, or an XML
+	// node), as yjs toDelta gives it.
 	ChunkEmbed
 )
 
@@ -749,6 +750,11 @@ func (t *Text) Range(fn func(kind ChunkKind, value any, attrs Attrs) bool) {
 				v = cur.Content.Anys[0]
 			}
 			if !fn(ChunkEmbed, v, copyAttrs(current)) {
+				return
+			}
+		case block.KindType:
+			// A shared type a peer embedded (yjs insertEmbed(i, new Y.Map())).
+			if !fn(ChunkEmbed, extractValue(cur.Content), copyAttrs(current)) {
 				return
 			}
 		}
@@ -867,10 +873,14 @@ func (t *Text) ToDelta() []DeltaOp {
 				delete(current, "ychange")
 			}
 			str.WriteString(cur.Content.Str)
-		case block.KindEmbed:
+		case block.KindEmbed, block.KindType:
+			// A shared type embedded by a peer is an embed of the delta, as
+			// yjs toDelta gives ContentType's type.
 			flush()
 			var v any
-			if len(cur.Content.Anys) > 0 {
+			if cur.Content.Kind == block.KindType {
+				v = extractValue(cur.Content)
+			} else if len(cur.Content.Anys) > 0 {
 				v = cur.Content.Anys[0]
 			}
 			out = append(out, DeltaOp{

@@ -80,16 +80,25 @@ func storeStream(bs *store.BlockStore, sv store.StateVector) []Block {
 		}
 	}
 	slices.Sort(clients)
+	// Each client's walk starts at the cell holding sv[client]: the cells
+	// before it end at or before that clock, and the remote has them.
+	firsts := make([]int, len(clients))
 	n := 0
-	for _, client := range clients {
-		n += bs.GetClient(client).Len()
+	for i, client := range clients {
+		list := bs.GetClient(client)
+		if from := sv[client]; from > 0 {
+			if j, ok := list.FindPivot(from); ok {
+				firsts[i] = j
+			}
+		}
+		n += list.Len() - firsts[i]
 	}
 	out := make([]Block, 0, n)
 	for i := len(clients) - 1; i >= 0; i-- {
 		client := clients[i]
 		list := bs.GetClient(client)
 		from := sv[client]
-		for j := 0; j < list.Len(); j++ {
+		for j := firsts[i]; j < list.Len(); j++ {
 			cell, ok := list.Get(j)
 			if !ok {
 				continue

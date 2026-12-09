@@ -255,6 +255,12 @@ type ArrayDeltaOp = types.ArrayDeltaOp
 // Quill-style change description. Semantic parity with yjs YTextEvent.
 type TextEvent = types.TextEvent
 
+// XmlEvent is delivered to XmlFragment and XmlElement observers after a
+// transaction that changed the node's children, attributes, or both:
+// Delta for the children, Keys for the attributes, and yjs's raw
+// ChildListChanged / AttributesChanged. Parity with yjs YXmlEvent.
+type XmlEvent = types.XmlEvent
+
 // UndoScope is anything an UndoManager can watch. Every shared-type
 // wrapper (Map, Array, Text, XmlFragment, XmlElement, XmlText)
 // satisfies it via its Branch method.

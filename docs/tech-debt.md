@@ -59,11 +59,10 @@
 
 ## Types layer (Map and beyond)
 
-### Observer subsystem: XML-type events not yet wired
+### Observer subsystem: XML-type events not yet wired (resolved)
 
-- **Where:** `internal/types/event.go`.
-- **What:** `Map.Observe`, `Array.Observe`, `Text.Observe`, and `Map`/`Array.ObserveDeep` are shipped with full YMapEvent / YArrayEvent / YTextEvent parity (cross-checked against captured yjs@13.6.31 output: map add/update/delete + oldValue; array insert/delete/retain with trailing-retain trim; text formatting-aware delta with attribute runs; observeDeep path bubbling with map-key and array-index segments). Events fire on local and remote transactions. gomobile exposes `Text.ObserveChanges` / `Map.ObserveChanges` delivering Quill-style JSON. Still missing: dedicated XmlElement / XmlText events (they are positional branches and currently route to the Array/Text dispatch by TypeRef, which is approximately right but has no XML-specific event shape or test), and `Text.ObserveDeep` (only Map/Array expose ObserveDeep; text rarely nests types).
-- **When to address:** when an XML-tree adopter needs change events, add an XmlEvent shape; add `Text.ObserveDeep` if a nesting use case appears.
+- **Was:** XmlFragment and XmlElement had no `Observe` or `ObserveDeep`, Text had no `ObserveDeep`, and an XML node's change reached a deep observer above it as a MapEvent (attributes) or an ArrayEvent (children), the child change lost when both changed.
+- **Resolved by:** `XmlEvent` (yjs YXmlEvent: child delta, attribute keys, childListChanged, attributesChanged), `Observe`/`ObserveDeep` on XmlFragment and XmlElement, `Text.ObserveDeep`; 7 deep-event scenarios from yjs 13.6.33 and the differential fuzzer observing the XML root. gomobile has no XML listener yet (its own entry).
 
 ### Map.Get value extraction handles only Any/String/Binary
 
@@ -114,11 +113,17 @@
 - **Why deferred:** premature; falls out of the broader storage-layout decision above.
 - **When to address:** with the storage layout benchmark.
 
-### Shared types embedded in a text are invisible to Range and ToDelta
+### Shared types embedded in a text are invisible to Range and ToDelta (resolved)
 
-- **Where:** `Text.Range` / `ToDelta` (`internal/types/text_format.go`).
-- **What:** a shared type inserted into a text (yjs allows a Y.Map as an embed) counts in `Length` but `Range` skips `KindType` items, so `ToDelta` leaves it out: yjs text "ab" with a map embedded at index 1 has length 3 in both, and ygo's delta is "ab" where yjs gives "a", the map, "b" (measured with a yjs 13.6.33 update).
-- **When to address:** with the rich-text insert work.
+- **Was:** a shared type inserted into a text (yjs allows a Y.Map as an embed) counted in `Length` but `Range` skipped `KindType` items, so `ToDelta` left it out: yjs text "ab" with a map embedded at index 1 gives "a", the map, "b", and ygo gave "ab".
+- **Resolved by:** `Range` and `ToDelta` give the type as an embed (`ChunkEmbed`, `DeltaOp.Embed`), as yjs `toDelta`, and `Text.ObserveDeep` reports changes inside it (deep-event fixtures, scenario `text-embedded-types`).
+- **Remaining:** ygo still has no local API to embed a shared type in a text (`InsertEmbed` takes Any values), and `ApplyDelta` does not take a shared type as an embed.
+
+### No XML change listeners in the mobile SDK
+
+- **Where:** `gomobile` (`observe.go`).
+- **What:** the core has `XmlFragment.Observe` / `XmlElement.Observe` and their deep forms (XmlEvent); gomobile offers change listeners for Text, Map and Array only.
+- **When to address:** when a mobile adopter needs XML change events.
 
 ### XmlElement.ToString lower-cases tags without context
 

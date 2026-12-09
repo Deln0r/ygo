@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
@@ -247,7 +247,8 @@ func writeDeleteSetV2(enc *EncoderV2, ds *IdSet) {
 			clients = append(clients, c)
 		}
 	}
-	sort.Slice(clients, func(i, j int) bool { return clients[i] > clients[j] })
+	slices.Sort(clients)
+	slices.Reverse(clients)
 
 	enc.WriteVarUint(uint64(len(clients)))
 	for _, c := range clients {

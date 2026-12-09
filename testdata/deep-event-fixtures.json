@@ -1,0 +1,933 @@
+{
+  "generator": "gen-deep-events.mjs (yjs@13.6.33)",
+  "scenarios": [
+    {
+      "name": "xml-children-and-attributes-in-one-event",
+      "description": "an element whose attributes and children change in one transaction gets one YXmlEvent with both",
+      "local": true,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "p"
+        },
+        {
+          "op": "setAttr",
+          "path": [
+            "x",
+            0
+          ],
+          "key": "class",
+          "value": "a"
+        },
+        {
+          "op": "insertXmlText",
+          "path": [
+            "x",
+            0
+          ],
+          "index": 0
+        },
+        {
+          "op": "insert",
+          "path": [
+            "x",
+            0,
+            0
+          ],
+          "index": 0,
+          "text": "hi"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "p"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "p"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "id",
+            "value": "1"
+          },
+          {
+            "op": "insertElement",
+            "path": [
+              "x",
+              0
+            ],
+            "index": 1,
+            "name": "b"
+          }
+        ],
+        [
+          {
+            "op": "insert",
+            "path": [
+              "x",
+              0,
+              0
+            ],
+            "index": 2,
+            "text": "!"
+          }
+        ],
+        [
+          {
+            "op": "delete",
+            "path": [
+              "x",
+              0
+            ],
+            "index": 1,
+            "length": 1
+          }
+        ],
+        [
+          {
+            "op": "removeAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "class"
+          }
+        ],
+        [
+          {
+            "op": "insertElement",
+            "path": [
+              "x"
+            ],
+            "index": 1,
+            "name": "q"
+          },
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              1
+            ],
+            "key": "k",
+            "value": "v"
+          }
+        ]
+      ],
+      "setup_update": "01040700070101780301702800070005636c6173730177016107000700060400070202686900",
+      "updates": [
+        {
+          "v1": "01020705280007000269640177013187070203016200",
+          "v2": "00010002470102000400032800870603696462020101000103010101020577013100"
+        },
+        {
+          "v1": "01010707840704012100",
+          "v2": "000002470001080001840301210100000001010700"
+        },
+        {
+          "v1": "000107010601",
+          "v2": "0000000000000100000000000107010600"
+        },
+        {
+          "v1": "0001070201010601",
+          "v2": "00000000000001000000000001070201000400"
+        },
+        {
+          "v1": "0102070887070003017128000708016b0177017601070201010601",
+          "v2": "00010002470102001000038700280502716b410001000103010101020877017601070201000400"
+        }
+      ],
+      "expected_local": [
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "--",
+        "deep p [{\"kind\":\"text\",\"path\":[0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"text\",\"path\":[0,0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "--",
+        "observe x {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ],
+      "expected_remote": [
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "--",
+        "deep p [{\"kind\":\"text\",\"path\":[0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"text\",\"path\":[0,0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
+        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "--",
+        "observe x {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
+    },
+    {
+      "name": "xml-attribute-set-and-removed",
+      "description": "an attribute set and removed in one transaction is in attributesChanged, not in keys",
+      "local": true,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "p"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "observe",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "p"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "tmp",
+            "value": "z"
+          },
+          {
+            "op": "removeAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "tmp"
+          }
+        ],
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "a",
+            "value": 1
+          },
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0
+            ],
+            "key": "a",
+            "value": 2
+          }
+        ]
+      ],
+      "setup_update": "010107000701017803017000",
+      "updates": [
+        {
+          "v1": "010107012100070003746d70010107010101",
+          "v2": "000002470001000001210503746d700301000001010101010107010100"
+        },
+        {
+          "v1": "0102070221000700016101a80702017d020107010102",
+          "v2": "000002470102000400032100a8030161010100000241000102027d020107010101"
+        }
+      ],
+      "expected_local": [
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
+      ],
+      "expected_remote": [
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
+        "--",
+        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
+        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
+      ]
+    },
+    {
+      "name": "xml-nested-paths",
+      "description": "deep paths through elements to an XmlText with formatting",
+      "local": true,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "ul"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "x",
+            0
+          ],
+          "index": 0,
+          "name": "li"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "x",
+            0
+          ],
+          "index": 1,
+          "name": "li"
+        },
+        {
+          "op": "insertXmlText",
+          "path": [
+            "x",
+            0,
+            1
+          ],
+          "index": 0
+        },
+        {
+          "op": "insert",
+          "path": [
+            "x",
+            0,
+            1,
+            0
+          ],
+          "index": 0,
+          "text": "abc"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "ul"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x",
+            0,
+            0
+          ],
+          "name": "li0"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "x",
+            0,
+            1,
+            0
+          ],
+          "name": "text"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "format",
+            "path": [
+              "x",
+              0,
+              1,
+              0
+            ],
+            "index": 0,
+            "length": 2,
+            "attrs": {
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0,
+              1
+            ],
+            "key": "data",
+            "value": "x"
+          },
+          {
+            "op": "insert",
+            "path": [
+              "x",
+              0,
+              1,
+              0
+            ],
+            "index": 3,
+            "text": "d"
+          }
+        ],
+        [
+          {
+            "op": "insertElement",
+            "path": [
+              "x",
+              0,
+              0
+            ],
+            "index": 0,
+            "name": "span"
+          }
+        ]
+      ],
+      "setup_update": "01050700070101780302756c0700070003026c6987070103026c690700070206040007030361626300",
+      "updates": [
+        {
+          "v1": "0102070746070404626f6c640474727565c60705070604626f6c64046e756c6c00",
+          "v2": "00020002024702010a020804034600c60b08626f6c64626f6c644400000000010207787e00"
+        },
+        {
+          "v1": "0102070928000702046461746101770178840706016400",
+          "v2": "00000247010204080003280084080564617461640401010000010101020977017800"
+        },
+        {
+          "v1": "0101070b0700070103047370616e00",
+          "v2": "000100024700010200010706047370616e04010001030001010b00"
+        }
+      ],
+      "expected_local": [
+        "--",
+        "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}",
+        "deep ul [{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
+        "--",
+        "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}",
+        "deep ul [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "--",
+        "deep li0 [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ],
+      "expected_remote": [
+        "--",
+        "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}",
+        "deep ul [{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
+        "--",
+        "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}",
+        "deep ul [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "--",
+        "deep li0 [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
+    },
+    {
+      "name": "xml-deleted-subtree",
+      "description": "a subtree edited and deleted in one transaction fires nothing of its own",
+      "local": true,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "a"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "x",
+            0
+          ],
+          "index": 0,
+          "name": "b"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 1,
+          "name": "c"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "a"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "x",
+            0,
+            0
+          ],
+          "name": "b"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              0,
+              0
+            ],
+            "key": "k",
+            "value": "v"
+          },
+          {
+            "op": "insertElement",
+            "path": [
+              "x",
+              0
+            ],
+            "index": 1,
+            "name": "n"
+          },
+          {
+            "op": "delete",
+            "path": [
+              "x"
+            ],
+            "index": 0,
+            "length": 1
+          }
+        ]
+      ],
+      "setup_update": "01030700070101780301610700070003016287070003016300",
+      "updates": [
+        {
+          "v1": "01010703000201070200020302",
+          "v2": "000001070000010001000000010201010301070200010101"
+        }
+      ],
+      "expected_local": [
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ],
+      "expected_remote": [
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
+    },
+    {
+      "name": "xml-sibling-change",
+      "description": "a deep observer on an element does not fire for its sibling",
+      "local": true,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "a"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 1,
+          "name": "b"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "x",
+            0
+          ],
+          "name": "a"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "x",
+              1
+            ],
+            "key": "k",
+            "value": "v"
+          }
+        ],
+        [
+          {
+            "op": "insertElement",
+            "path": [
+              "x",
+              1
+            ],
+            "index": 0,
+            "name": "c"
+          }
+        ]
+      ],
+      "setup_update": "010207000701017803016187070003016200",
+      "updates": [
+        {
+          "v1": "0101070228000701016b0177017600",
+          "v2": "0000024700010200012803016b01010000010101010277017600"
+        },
+        {
+          "v1": "010107030700070103016300",
+          "v2": "000100024700010200010703016301010001030001010300"
+        }
+      ],
+      "expected_local": [
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ],
+      "expected_remote": [
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
+        "--",
+        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
+    },
+    {
+      "name": "text-embedded-types",
+      "description": "Text.observeDeep sees changes inside types embedded in the text, at their UTF-16 index",
+      "local": false,
+      "setup_ops": [
+        {
+          "op": "insert",
+          "path": [
+            "t"
+          ],
+          "index": 0,
+          "text": "a😀b"
+        },
+        {
+          "op": "embedMap",
+          "path": [
+            "t"
+          ],
+          "index": 3
+        },
+        {
+          "op": "embedArray",
+          "path": [
+            "t"
+          ],
+          "index": 4
+        },
+        {
+          "op": "set",
+          "path": [
+            "t",
+            3
+          ],
+          "key": "k",
+          "value": 1
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "t"
+          ],
+          "name": "t"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "t"
+          ],
+          "name": "t"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "t",
+            3
+          ],
+          "name": "embed"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "set",
+            "path": [
+              "t",
+              3
+            ],
+            "key": "k",
+            "value": 2
+          }
+        ],
+        [
+          {
+            "op": "push",
+            "path": [
+              "t",
+              4
+            ],
+            "value": "v"
+          },
+          {
+            "op": "insert",
+            "path": [
+              "t"
+            ],
+            "index": 0,
+            "text": "z"
+          }
+        ],
+        [
+          {
+            "op": "setMap",
+            "path": [
+              "t",
+              4
+            ],
+            "key": "nested"
+          }
+        ],
+        [
+          {
+            "op": "set",
+            "path": [
+              "t",
+              4
+            ],
+            "key": "k",
+            "value": 3
+          },
+          {
+            "op": "delete",
+            "path": [
+              "t"
+            ],
+            "index": 4,
+            "length": 1
+          }
+        ]
+      ],
+      "setup_update": "01050700040101740561f09f98808407020162c70702070301c7070407030028000704016b017d0100",
+      "updates": [
+        {
+          "v1": "01010707a80706017d020107010601",
+          "v2": "0000024700010c0001a80100000001010101077d020107010600"
+        },
+        {
+          "v1": "010207080800070501770176440700017a0107010601",
+          "v2": "0000024701010a01000308004403017a0101000001010102087701760107010600"
+        },
+        {
+          "v1": "0101070a27000704066e6573746564010107010601",
+          "v2": "0000024700010800012708066e657374656406010001010001010a0107010600"
+        },
+        {
+          "v1": "0101070b0001010703040106020a02",
+          "v2": "000001070000010001000000010101010b010703040001010201"
+        }
+      ],
+      "expected_local": [],
+      "expected_remote": [
+        "--",
+        "observe embed {\"kind\":\"map\",\"path\":[],\"keys\":[[\"k\",\"update\",1]]}",
+        "deep t [{\"kind\":\"map\",\"path\":[3],\"keys\":[[\"k\",\"update\",1]]}]",
+        "--",
+        "observe t {\"kind\":\"text\",\"path\":[],\"delta\":[{\"insert\":\"z\"}],\"keys\":[]}",
+        "deep t [{\"kind\":\"text\",\"path\":[],\"delta\":[{\"insert\":\"z\"}],\"keys\":[]},{\"kind\":\"array\",\"path\":[5],\"delta\":[{\"insert\":[\"v\"]}]}]",
+        "--",
+        "observe embed {\"kind\":\"map\",\"path\":[],\"keys\":[[\"nested\",\"add\",null]]}",
+        "deep t [{\"kind\":\"map\",\"path\":[4],\"keys\":[[\"nested\",\"add\",null]]}]",
+        "--",
+        "observe t {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":4},{\"delete\":1}],\"keys\":[]}",
+        "deep t [{\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":4},{\"delete\":1}],\"keys\":[]}]"
+      ]
+    },
+    {
+      "name": "xml-inside-a-map",
+      "description": "XML nested in a map: the map's deep observer gets YXmlEvents for it",
+      "local": false,
+      "setup_ops": [
+        {
+          "op": "setXmlFragment",
+          "path": [
+            "m"
+          ],
+          "key": "doc"
+        },
+        {
+          "op": "insertElement",
+          "path": [
+            "m",
+            "doc"
+          ],
+          "index": 0,
+          "name": "p"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "m"
+          ],
+          "name": "m"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "m",
+              "doc",
+              0
+            ],
+            "key": "k",
+            "value": "v"
+          },
+          {
+            "op": "insertElement",
+            "path": [
+              "m",
+              "doc",
+              0
+            ],
+            "index": 0,
+            "name": "i"
+          }
+        ],
+        [
+          {
+            "op": "delete",
+            "path": [
+              "m",
+              "doc"
+            ],
+            "index": 0,
+            "length": 1
+          }
+        ]
+      ],
+      "setup_update": "010207002701016d03646f63040700070003017000",
+      "updates": [
+        {
+          "v1": "0102070228000701016b017701760700070103016900",
+          "v2": "000100024701020200000328000705026b69410001000103010101020277017600"
+        },
+        {
+          "v1": "000107010103",
+          "v2": "0000000000000100000000000107010102"
+        }
+      ],
+      "expected_local": [],
+      "expected_remote": [
+        "--",
+        "deep m [{\"kind\":\"xml\",\"path\":[\"doc\",0],\"delta\":[{\"insert\":[\"$xml:i\"]}],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"k\"]}]",
+        "--",
+        "deep m [{\"kind\":\"xml\",\"path\":[\"doc\"],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
+    }
+  ]
+}

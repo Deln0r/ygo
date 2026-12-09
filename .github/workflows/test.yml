@@ -555,6 +555,9 @@ jobs:
       - name: regenerate observer fixtures
         working-directory: testdata/gen
         run: node gen-observers.mjs
+      - name: regenerate deep and XML event fixtures
+        working-directory: testdata/gen
+        run: node gen-deep-events.mjs
       - name: regenerate update-event fixtures
         working-directory: testdata/gen
         run: node gen-update-events.mjs

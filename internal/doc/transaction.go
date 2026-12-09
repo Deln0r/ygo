@@ -1,6 +1,8 @@
 package doc
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"sync/atomic"
 
@@ -1130,7 +1132,7 @@ func (t *TransactionMut) deletedRangesOf(client uint64) []clockRange {
 			t.deletedByClient[r.ID.Client] = append(t.deletedByClient[r.ID.Client], clockRange{r.ID.Clock, r.ID.Clock + r.Len})
 		}
 		for c, rs := range t.deletedByClient {
-			sort.Slice(rs, func(i, j int) bool { return rs[i].start < rs[j].start })
+			slices.SortFunc(rs, func(a, b clockRange) int { return cmp.Compare(a.start, b.start) })
 			merged := rs[:1]
 			for _, r := range rs[1:] {
 				if last := &merged[len(merged)-1]; r.start <= last.end {

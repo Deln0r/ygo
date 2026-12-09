@@ -1,9 +1,9 @@
 package encoding
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
-	"sort"
 
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
@@ -113,7 +113,7 @@ func diffRuns(bs *store.BlockStore, remoteSV store.StateVector) []clientRun {
 		}
 		runs = append(runs, clientRun{client: c, clock: clock, list: list, idx: idx})
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].client > runs[j].client })
+	slices.SortFunc(runs, func(a, b clientRun) int { return cmp.Compare(b.client, a.client) })
 	return runs
 }
 
@@ -257,26 +257,44 @@ func encodeID(buf []byte, id block.ID) []byte {
 // buildDeleteSetFromStore produces the wire DeleteSet by scanning
 // every cell (Items and GC alike) and recording deleted ID ranges.
 //
-// Mirrors yrs IdSet::from_store (id_set.rs:432-448), simplified.
+// Mirrors yrs IdSet::from_store (id_set.rs:432-448), simplified. One pass
+// per client: a client's cells are in clock order with no gaps, so a
+// deleted cell either continues the range the cell before it ended (that
+// cell was deleted too) or starts a new one. The ranges come out sorted
+// and merged, as Insert would leave them, without a search per cell.
 func buildDeleteSetFromStore(bs *store.BlockStore, sv store.StateVector) *IdSet {
 	ds := NewIdSet()
-	// Iterate clients in deterministic ascending order; IdSet.Insert
-	// keeps per-client ranges sorted regardless.
+	// Clients in ascending order, which is also the order the set
+	// records them in (IdSet.order).
 	clients := make([]uint64, 0, len(sv))
 	for c := range sv {
 		clients = append(clients, c)
 	}
-	sort.Slice(clients, func(i, j int) bool { return clients[i] < clients[j] })
+	slices.Sort(clients)
 	for _, c := range clients {
 		l := bs.GetClient(c)
 		if l == nil {
 			continue
 		}
+		var ranges []Range
 		for i := 0; i < l.Len(); i++ {
 			cell, _ := l.Get(i)
-			if cell.IsDeleted() {
-				ds.Insert(c, cell.ClockStart(), cell.Len())
+			if !cell.IsDeleted() {
+				continue
 			}
+			start, n := cell.ClockStart(), cell.Len()
+			if n == 0 {
+				continue
+			}
+			if k := len(ranges) - 1; k >= 0 && ranges[k].End() == start {
+				ranges[k].Length += n
+				continue
+			}
+			ranges = append(ranges, Range{Start: start, Length: n})
+		}
+		if len(ranges) > 0 {
+			ds.clients[c] = ranges
+			ds.order = append(ds.order, c)
 		}
 	}
 	return ds

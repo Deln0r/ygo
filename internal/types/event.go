@@ -113,7 +113,15 @@ func dispatchEvents(t *doc.TransactionMut) {
 			br.TextMarkers.Clear()
 		}
 		var build func() any
-		if keys := t.ChangedKeys(br); len(keys) > 0 {
+		if isXmlNodeBranch(br) {
+			// An element or fragment gets one event for its children and
+			// attributes, as yjs YXmlFragment._callObserver builds a
+			// YXmlEvent from all the transaction's changed subs.
+			keys, positional := t.ChangedKeys(br), t.PositionalChanged(br)
+			if len(keys) > 0 || positional {
+				build = func() any { return newXmlEvent(t, br, keys, positional) }
+			}
+		} else if keys := t.ChangedKeys(br); len(keys) > 0 {
 			// A text with changed attributes gets a text event too, as
 			// yjs YText._callObserver always builds a YTextEvent.
 			if isTextBranch(br) {
@@ -225,6 +233,13 @@ func eventBranch(ev any) *block.Branch {
 		return e.Target.branch
 	case *TextEvent:
 		return e.Target.branch
+	case *XmlEvent:
+		switch x := e.Target.(type) {
+		case *XmlElement:
+			return x.branch
+		case *XmlFragment:
+			return x.branch
+		}
 	}
 	return nil
 }
@@ -295,6 +310,10 @@ func withPath(ev any, path []any) any {
 		c.Path = path
 		return &c
 	case *TextEvent:
+		c := *e
+		c.Path = path
+		return &c
+	case *XmlEvent:
 		c := *e
 		c.Path = path
 		return &c
@@ -582,7 +601,7 @@ func (t *Text) Observe(fn func(*TextEvent)) func() {
 }
 
 // observeDeep registers a deep observer on a branch and returns an
-// unsubscribe. Shared by Map.ObserveDeep / Array.ObserveDeep.
+// unsubscribe. Shared by every type's ObserveDeep.
 func observeDeep(br *block.Branch, fn func([]any)) func() {
 	return br.AddDeepObserver(fn)
 }

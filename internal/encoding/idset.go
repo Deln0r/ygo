@@ -1,6 +1,8 @@
 package encoding
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 
 	"github.com/Deln0r/ygo/internal/lib0"
@@ -59,7 +61,7 @@ func (s *IdSet) insertAll(client uint64, ranges []Range) {
 	if !known {
 		s.order = append(s.order, client)
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].Start < all[j].Start })
+	slices.SortFunc(all, func(a, b Range) int { return cmp.Compare(a.Start, b.Start) })
 	merged := all[:1]
 	for _, r := range all[1:] {
 		last := &merged[len(merged)-1]
@@ -171,7 +173,7 @@ func (s *IdSet) Iterate(fn func(client uint64, ranges []Range)) {
 	for c := range s.clients {
 		clients = append(clients, c)
 	}
-	sort.Slice(clients, func(i, j int) bool { return clients[i] < clients[j] })
+	slices.Sort(clients)
 	for _, c := range clients {
 		fn(c, s.clients[c])
 	}
@@ -214,7 +216,8 @@ func (s *IdSet) Encode(buf []byte) []byte {
 	for c := range s.clients {
 		clients = append(clients, c)
 	}
-	sort.Slice(clients, func(i, j int) bool { return clients[i] > clients[j] })
+	slices.Sort(clients)
+	slices.Reverse(clients)
 
 	buf = lib0.WriteVarUint(buf, uint64(len(clients)))
 	for _, c := range clients {

@@ -21,6 +21,27 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **Observers on XML nodes and deep observers on texts, as yjs.** `XmlFragment.Observe` / `XmlElement.Observe` take an `XmlEvent` (yjs YXmlEvent): `Delta` for the child list (children as `*XmlElement` / `*XmlText`), `Keys` for the attributes whose value changed, and yjs's raw `ChildListChanged` and `AttributesChanged` (an attribute set and removed in one transaction is in `AttributesChanged`, not in `Keys`). A transaction that changes an element's children and attributes gives one event with both. `XmlFragment.ObserveDeep` / `XmlElement.ObserveDeep` get the events of the node and everything under it, with paths, as y-prosemirror observes its fragment. `Text.ObserveDeep` (and `XmlText.ObserveDeep`) get the events of shared types a peer embedded in the text (`ytext.insertEmbed(i, new Y.Map())`), their path segment being the embed's UTF-16 index. 7 scenarios from yjs 13.6.33 (`testdata/deep-event-fixtures.json`), each checked on a writer replaying the edits and on a receiver applying the updates as V1 and V2; the differential fuzzer observes the XML root too.
+
+### Changed
+
+- **XML nested in a Map or Array reaches deep observers as `*XmlEvent`.** A deep observer on a Map or Array holding an XmlFragment or XmlElement (only a peer can nest one: ygo has no local API for it) received a `*MapEvent` for an attribute change of that node and an `*ArrayEvent` for a child change, and when both changed in one transaction the child change was lost. It now receives one `*XmlEvent`, as yjs gives a YXmlEvent. A type switch on the events adds a case:
+
+  ```go
+  case *ygo.XmlEvent:
+  	// e.Keys (attributes), e.Delta (children), e.Path
+  ```
+
+### Fixed
+
+- **`Text.ToDelta` and `Text.Range` include shared types embedded in the text.** A text holding a type a peer embedded (yjs `insertEmbed(i, new Y.Map())`) counted it in `Length` but left it out of `ToDelta` and `Range`, so the delta of "a", a map, "b" read "ab". The type is now an embed of the delta (`DeltaOp.Embed`, `ChunkEmbed`) as `*Map`, `*Array`, `*Text` or an XML node, as yjs `toDelta` gives it.
+
+### Performance
+
+- **Encoding sorts with `slices` and builds the full-state delete set in one pass.** The delete set of `EncodeStateAsUpdate`, `EncodeDiff` and snapshots is built by walking each client's cells once (a deleted cell continues the previous range or starts one) instead of an `IdSet.Insert` per deleted cell, the client and range sorts of the encoders use `slices.Sort`/`SortFunc` instead of `sort.Slice`, and the encoder of a document with updates waiting starts each client's walk at the cell holding the remote's clock. Bytes are unchanged.
+
 ## [1.69.0] - 2026-12-09
 
 One release for three changes: a load `Shutdown` can stop, the server's client ID width, and the mobile SDK's view of what a document cannot integrate yet (`gomobile/v1.69.0`).

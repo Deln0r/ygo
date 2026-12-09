@@ -313,6 +313,19 @@ export function run(s) {
               if (d.delete !== undefined) return { delete: d.delete };
               return { retain: d.retain };
             }));
+          } else if (e instanceof Y.YXmlEvent) {
+            o.kind = "xml";
+            const keys = Array.from(e.changes.keys.entries()).sort((a, b) => byCodePoint(a[0], b[0]));
+            o.change = JSON.stringify({
+              attrs: Array.from(e.attributesChanged).sort(byCodePoint),
+              children: e.childListChanged,
+              delta: e.changes.delta.map((d) => {
+                if (d.insert !== undefined) return { insert: d.insert.map(eventValue) };
+                if (d.delete !== undefined) return { delete: d.delete };
+                return { retain: d.retain };
+              }),
+              keys: keys.map(([key, c]) => canon(c.action === "add" ? { key, action: c.action } : { key, action: c.action, old: eventValue(c.oldValue) })),
+            });
           } else o.kind = String(e.constructor && e.constructor.name);
           cur.obs.push(o);
         }
@@ -320,6 +333,8 @@ export function run(s) {
       p.a.observeDeep((evs) => rec("a", evs));
       p.m.observeDeep((evs) => rec("m", evs));
       p.t.observe((e) => rec("t", [e]));
+      p.x.observeDeep((evs) => rec("x", evs));
+      p.x.observe((e) => rec("xs", [e]));
     }
     return p;
   });

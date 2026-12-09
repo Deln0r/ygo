@@ -886,8 +886,8 @@ func xmlView(n any) any {
 	return nil
 }
 
-// observe puts deep observers on peer i's array and map and an observer on
-// its text (ygo's XML types have none).
+// observe puts deep observers on peer i's array, map and XML fragment and
+// shallow ones on its text and XML fragment.
 func (r *runner) observe(i int, p *peer) {
 	rec := func(root string, evs []any) {
 		if r.cur == nil {
@@ -903,6 +903,8 @@ func (r *runner) observe(i int, p *peer) {
 				o.Path, o.Kind, o.Change = pathJSON(e.Path), "array", arrayChange(e.Delta)
 			case *ygo.TextEvent:
 				o.Path, o.Kind, o.Change = pathJSON(e.Path), "text", textChange(e.ReadDelta())
+			case *ygo.XmlEvent:
+				o.Path, o.Kind, o.Change = pathJSON(e.Path), "xml", xmlChange(e)
 			default:
 				o.Kind = fmt.Sprintf("%T", ev)
 			}
@@ -912,6 +914,24 @@ func (r *runner) observe(i int, p *peer) {
 	p.a.ObserveDeep(func(evs []any) { rec("a", evs) })
 	p.m.ObserveDeep(func(evs []any) { rec("m", evs) })
 	p.t.Observe(func(e *ygo.TextEvent) { rec("t", []any{e}) })
+	p.x.ObserveDeep(func(evs []any) { rec("x", evs) })
+	p.x.Observe(func(e *ygo.XmlEvent) { rec("xs", []any{e}) })
+}
+
+// xmlChange is an XmlEvent as the JS side writes a YXmlEvent: the touched
+// attributes, whether the child list changed, the child delta and the
+// attribute keys.
+func xmlChange(e *ygo.XmlEvent) string {
+	attrs := make([]string, 0, len(e.AttributesChanged))
+	for k := range e.AttributesChanged {
+		attrs = append(attrs, k)
+	}
+	sort.Strings(attrs)
+	list := make([]any, len(attrs))
+	for i, a := range attrs {
+		list[i] = a
+	}
+	return string(anyval.AppendStringify(nil, map[string]any{"attrs": list, "children": e.ChildListChanged, "delta": arrayChangeList(e.Delta), "keys": mapChangeList(e.Keys)}))
 }
 
 func pathJSON(path []any) string {
@@ -958,6 +978,10 @@ func eventValue(v any) any {
 }
 
 func mapChange(keys map[string]ygo.KeyChange) string {
+	return string(anyval.AppendStringify(nil, mapChangeList(keys)))
+}
+
+func mapChangeList(keys map[string]ygo.KeyChange) []any {
 	names := make([]string, 0, len(keys))
 	for k := range keys {
 		names = append(names, k)
@@ -972,10 +996,14 @@ func mapChange(keys map[string]ygo.KeyChange) string {
 		}
 		out[i] = e
 	}
-	return string(anyval.AppendStringify(nil, out))
+	return out
 }
 
 func arrayChange(delta []ygo.ArrayDeltaOp) string {
+	return string(anyval.AppendStringify(nil, arrayChangeList(delta)))
+}
+
+func arrayChangeList(delta []ygo.ArrayDeltaOp) []any {
 	out := make([]any, 0, len(delta))
 	for _, d := range delta {
 		switch {
@@ -991,7 +1019,7 @@ func arrayChange(delta []ygo.ArrayDeltaOp) string {
 			out = append(out, map[string]any{"retain": int64(d.Retain)})
 		}
 	}
-	return string(anyval.AppendStringify(nil, out))
+	return out
 }
 
 func textChange(delta []ygo.DeltaOp) string {
