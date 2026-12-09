@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/Deln0r/ygo/internal/anyval"
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/store"
 )
@@ -65,6 +66,29 @@ type Options struct {
 	// random GUID is generated. Two Docs sharing a GUID are treated as
 	// the same logical (sub)document.
 	GUID string
+
+	// AutoLoad is yjs's autoLoad: a reference to this document, once it
+	// is a subdocument, asks every peer that receives it to load it.
+	AutoLoad bool
+
+	// Meta is yjs's meta: any lib0-encodable value written in the
+	// reference to this document, which every peer's handle reads back
+	// (Doc.Meta). nil is yjs's null and is not written.
+	// NewDocWithOptions panics with ErrUnsupportedValue for a value lib0
+	// cannot encode.
+	Meta any
+
+	// CollectionID is yjs's collectionid, for providers that group
+	// documents. "" means none (yjs null): a subdocument without one takes
+	// its parent's when its reference is added. It is not written in the
+	// reference.
+	CollectionID string
+
+	// DeferLoad is yjs's shouldLoad: false. A document is otherwise
+	// marked to load (Doc.ShouldLoad) from the start, as a new yjs Doc
+	// is, so inserting it as a subdocument reports it loaded; with
+	// DeferLoad that waits for Doc.Load.
+	DeferLoad bool
 }
 
 // Doc is a single CRDT replica. Construct with NewDoc.
@@ -88,23 +112,55 @@ type Doc struct {
 	mu           sync.RWMutex
 	rootBranches map[string]*block.Branch
 
-	// subdocs maps a subdocument GUID to its in-memory Doc handle, so
-	// repeated lookups of the same nested document return one
-	// instance. Populated when a ContentDoc is created locally or
-	// surfaced from a decoded update.
-	//
-	// Guarded by its own subdocsMu, NOT the doc write lock: SetDoc
-	// registers a subdoc from inside a write transaction (which holds
-	// d.mu), so reusing d.mu here would deadlock. The registry is an
-	// independent concern from the block store.
-	subdocs   map[string]*Doc
+	// subdocsMu guards the subdocument state below: the registry of this
+	// document's subdocuments (subdocList, subdocCache) and this
+	// document's own state as a subdocument (shouldLoad, requested,
+	// owner, item, destroyed, collection). It is not the doc lock, which a
+	// transaction holds while it integrates a reference. Lock order:
+	// a parent's mu, then a handle's subdocsMu; a parent's followMu is
+	// never taken while a handle's subdocsMu is held.
 	subdocsMu sync.Mutex
+	// subdocList holds the handles of the subdocuments referenced from
+	// this document, in the order yjs's doc.subdocs Set gets them (added
+	// at the end of the transaction that integrated the reference,
+	// removed at the end of the one that deleted it).
+	subdocList []*Doc
+	// subdocCache holds the handles Subdoc made for GUIDs no reference
+	// held at the time; they are never attached.
+	subdocCache map[string]*Doc
 
-	// shouldLoad reports whether this (sub)document's content should be
-	// loaded/synced. Set by Load or by the autoLoad option on the
-	// referencing ContentDoc. Drives the subdocsLoaded set. Guarded by
-	// subdocsMu.
+	// shouldLoad is yjs's shouldLoad: true for a document made by
+	// NewDocWithOptions without DeferLoad, and for a subdocument handle
+	// when its reference asks for autoLoad or someone called Load.
 	shouldLoad bool
+	// requested is set when a Load decided to report this subdocument to
+	// its parent, so concurrent Loads report it once.
+	requested bool
+	// autoLoad, meta and metaOrder are the subdocument options written in
+	// a reference to this document (yjs autoLoad and meta).
+	autoLoad  bool
+	meta      any
+	metaOrder *block.KeyOrder
+	// collection is yjs's collectionid; hasCollection is false for null.
+	collection    string
+	hasCollection bool
+	// owner and item are the parent document and the reference item this
+	// handle is attached to (yjs doc._item); nil when the handle is not a
+	// subdocument or was destroyed.
+	owner *Doc
+	item  *block.Item
+	// destroyed is set when the reference was removed and its handle
+	// destroyed (yjs doc.isDestroyed).
+	destroyed bool
+
+	// Load state, guarded by followMu: the write transaction whose body
+	// is open (bodyTxn), the transaction whose commit is delivering
+	// (delivering), the Loads to report after the commit's follow-ups
+	// (endLoads), and the Loads waiting for the lock (lateLoads).
+	bodyTxn    *TransactionMut
+	delivering *TransactionMut
+	endLoads   []*Doc
+	lateLoads  []*Doc
 
 	// pendingState is an opaque pointer the encoding layer uses to
 	// store a *encoding.Pending value (queued blocks and delete-set
@@ -413,13 +469,24 @@ func NewDocWithOptions(opts Options) *Doc {
 	if guid == "" {
 		guid = newGUID()
 	}
+	var meta any
+	if opts.Meta != nil {
+		if err := anyval.CheckWritable(opts.Meta); err != nil {
+			panic(fmt.Errorf("ygo: Options.Meta: %w", err))
+		}
+		meta = anyval.Valid(opts.Meta)
+	}
 	d := &Doc{
-		guid:         guid,
-		store:        store.NewBlockStore(),
-		gc:           !opts.DisableGC,
-		rootBranches: map[string]*block.Branch{},
-		subdocs:      map[string]*Doc{},
-		clientIDBits: bits,
+		guid:          guid,
+		store:         store.NewBlockStore(),
+		gc:            !opts.DisableGC,
+		rootBranches:  map[string]*block.Branch{},
+		clientIDBits:  bits,
+		shouldLoad:    !opts.DeferLoad,
+		autoLoad:      opts.AutoLoad,
+		meta:          meta,
+		collection:    opts.CollectionID,
+		hasCollection: opts.CollectionID != "",
 	}
 	d.clientID.Store(cid)
 	return d
@@ -443,138 +510,6 @@ func newGUID() string {
 
 // GUID returns the document's stable string identity.
 func (d *Doc) GUID() string { return d.guid }
-
-// Subdoc returns the in-memory handle for the subdocument with the
-// given GUID, creating and registering one (GC disabled, matching
-// subdoc semantics) on first access. Safe for concurrent use.
-func (d *Doc) Subdoc(guid string) *Doc {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	if d.subdocs == nil {
-		d.subdocs = map[string]*Doc{}
-	}
-	if sub, ok := d.subdocs[guid]; ok {
-		return sub
-	}
-	sub := NewDocWithOptions(Options{GUID: guid, DisableGC: true, ClientIDBits: d.clientIDBits})
-	d.subdocs[guid] = sub
-	return sub
-}
-
-// LookupSubdoc returns the subdocument registered under guid, without
-// creating one. Safe for concurrent use.
-func (d *Doc) LookupSubdoc(guid string) (*Doc, bool) {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	sub, ok := d.subdocs[guid]
-	return sub, ok
-}
-
-// PutSubdoc registers an existing Doc as a subdocument under its GUID,
-// so later Subdoc / GetDoc lookups return the same instance. A no-op if
-// a different instance is already registered for that GUID.
-func (d *Doc) PutSubdoc(sub *Doc) {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	if d.subdocs == nil {
-		d.subdocs = map[string]*Doc{}
-	}
-	if _, ok := d.subdocs[sub.guid]; !ok {
-		d.subdocs[sub.guid] = sub
-	}
-}
-
-// RemoveSubdoc drops the in-memory handle for the subdocument with the
-// given GUID from the registry, so later Subdoc / GetDoc lookups no
-// longer return a stale instance. Called when a ContentDoc reference is
-// tombstoned. A no-op if no handle is registered. Safe for concurrent
-// use. CRDT state is unaffected; this only releases the cached handle.
-func (d *Doc) RemoveSubdoc(guid string) {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	delete(d.subdocs, guid)
-}
-
-// SubdocsEvent carries the subdocument lifecycle changes observed in a
-// single transaction: the GUIDs added (a ContentDoc surfaced), removed
-// (its reference was tombstoned), and loaded (autoLoad or an explicit
-// Load). Mirrors yjs's "subdocs" event payload.
-type SubdocsEvent struct {
-	Added   []string
-	Removed []string
-	Loaded  []string
-}
-
-// registeredSubdocs gives each OnSubdocs registration a stable identity
-// for unsubscribe.
-type registeredSubdocs struct {
-	fn func(SubdocsEvent)
-}
-
-// OnSubdocs registers fn to fire after any transaction that changed the
-// document's subdocuments. Returns an unsubscribe function. A sync
-// provider uses this to learn which nested documents to start or stop
-// syncing. It fires at the end of the commit, after garbage collection
-// and the update handlers, where yjs emits 'subdocs'; the write lock is
-// still held.
-func (d *Doc) OnSubdocs(fn func(SubdocsEvent)) func() {
-	h := &registeredSubdocs{fn: fn}
-	d.handlersMu.Lock()
-	d.subdocsHandlers = append(d.subdocsHandlers, h)
-	d.handlersMu.Unlock()
-	return func() {
-		d.handlersMu.Lock()
-		defer d.handlersMu.Unlock()
-		for i, r := range d.subdocsHandlers {
-			if r == h {
-				d.subdocsHandlers = append(d.subdocsHandlers[:i], d.subdocsHandlers[i+1:]...)
-				return
-			}
-		}
-	}
-}
-
-// fireSubdocsHandlers runs the OnSubdocs handlers, from a snapshot, when
-// the transaction changed the document's subdocuments.
-func (d *Doc) fireSubdocsHandlers(t *TransactionMut) {
-	if len(t.subdocsAdded) == 0 && len(t.subdocsRemoved) == 0 && len(t.subdocsLoaded) == 0 {
-		return
-	}
-	d.handlersMu.Lock()
-	handlers := append([]*registeredSubdocs(nil), d.subdocsHandlers...)
-	d.handlersMu.Unlock()
-	ev := SubdocsEvent{Added: t.subdocsAdded, Removed: t.subdocsRemoved, Loaded: t.subdocsLoaded}
-	for _, h := range handlers {
-		RunCallback(t, func() { h.fn(ev) })
-	}
-}
-
-// Load marks this subdocument to be loaded. A provider watching the
-// parent's transactions sees the GUID in SubdocsLoaded and can then
-// fetch and apply the subdocument's own update stream. Idempotent.
-func (d *Doc) Load() {
-	d.subdocsMu.Lock()
-	d.shouldLoad = true
-	d.subdocsMu.Unlock()
-}
-
-// ShouldLoad reports whether this (sub)document is marked to load.
-func (d *Doc) ShouldLoad() bool {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	return d.shouldLoad
-}
-
-// Subdocs returns the GUIDs of all registered subdocuments.
-func (d *Doc) Subdocs() []string {
-	d.subdocsMu.Lock()
-	defer d.subdocsMu.Unlock()
-	out := make([]string, 0, len(d.subdocs))
-	for g := range d.subdocs {
-		out = append(out, g)
-	}
-	return out
-}
 
 // ClientID returns the per-replica identifier, the Client field of every
 // ID this replica produces. It changes when an update made elsewhere
@@ -611,12 +546,13 @@ func (d *Doc) GC() bool { return d.gc }
 //	txn.Commit()
 func (d *Doc) Branch(name string) *block.Branch {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	if b, ok := d.rootBranches[name]; ok {
-		return b
+	b, ok := d.rootBranches[name]
+	if !ok {
+		b = &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
+		d.rootBranches[name] = b
 	}
-	b := &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
-	d.rootBranches[name] = b
+	d.mu.Unlock()
+	d.releaseDrain()
 	return b
 }
 
@@ -627,14 +563,17 @@ func (d *Doc) Branch(name string) *block.Branch {
 // transaction on this document; TransactionMut.GetOrCreateBranch is the
 // form for that.
 func (d *Doc) WithRoot(name string, fn func(*block.Branch)) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	b, ok := d.rootBranches[name]
-	if !ok {
-		b = &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
-		d.rootBranches[name] = b
-	}
-	fn(b)
+	func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		b, ok := d.rootBranches[name]
+		if !ok {
+			b = &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
+			d.rootBranches[name] = b
+		}
+		fn(b)
+	}()
+	d.releaseDrain()
 }
 
 // newClientID returns a random client ID in [1, 2^bits-1]. With 32 bits,

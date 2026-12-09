@@ -928,6 +928,168 @@
         "--",
         "deep m [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[\"doc\"],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
+    },
+    {
+      "name": "xml-inside-an-array",
+      "description": "XML elements a peer put in an array: the array's deep observer gets YXmlEvents for them, reached by index",
+      "local": false,
+      "setup_ops": [
+        {
+          "op": "pushElement",
+          "path": [
+            "a"
+          ],
+          "name": "p"
+        },
+        {
+          "op": "pushElement",
+          "path": [
+            "a"
+          ],
+          "name": "q"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "deep",
+          "path": [
+            "a"
+          ],
+          "name": "a"
+        },
+        {
+          "kind": "observe",
+          "path": [
+            "a",
+            1
+          ],
+          "name": "q"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "setAttr",
+            "path": [
+              "a",
+              1
+            ],
+            "key": "k",
+            "value": "v"
+          },
+          {
+            "op": "insertElement",
+            "path": [
+              "a",
+              1
+            ],
+            "index": 0,
+            "name": "i"
+          }
+        ],
+        [
+          {
+            "op": "delete",
+            "path": [
+              "a"
+            ],
+            "index": 0,
+            "length": 1
+          }
+        ]
+      ],
+      "setup_update": "010207000701016103017087070003017100",
+      "updates": [
+        {
+          "v1": "0102070228000701016b017701760700070103016900",
+          "v2": "000100024701020200000328000705026b69410001000103010101020277017600"
+        },
+        {
+          "v1": "000107010001",
+          "v2": "0000000000000100000000000107010000"
+        }
+      ],
+      "expected_local": [],
+      "expected_remote": [
+        "--",
+        "observe q {\"kind\":\"xml\",\"target\":\"$xml:q\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:i\"]}],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"k\"]}",
+        "deep a [{\"kind\":\"xml\",\"target\":\"$xml:q\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:i\"]}],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"k\"]}]",
+        "--",
+        "deep a [{\"kind\":\"array\",\"path\":[],\"delta\":[{\"delete\":1}]}]"
+      ]
+    },
+    {
+      "name": "subdocument-in-a-fragment",
+      "description": "a subdocument a peer inserted as a fragment's child is the Doc in the child delta",
+      "local": false,
+      "setup_ops": [
+        {
+          "op": "insertElement",
+          "path": [
+            "x"
+          ],
+          "index": 0,
+          "name": "p"
+        }
+      ],
+      "observers": [
+        {
+          "kind": "observe",
+          "path": [
+            "x"
+          ],
+          "name": "x"
+        },
+        {
+          "kind": "deep",
+          "path": [
+            "x"
+          ],
+          "name": "xd"
+        }
+      ],
+      "txns": [
+        [
+          {
+            "op": "insertDoc",
+            "path": [
+              "x"
+            ],
+            "index": 1,
+            "guid": "child-doc"
+          }
+        ],
+        [
+          {
+            "op": "delete",
+            "path": [
+              "x"
+            ],
+            "index": 1,
+            "length": 1
+          }
+        ]
+      ],
+      "setup_update": "010107000701017803017000",
+      "updates": [
+        {
+          "v1": "01010701890700096368696c642d646f63760000",
+          "v2": "000002470001000001890b096368696c642d646f6309000000010101760000"
+        },
+        {
+          "v1": "000107010101",
+          "v2": "0000000000000100000000000107010100"
+        }
+      ],
+      "expected_local": [],
+      "expected_remote": [
+        "--",
+        "observe x {\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$doc:child-doc\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep xd [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$doc:child-doc\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "--",
+        "observe x {\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep xd [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+      ]
     }
   ]
 }

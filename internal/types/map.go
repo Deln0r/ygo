@@ -211,83 +211,59 @@ func (m *Map) SetText(txn *doc.TransactionMut, key string) *Text {
 	return &Text{branch: inner}
 }
 
-// setNested is the shared scaffolding for SetMap/SetArray/SetText:
-// build an Item with KindType content and the supplied Branch,
-// chain off the existing tail at this key (Origin = left.LastID()),
-// push to store, integrate. The Item.Integrate KindType arm wires
-// SetDoc nests a new subdocument under key and returns its handle. The
-// subdocument carries its own GUID; its content syncs as a separate
-// update stream, while the parent stores only the reference (GUID +
-// options). Mirrors yjs `map.set(key, new Y.Doc())`.
+// SetDoc nests a new subdocument under key and returns its handle: a
+// document with default options (GC on, marked to load, as a new yjs
+// Y.Doc), so the transaction reports it added and loaded. The parent
+// stores only the reference (GUID and options); the subdocument's content
+// syncs as an update stream of its own. Mirrors yjs
+// map.set(key, new Y.Doc()). See SetSubdoc for options.
 func (m *Map) SetDoc(txn *doc.TransactionMut, key string) *doc.Doc {
-	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true, ClientIDBits: txn.Doc().ClientIDBits()})
-	m.setDocRefWithOpts(txn, key, sub.GUID(), map[string]any{})
-	txn.Doc().PutSubdoc(sub)
+	sub := doc.NewDocWithOptions(doc.Options{ClientIDBits: txn.Doc().ClientIDBits()})
+	_ = m.SetSubdoc(txn, key, sub)
 	return sub
 }
 
-// SetDocWithOptions is SetDoc with subdocument options. When autoLoad
-// is true the reference carries the autoLoad flag on the wire, so peers
-// that decode it mark the subdocument to load automatically (it appears
-// in their SubdocsLoaded set).
+// SetDocWithOptions is SetDoc with the autoLoad option: the reference
+// asks every peer that receives it to load the subdocument (it appears in
+// their OnSubdocs Loaded).
 func (m *Map) SetDocWithOptions(txn *doc.TransactionMut, key string, autoLoad bool) *doc.Doc {
-	sub := doc.NewDocWithOptions(doc.Options{DisableGC: true, ClientIDBits: txn.Doc().ClientIDBits()})
-	if autoLoad {
-		sub.Load()
-	}
-	opts := map[string]any{}
-	if autoLoad {
-		opts["autoLoad"] = true
-	}
-	m.setDocRefWithOpts(txn, key, sub.GUID(), opts)
-	txn.Doc().PutSubdoc(sub)
+	sub := doc.NewDocWithOptions(doc.Options{ClientIDBits: txn.Doc().ClientIDBits(), AutoLoad: autoLoad})
+	_ = m.SetSubdoc(txn, key, sub)
 	return sub
 }
 
-// GetDoc returns the subdocument referenced under key within parent d,
-// or (nil, false) if key holds no live subdoc. The returned handle is
-// the registered instance for the referenced GUID (created on first
-// access for subdocs surfaced from a decoded update).
+// SetSubdoc sets key to a reference to sub, which becomes a subdocument of
+// the map's document, as yjs map.set(key, doc): the reference carries
+// sub's GUID and its options (gc:false for DisableGC, AutoLoad, Meta), the
+// transaction reports it added (and loaded unless sub was made with
+// DeferLoad), and at its end sub takes the parent's client ID and, without
+// one, its collection ID. It returns ErrSubdocInUse, changing nothing,
+// when sub is already a reference (here or in another document), was one,
+// or is the parent.
+func (m *Map) SetSubdoc(txn *doc.TransactionMut, key string, sub *doc.Doc) error {
+	if err := txn.Doc().ClaimSubdoc(sub); err != nil {
+		return err
+	}
+	m.set(txn, key, doc.SubdocContent(sub))
+	return nil
+}
+
+// GetDoc returns the subdocument referenced under key, or (nil, false)
+// when key holds no live reference. The handle is the reference's own
+// (Map.Get gives the same); d is not used and stays for compatibility.
 func (m *Map) GetDoc(d *doc.Doc, key string) (*doc.Doc, bool) {
 	item, ok := m.branch.Map[utf16.ValidString(key)]
 	if !ok || item == nil || item.IsDeleted() || item.Content.Kind != block.KindDoc {
 		return nil, false
 	}
-	return d.Subdoc(item.Content.DocGuid), true
+	sub, ok := item.Content.DocHandle.(*doc.Doc)
+	return sub, ok
 }
 
-// setDocRefWithOpts integrates a ContentDoc reference item under key.
-func (m *Map) setDocRefWithOpts(txn *doc.TransactionMut, key, guid string, opts map[string]any) {
-	key = utf16.ValidString(key)
-	clientID := txn.Doc().ClientID()
-	clock := txn.Store().GetClock(clientID)
-
-	var origin *block.ID
-	var left *block.Item
-	if existing, ok := m.branch.Map[key]; ok {
-		left = existing
-		lid := left.LastID()
-		origin = &lid
-	}
-
-	keyCopy := key
-	item := &block.Item{
-		ID:        block.ID{Client: clientID, Clock: clock},
-		Len:       1,
-		Origin:    origin,
-		Left:      left,
-		Content:   block.Content{Kind: block.KindDoc, DocGuid: guid, DocOpts: opts},
-		Parent:    block.Parent{Kind: block.ParentBranch, Branch: m.branch},
-		ParentSub: &keyCopy,
-		Flags:     block.FlagCountable,
-	}
-
-	txn.Store().PushBlock(item)
-	if dropped := item.Integrate(txn, 0); dropped {
-		txn.Delete(item)
-	}
-}
-
+// setNested is the shared scaffolding for SetMap/SetArray/SetText:
+// build an Item with KindType content and the supplied Branch,
+// chain off the existing tail at this key (Origin = left.LastID()),
+// push to store, integrate. The Item.Integrate KindType arm wires
 // Branch.Item back to the Item.
 func (m *Map) setNested(txn *doc.TransactionMut, key string, inner *block.Branch) {
 	key = utf16.ValidString(key)
@@ -324,8 +300,9 @@ func (m *Map) setNested(txn *doc.TransactionMut, key string, inner *block.Branch
 //
 // For KindType the returned wrapper is the right concrete type
 // based on Branch.TypeRef: *Map, *Array, *Text, *XmlElement,
-// *XmlFragment or *XmlText. Returns nil for a subdocument (KindDoc; read
-// it with GetDoc) and for an XmlHook branch.
+// *XmlFragment or *XmlText; for a subdocument reference (KindDoc) its
+// handle, a *doc.Doc, as yjs ContentDoc.getContent gives the Doc. Returns
+// nil for an XmlHook branch.
 func extractValue(c block.Content) any {
 	switch c.Kind {
 	case block.KindAny:
@@ -363,6 +340,10 @@ func extractValue(c block.Content) any {
 			return &XmlFragment{branch: c.Branch}
 		case block.TypeRefXmlText:
 			return &XmlText{Text: Text{branch: c.Branch}}
+		}
+	case block.KindDoc:
+		if sub, ok := c.DocHandle.(*doc.Doc); ok {
+			return sub
 		}
 	}
 	return nil

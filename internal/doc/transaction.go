@@ -43,6 +43,9 @@ func (t *Transaction) Close() {
 	}
 	t.closed = true
 	t.doc.mu.RUnlock()
+	// A subdocument's Load that found the lock taken by this reader runs
+	// now; a panic of its OnSubdocs handlers goes on from here.
+	t.doc.releaseDrain()
 }
 
 // Doc returns the Doc this transaction was created from.
@@ -166,16 +169,14 @@ type TransactionMut struct {
 	beforeState store.StateVector
 	afterState  store.StateVector
 
-	// subdocsAdded / subdocsRemoved / subdocsLoaded accumulate the
-	// subdocument lifecycle changes produced this transaction, surfaced
-	// to observers via the SubdocsAdded / SubdocsRemoved / SubdocsLoaded
-	// accessors. Populated by trackSubdocs in Commit.
-	subdocsAdded   []string
-	subdocsRemoved []string
-	subdocsLoaded  []string
-	// subdocItems are the subdocument items integrated in this
-	// transaction, in integration order (AddedSubdoc).
-	subdocItems []*block.Item
+	// subAdded / subRemoved / subLoaded are yjs's subdocsAdded /
+	// subdocsRemoved / subdocsLoaded Sets: the handles of the references
+	// this transaction integrated, deleted and reports loaded, in the order
+	// they joined (AddedSubdoc, subdocDeleted, Load). Guarded by the doc's
+	// followMu: a Load on another goroutine may add to an open body's.
+	subAdded   []*Doc
+	subRemoved []*Doc
+	subLoaded  []*Doc
 
 	// There is no mergeBlocks list: squashNewBlocks walks every client
 	// whose clock moved in this transaction, from its start state on,
@@ -195,16 +196,29 @@ type TransactionMut struct {
 // "this will hang forever" comment).
 func (d *Doc) WriteTxn() *TransactionMut {
 	d.mu.Lock()
+	return d.openLocked(nil)
+}
+
+// openLocked opens a local write transaction with the write lock held by
+// the caller and marks its body open (a subdocument's Load joins it). If
+// opening panics (work queued while no transaction ran), the lock is
+// released and undo runs before the panic goes on: the transaction never
+// opened, so nothing will commit it.
+func (d *Doc) openLocked(undo func()) *TransactionMut {
 	opened := false
 	defer func() {
-		// Work queued while no transaction ran panicked: the transaction
-		// never opened, so nothing will commit it.
 		if !opened {
 			d.store.RecordSplitsInto(nil)
 			d.mu.Unlock()
+			if undo != nil {
+				undo()
+			}
 		}
 	}()
 	t := d.newLockedTxn()
+	d.followMu.Lock()
+	d.bodyTxn = t
+	d.followMu.Unlock()
 	opened = true
 	return t
 }
@@ -289,8 +303,18 @@ func (t *TransactionMut) Commit() {
 // out of CommitHolding, the lock released.
 func (t *TransactionMut) CommitHolding() (rethrow func()) {
 	rethrow = func() {}
+	if v, ok := t.commitHeld(true); ok {
+		rethrow = func() { panic(v) }
+	}
+	return rethrow
+}
+
+// commitHeld commits t and returns the panic of the last callback that
+// panicked. With drain, the subdocument Loads that found the lock taken
+// run after it is released (Doc.Load), their callbacks' panics after t's.
+func (t *TransactionMut) commitHeld(drain bool) (v any, ok bool) {
 	if t.closed || t.opener != nil {
-		return rethrow
+		return nil, false
 	}
 	t.panics = &callbackPanics{}
 	func() {
@@ -299,11 +323,13 @@ func (t *TransactionMut) CommitHolding() (rethrow func()) {
 		defer t.finishCommit()
 		t.runCommit()
 	}()
-	if t.panics.ok {
-		v := t.panics.v
-		rethrow = func() { panic(v) }
+	v, ok = t.panics.v, t.panics.ok
+	if drain {
+		if dv, dok := t.doc.drainLateLoads(); dok {
+			v, ok = dv, true
+		}
 	}
-	return rethrow
+	return v, ok
 }
 
 // CollectUpdates makes the Commit of t, a transaction opened by WriteTxn,
@@ -335,6 +361,13 @@ func (t *TransactionMut) RequestFormatCleanup() { t.formatCleanup = true }
 // runCommit runs t's lifecycle and then its follow-ups' (see Commit).
 func (t *TransactionMut) runCommit() {
 	d := t.doc
+	// The body is over: a Load from now on reports after the follow-ups.
+	d.followMu.Lock()
+	if d.bodyTxn == t {
+		d.bodyTxn = nil
+	}
+	d.delivering = t
+	d.followMu.Unlock()
 	t.commitLocked()
 	// The follow-ups, in the order they were opened, as yjs cleans up
 	// transactionCleanups: those opened while this transaction's
@@ -345,9 +378,25 @@ func (t *TransactionMut) runCommit() {
 	for {
 		d.followMu.Lock()
 		if len(d.followUps) == 0 {
-			// Delivered under the queue's lock, so a follow-up is either
-			// queued before this point and run, or refused.
+			if len(d.endLoads) > 0 {
+				// A Load called while this commit was delivering: a
+				// transaction of its own, after the other follow-ups.
+				sub := d.endLoads[0]
+				d.endLoads[0] = nil
+				d.endLoads = d.endLoads[1:]
+				f := d.newLockedTxnNoQueue()
+				f.opener = t
+				f.subLoaded = []*Doc{sub}
+				d.followMu.Unlock()
+				d.runQueued(f)
+				f.commitLocked()
+				continue
+			}
+			// Delivered under the queue's lock, so a follow-up or a Load is
+			// either queued before this point and run, or refused (a Load
+			// then waits for the lock).
 			d.followUps = nil
+			d.delivering = nil
 			t.delivered.Store(true)
 			d.followMu.Unlock()
 			break
@@ -372,6 +421,15 @@ func (t *TransactionMut) finishCommit() {
 		f.closed = true
 	}
 	d.followUps = nil
+	if d.bodyTxn == t {
+		d.bodyTxn = nil
+	}
+	if d.delivering == t {
+		d.delivering = nil
+	}
+	// Loads a panic from ygo itself left undelivered wait for the lock.
+	d.lateLoads = append(d.lateLoads, d.endLoads...)
+	d.endLoads = nil
 	t.delivered.Store(true)
 	d.followMu.Unlock()
 	// No transaction is open now: the store records splits into none, so it
@@ -446,9 +504,6 @@ func (t *TransactionMut) commitLocked() {
 	if TypeEventHook != nil {
 		TypeEventHook(t)
 	}
-	// Collect subdocument lifecycle changes (added / removed / loaded)
-	// so observers see them, before handlers fire.
-	t.trackSubdocs()
 	// AfterTransaction handlers fire here, while the write lock is
 	// still held. They observe a finalised TransactionMut state and
 	// must not start a new ReadTxn / WriteTxn on the same doc. The
@@ -491,88 +546,8 @@ func (t *TransactionMut) commitLocked() {
 	// Update events last, as yjs emits 'update' / 'updateV2' after GC
 	// and the struct merge: the bytes describe the final layout.
 	t.doc.fireUpdateHandlers(t)
-	t.doc.fireSubdocsHandlers(t)
+	t.doc.fireSubdocs(t)
 }
-
-// trackSubdocs records the subdocument lifecycle changes this
-// transaction produced: ContentDoc items created this transaction are
-// "added" (and "loaded" when their options carry autoLoad or the
-// subdoc was explicitly loaded), and ContentDoc items tombstoned this
-// transaction are "removed". Mirrors yjs's subdocsAdded / subdocsLoaded
-// / subdocsRemoved sets. Each added subdoc is registered on the doc so
-// the in-memory handle is reachable via Subdoc(guid).
-func (t *TransactionMut) trackSubdocs() {
-	bs := t.doc.store
-	// In the order the items integrated, as yjs fills subdocsAdded from
-	// ContentDoc.integrate. Rebuilding the list from the clients' new
-	// clocks, highest ID first, was right only while no block of an update
-	// waited on another client's: an imported subdocument then integrates
-	// before the one that follows it.
-	for _, it := range t.subdocItems {
-		guid := it.Content.DocGuid
-		// A ContentDoc added and tombstoned in the SAME transaction is a
-		// net no-op: yjs's ContentDoc.delete removes the doc from
-		// subdocsAdded (and never reaches subdocsRemoved) when it was
-		// added this txn. Surface it in neither Added nor Loaded, and
-		// drop the handle SetDoc eagerly registered so the registry does
-		// not retain a cancelled subdoc; the removed-scan below skips it
-		// symmetrically.
-		if it.IsDeleted() {
-			t.doc.RemoveSubdoc(guid)
-			continue
-		}
-		t.subdocsAdded = append(t.subdocsAdded, guid)
-		sub := t.doc.Subdoc(guid) // create + register the handle
-		if optBool(it.Content.DocOpts, "autoLoad") {
-			sub.Load()
-		}
-		if sub.ShouldLoad() {
-			t.subdocsLoaded = append(t.subdocsLoaded, guid)
-		}
-	}
-	for _, id := range t.deletedIDs {
-		it := bs.GetItem(id)
-		if it == nil || it.Content.Kind != block.KindDoc {
-			continue
-		}
-		// Mirror yjs ContentDoc.delete: only report Removed when the
-		// subdoc was NOT added this same transaction. A subdoc created in
-		// a prior transaction has clock < beforeState[client] and so is
-		// correctly still reported; one created this txn falls in
-		// [beforeState, afterState) and cancels out (already excluded from
-		// Added above).
-		before := t.beforeState[id.Client]
-		after := t.afterState[id.Client]
-		if id.Clock >= before && id.Clock < after {
-			continue // added and removed this txn: net no-op
-		}
-		t.subdocsRemoved = append(t.subdocsRemoved, it.Content.DocGuid)
-		// Drop the cached handle so Subdocs / Subdoc / GetDoc stop
-		// returning a stale instance for a now-tombstoned reference.
-		t.doc.RemoveSubdoc(it.Content.DocGuid)
-	}
-}
-
-// optBool reads a boolean option from a ContentDoc options map.
-func optBool(opts map[string]any, key string) bool {
-	if opts == nil {
-		return false
-	}
-	v, _ := opts[key].(bool)
-	return v
-}
-
-// SubdocsAdded returns the GUIDs of subdocuments first surfaced during
-// this transaction (local SetDoc or a decoded remote ContentDoc).
-func (t *TransactionMut) SubdocsAdded() []string { return t.subdocsAdded }
-
-// SubdocsRemoved returns the GUIDs of subdocuments whose reference was
-// tombstoned during this transaction.
-func (t *TransactionMut) SubdocsRemoved() []string { return t.subdocsRemoved }
-
-// SubdocsLoaded returns the GUIDs of subdocuments marked to load during
-// this transaction (autoLoad option or an explicit Load call).
-func (t *TransactionMut) SubdocsLoaded() []string { return t.subdocsLoaded }
 
 // gcDeleted frees the content of items tombstoned during this
 // transaction and merges adjacent deleted runs, matching yjs's
@@ -967,6 +942,9 @@ func (t *TransactionMut) Delete(item *block.Item) {
 	if item.Content.Kind == block.KindType && item.Content.Branch != nil {
 		t.deleteTypeContent(item.Content.Branch)
 	}
+	if item.Content.Kind == block.KindDoc {
+		t.subdocDeleted(item)
+	}
 }
 
 // deleteTypeContent deletes every live item of a shared type whose own
@@ -1172,12 +1150,6 @@ var TypeEventHook func(t *TransactionMut)
 // it in the cleanup transaction Commit then opens, or nil. The types
 // package installs it.
 var FormatCleanupHook func(remote *TransactionMut) func(cleanup *TransactionMut)
-
-// AddedSubdoc implements block.IntegrateContext: it records a
-// subdocument item as it integrates, for trackSubdocs.
-func (t *TransactionMut) AddedSubdoc(item *block.Item) {
-	t.subdocItems = append(t.subdocItems, item)
-}
 
 // GetOrCreateBranch returns the root branch with the given name from
 // the doc's root-branch registry. Used by block.Repair to resolve

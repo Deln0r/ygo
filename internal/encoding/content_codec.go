@@ -123,7 +123,7 @@ func EncodeContent(buf []byte, c block.Content) []byte {
 		// yjs ContentDoc.write. opts is always an object (possibly
 		// empty), never nil, so the Any tag is the object tag.
 		buf = lib0.WriteVarString(buf, c.DocGuid)
-		return EncodeDocOpts(buf, c.DocOpts)
+		return EncodeDocOpts(buf, c.DocOpts, c.DocMetaOrder)
 	default:
 		panic(fmt.Sprintf("encoding.EncodeContent: unsupported kind %d (supported: Any, String, Binary, Deleted, Type, Doc)", c.Kind))
 	}
@@ -240,12 +240,11 @@ func decodeContent(buf []byte, refNum uint8, strs stringMode, t *orderTable) (bl
 			return block.Content{}, buf, err
 		}
 		buf = buf[n:]
-		optsAny, tail, err := decodeAny(buf, strs)
+		optsAny, order, tail, err := decodeAnyOrdered(buf, strs, t, 0)
 		if err != nil {
 			return block.Content{}, buf, err
 		}
-		guid, opts := docOptsAsRead(guid, optsAny)
-		return block.Content{Kind: block.KindDoc, DocGuid: guid, DocOpts: opts}, tail, nil
+		return docContentAsRead(guid, optsAny, order), tail, nil
 	default:
 		return block.Content{}, buf, fmt.Errorf("encoding.DecodeContent: unsupported content kind %d (tech-debt.md)", refNum)
 	}

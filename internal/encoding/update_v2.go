@@ -215,7 +215,7 @@ func EncodeContentV2(enc *EncoderV2, c block.Content) {
 		// same payload as V1 through the V2 string column and rest
 		// stream. opts is always an object, never nil.
 		enc.WriteString(c.DocGuid)
-		enc.rest = EncodeDocOpts(enc.rest, c.DocOpts)
+		enc.rest = EncodeDocOpts(enc.rest, c.DocOpts, c.DocMetaOrder)
 	default:
 		panic(fmt.Sprintf("encoding.EncodeContentV2: unsupported kind %d", c.Kind))
 	}
@@ -624,12 +624,11 @@ func DecodeContentV2(dec *DecoderV2, refNum uint8) (block.Content, error) {
 		if err != nil {
 			return block.Content{}, fmt.Errorf("DecodeContentV2 doc guid: %w", err)
 		}
-		optsAny, err := dec.ReadAny()
+		optsAny, order, err := dec.ReadAnyOrdered()
 		if err != nil {
 			return block.Content{}, fmt.Errorf("DecodeContentV2 doc opts: %w", err)
 		}
-		guid, opts := docOptsAsRead(guid, optsAny)
-		return block.Content{Kind: block.KindDoc, DocGuid: guid, DocOpts: opts}, nil
+		return docContentAsRead(guid, optsAny, order), nil
 	default:
 		return block.Content{}, fmt.Errorf("DecodeContentV2: unsupported content kind %d", refNum)
 	}

@@ -39,12 +39,10 @@
   We handle only the `KindDeleted` case (set FlagDeleted) and skip the rest.
 - **When to address:** Move post-MVP; Subdoc post-MVP; Weak post-MVP.
 
-### Subdocuments get their own client ID
+### Subdocuments get their own client ID (resolved)
 
-- **Where:** `Doc.Subdoc` (`internal/doc/doc.go`) builds the handle with `NewDocWithOptions`, so a subdocument draws its own random client ID.
-- **What:** yjs gives a subdocument added in a transaction its parent's ID (`subdoc.clientID = doc.clientID` in `cleanupTransactions`). Both are valid: IDs stay unique per replica, and each subdocument takes a new ID on its own when an update writes under it. They differ only where a test compares subdocument bytes made with fixed IDs.
-- **When to address:** if an adopter needs a subdocument's edits under the parent's ID.
-
+- **Was:** a subdocument drew its own random client ID where yjs gives an added subdocument its parent's (`subdoc.clientID = doc.clientID` in `cleanupTransactions`).
+- **Resolved by:** the end of the commit that adds a reference gives its handle the parent's client ID, after a remote collision's new ID (subdocument-event fixtures, scenario `receiver-shares-the-writers-id`).
 ### TransactionMut.changedTypes drops the parent_sub dimension
 
 - **Where:** `internal/doc/transaction.go` `TransactionMut.AddChangedType` and `changedTypes` field.
@@ -170,12 +168,10 @@
 - **Was:** `Pending.integrateAll` took clients from the highest ID down, as yjs integrateStructs does, but skipped a block that waited on another client's block of the same update and took it in the next pass, where yjs follows into that client at once. The order of the transaction's deletions, of the map keys it set first and of the types it changed first could then differ, and with it the order undo restored a tracked update's deletions in, the order deleting a map walked its keys, what the format cleanup deleted and the order of observer events.
 - **Resolved by:** `integrateStack`, a port of integrateStructs: a block waiting on a client the update still has blocks of goes on a stack and that client's next block is taken, until the one waited on integrates; a hole in its own client, or a wait on an update that has not come, walls every block on the stack and the rest of their clients. References are checked on the block as decoded, before its known prefix is cut, and a wholly known block with a missing reference still walls. With it came yjs's retry rule (the queue is retried only when the store passes a clock it recorded, `Pending.Missing`), a queue normalized as yjs's merged pending update is (one record per clock range, no Skips), subdocument events in integration order (`IntegrateContext.AddedSubdoc`) and a MissingSV that names the clocks the store has. Seven scenarios cover it (`stack-*`, `pending-real-block-after-a-skip`, `fully-known-block-still-walls`, `partly-known-block-waits-on-its-original-reference`), every scenario now checks the order of changed types per transaction, and every scenario replays as V1, V2 and both by turns.
 
-### Undo does not restore subdocument references
+### Undo does not restore subdocument references (resolved)
 
-- **Where:** `redoItem` (`internal/undo/redo_item.go`), `Content.CopyableForUndo`.
-- **What:** undo skips `ContentDoc` (and `ContentMove`) items. yjs `ContentDoc.copy` creates a new document with the same GUID and options, so undoing the deletion of a subdocument, or of a map holding one, brings the reference back; ygo restores the map without it.
-- **When to address:** with subdocument lifecycle work: a restored reference has to register as a new subdocument and report through `OnSubdocs`.
-
+- **Was:** undo skipped `ContentDoc` items, so undoing the deletion of a subdocument, or of a map holding one, restored the map without it.
+- **Resolved by:** `Content.Copy` gives a KindDoc reference without its handle and without the options yjs never writes, and the restored reference integrates with a new handle built from its written options (yjs `ContentDoc.copy` = `createDocFromOpts`), reported added, and loaded with autoLoad (scenarios `undo-and-redo-a-deletion`, `undo-an-insertion`).
 ### UndoManager ignores IgnoreRemoteMapChanges
 
 - **Where:** `undo.Options.IgnoreRemoteMapChanges` / `ygo.UndoManagerOptions`.
@@ -192,12 +188,22 @@
 - **Was:** When the queue held two encodings of the same clocks (a live item, then the same clocks as ContentDeleted / GC from a later diff), yjs's merged pending update kept the later encoding and ygo the first; the delete set then left the same document, but with GC off ygo kept a deleted type and its child where yjs had ContentDeleted and GC, and the update event's delete set covered one more clock. With GC for the same clocks the text itself differed once the missing update arrived.
 - **Resolved by:** the queue merges as yjs's does (entry "The pending queue and the state merge as yjs mergeUpdatesV2" below). Since 1.30.0 also yjs's retry rule: the queue is retried only when an update reaches a clock its missing vector names.
 
-### Subdocument lifecycle events differ from yjs
+### Subdocument lifecycle events differ from yjs (resolved)
 
-- **Where:** `Doc.Load`, `TransactionMut.trackSubdocs`, `Doc.OnSubdocs`.
-- **What:** (1) `Load` on a subdocument only sets the flag; yjs `load()` opens a transaction on the parent that reports the subdocument as loaded, so ygo never reports it in `Loaded`. (2) A locally added subdocument is not reported as loaded (a new yjs `Y.Doc` has `shouldLoad` true), and an autoLoad subdocument added and deleted in one transaction reports nothing where yjs reports it loaded. (3) A subdocument deleted and re-added with the same GUID in one update drops out of `Subdocs()` (the added pass registers it, the removed pass for the old reference unregisters the same GUID); `GetDoc` still works.
-- **When to address:** with subdocument provider work; (1) needs a parent transaction from `Load`, which must not be called with the parent's lock held.
+- **Was:** `Load` only set a flag; a locally added subdocument was not reported loaded; an autoLoad subdocument added and deleted in one transaction reported nothing; a GUID deleted and re-added in one update dropped out of `Subdocs()`; one handle per GUID.
+- **Resolved by:** a handle per reference (`Content.DocHandle`), the transaction's Added / Removed / Loaded built as yjs's Sets while it runs, the registry changed at the end of the commit, the destroy echo, and `Load` reporting through the parent (19 subdocument-event scenarios from yjs 13.6.33).
 
+### Subdocument behaviour that still differs from yjs
+
+- **Where:** `Doc.Load`, `Doc.destroyRef`, `docContentAsRead`, `Options.Meta` (`internal/doc/subdoc.go`, `internal/encoding/any_codec.go`).
+- **What:**
+  1. A `Load` called from a callback of the parent's commit (an observer, an after-transaction, update or OnSubdocs handler) reports in a transaction after the commit's other follow-ups, with its before-state taken when it opens. yjs opens that transaction at the call: when the same callback then edits the parent, yjs's load transaction also carries the edit's structs in its update and comes before later follow-ups. The same for a callback that only calls Load. Load cannot tell the committing goroutine from another one, and only the committing goroutine may read the store during delivery.
+  2. A `Load` inside an OnSubdocs handler of the transaction an outside `Load` runs reports nothing: ygo dedups by a request flag, yjs by `shouldLoad`, which it sets only after that transaction, so it reports twice.
+  3. Destroying a removed reference's handle does not destroy that handle's own subdocuments, which yjs's `Doc.destroy` does (taking the child's lock from the parent's commit would invert the lock order).
+  4. A `collectionid` a peer wrote that is not a string reads as `("", true)`: present (so the parent's is not inherited), but its value is lost.
+  5. `Options.Meta` given as a Go map is written with its keys in sorted order, as `Map.Set` writes a Go map, and Go has no ordered map to give another order; a meta a peer wrote keeps its key order (scenario `meta-key-order`).
+  6. There is no public `Doc.Destroy` and no destroy event.
+- **When to address:** 1 and 2 if a provider depends on them; 3 with nested-subdocument provider work; 5 with an ordered-object value type.
 ### Commit-time squash runs before after-transaction handlers (resolved)
 
 - **Resolved by:** `TransactionMut.Commit` now runs in yjs `cleanupTransactions` order: observers, after-transaction handlers, GC (`gcDeleted`), then the merge of the transaction's new blocks (`squashNewBlocks`) and of the pieces of items it split (`mergeSplits`, yjs `_mergeStructs`, from `BlockStore.TakeSplits`). The old order let a handler see merged tombstones and, once kept items could merge, let a deleted item merge into a kept neighbour before GC and keep its content (`TestCommit_CollectsBeforeMergingIntoKept`); the missing re-merge left split pieces apart, so state bytes differed from yjs after a remote insert inside an item (`TestCommit_RemergesSplitPieces`).
@@ -802,18 +808,14 @@
 - **What:** yrs's transactions carry an `Origin` opaque value that observers see in events, used to e.g. tell local edits apart from remote-applied updates (`transaction.rs:1210-1288`). We expose the field but do not yet have an observer subsystem to thread it through.
 - **When to address:** with the observer subsystem (paired with the V1 update emit step in the commit lifecycle).
 
-### Subdoc tracking not implemented
+### Subdoc tracking not implemented (resolved)
 
-- **Where:** `internal/doc/transaction.go` (no `subdocs` field).
-- **What:** yrs accumulates `subdocs.added / loaded / removed` sets on TransactionMut and emits `SubdocEvent` at commit. We have no subdoc support at all yet.
-- **When to address:** post-MVP; subdocs are an advanced feature, not required for v0.1 scope per DESIGN.md.
-
+- **Resolved by:** the transaction's subdocument sets and `OnSubdocs` (see "Subdocument lifecycle events differ from yjs").
 ### Doc options surface is minimal
 
 - **Where:** `internal/doc/doc.go` `Options`.
-- **What:** yrs's `Options` carries auto-load, should-load, GUID, encoder version, collection-id, and other fields. We carry only `DisableGC` and a deterministic `ClientID` override.
-- **Why deferred:** none of the other yrs options are reachable from any code path we have ported. Adding them now would be premature surface.
-- **When to address:** when porting Doc.load (subdocs) for `AutoLoad`, when porting V2 encoding for `EncoderVersion`, etc. — option-by-option, only when something in the codebase consumes the value.
+- **What:** yrs's `Options` carries an encoder version and a few other fields ygo does not. ygo has `DisableGC`, `ClientID`, `ClientIDBits`, `GUID` and, since the subdocument work, yjs's `autoLoad`, `meta`, `collectionid` and `shouldLoad` (`AutoLoad`, `Meta`, `CollectionID`, `DeferLoad`).
+- **When to address:** option by option, when something consumes the value.
 
 ### ID and Item width: uint64 vs yrs u32
 

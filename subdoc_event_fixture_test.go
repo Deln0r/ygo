@@ -1,0 +1,337 @@
+package ygo_test
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/Deln0r/ygo"
+)
+
+// The fixtures in testdata/subdoc-event-fixtures.json record what yjs
+// 13.6.33 does with subdocuments: its 'subdocs' events (the destroy echo of
+// a removed subdocument included), the subdocuments a document holds after
+// each step with their options, and the bytes. This test replays the steps
+// on a ygo writer where its API covers them, applies yjs's updates to ygo
+// receivers in order and in reverse (references waiting in the pending
+// queue first), as V1 and as V2, and compares the logs and the bytes.
+
+type subdocEventFile struct {
+	Scenarios []subdocEventScenario `json:"scenarios"`
+}
+
+type subdocEventScenario struct {
+	Name             string            `json:"name"`
+	Local            bool              `json:"local"`
+	Parent           map[string]any    `json:"parent"`
+	ParentReceiver   map[string]any    `json:"parent_receiver"`
+	ReceiverClient   uint64            `json:"receiver_client"`
+	Undo             bool              `json:"undo"`
+	Steps            []subdocEventStep `json:"steps"`
+	Updates          []struct{ V1, V2 string }
+	StateV1          string   `json:"state_v1"`
+	StateV2          string   `json:"state_v2"`
+	ExpectedLocal    []string `json:"expected_local"`
+	ExpectedRemote   []string `json:"expected_remote"`
+	ExpectedReversed []string `json:"expected_reversed"`
+}
+
+type subdocEventStep struct {
+	Txn  []subdocEventOp `json:"txn"`
+	Load *string         `json:"load"`
+	Undo bool            `json:"undo"`
+	Redo bool            `json:"redo"`
+}
+
+type subdocEventOp struct {
+	Op     string         `json:"op"`
+	Key    string         `json:"key"`
+	Index  uint64         `json:"index"`
+	Length uint64         `json:"length"`
+	Value  any            `json:"value"`
+	Opts   map[string]any `json:"opts"`
+}
+
+func TestSubdocEvents_Fixtures(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "subdoc-event-fixtures.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f subdocEventFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Scenarios) == 0 {
+		t.Fatal("no scenarios")
+	}
+	for _, sc := range f.Scenarios {
+		for _, v2 := range []bool{false, true} {
+			for _, reversed := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/remote/v2=%v/reversed=%v", sc.Name, v2, reversed), func(t *testing.T) {
+					d := ygo.NewDocWithOptions(ygo.Options{ClientID: sc.ReceiverClient, CollectionID: optString(sc.ParentReceiver, "collectionid")})
+					var log []string
+					watchSubdocs(d, &log)
+					order := make([]int, len(sc.Updates))
+					for i := range order {
+						order[i] = i
+						if reversed {
+							order[i] = len(order) - 1 - i
+						}
+					}
+					for _, i := range order {
+						log = append(log, "--")
+						apply, raw := ygo.ApplyUpdate, sc.Updates[i].V1
+						if v2 {
+							apply, raw = ygo.ApplyUpdateV2, sc.Updates[i].V2
+						}
+						b, _ := hex.DecodeString(raw)
+						if err := apply(d, b); err != nil {
+							t.Fatal(err)
+						}
+						log = append(log, describeSubdocs(d)...)
+					}
+					log = append(log, "state "+hex.EncodeToString(ygo.EncodeStateAsUpdate(d))+" "+hex.EncodeToString(ygo.EncodeStateAsUpdateV2(d)))
+					want := sc.ExpectedRemote
+					if reversed {
+						want = sc.ExpectedReversed
+					}
+					compareDeepLogs(t, log, want)
+				})
+			}
+		}
+		if !sc.Local {
+			continue
+		}
+		t.Run(sc.Name+"/local", func(t *testing.T) {
+			d := ygo.NewDocWithOptions(ygo.Options{ClientID: 7, CollectionID: optString(sc.Parent, "collectionid")})
+			m := ygo.NewMap(d, "m")
+			a := ygo.NewArray(d, "a")
+			var um *ygo.UndoManager
+			if sc.Undo {
+				um = ygo.NewUndoManagerWithOptions(d, ygo.UndoManagerOptions{CaptureTimeout: -1}, m, a)
+			}
+			var log []string
+			watchSubdocs(d, &log)
+			for _, st := range sc.Steps {
+				log = append(log, "--")
+				switch {
+				case st.Txn != nil:
+					txn := d.WriteTxn()
+					for _, op := range st.Txn {
+						switch op.Op {
+						case "setDoc":
+							if err := m.SetSubdoc(txn, op.Key, subdocFromOpts(op.Opts)); err != nil {
+								t.Fatal(err)
+							}
+						case "insertDoc":
+							if err := a.InsertSubdoc(txn, op.Index, subdocFromOpts(op.Opts)); err != nil {
+								t.Fatal(err)
+							}
+						case "delete":
+							m.Delete(txn, op.Key)
+						case "arrayDelete":
+							a.Delete(txn, op.Index, op.Length)
+						case "set":
+							m.Set(txn, op.Key, metaFromJSON(op.Value))
+						case "load":
+							keyHandle(t, m, op.Key).Load()
+						default:
+							t.Fatalf("op %s", op.Op)
+						}
+					}
+					txn.Commit()
+				case st.Load != nil:
+					sub, ok := m.GetDoc(d, *st.Load)
+					if !ok {
+						t.Fatalf("no subdocument under %q", *st.Load)
+					}
+					sub.Load()
+				case st.Undo:
+					um.Undo()
+				case st.Redo:
+					um.Redo()
+				}
+				log = append(log, describeSubdocs(d)...)
+			}
+			compareDeepLogs(t, log, sc.ExpectedLocal)
+			if got := hex.EncodeToString(ygo.EncodeStateAsUpdate(d)); got != sc.StateV1 {
+				t.Errorf("state V1\n got %s\nwant %s", got, sc.StateV1)
+			}
+			if got := hex.EncodeToString(ygo.EncodeStateAsUpdateV2(d)); got != sc.StateV2 {
+				t.Errorf("state V2\n got %s\nwant %s", got, sc.StateV2)
+			}
+		})
+	}
+}
+
+// keyHandle is the handle of the reference last set under key, deleted or
+// not, as the generator reads m._map.get(key).content.doc.
+func keyHandle(t *testing.T, m *ygo.Map, key string) *ygo.Doc {
+	t.Helper()
+	var sub *ygo.Doc
+	if it := m.Branch().Map[key]; it != nil {
+		sub, _ = it.Content.DocHandle.(*ygo.Doc)
+	}
+	if sub == nil {
+		t.Fatalf("no reference under %q", key)
+	}
+	return sub
+}
+
+func optString(m map[string]any, k string) string {
+	s, _ := m[k].(string)
+	return s
+}
+
+// subdocFromOpts is new Y.Doc(opts) in Go.
+func subdocFromOpts(o map[string]any) *ygo.Doc {
+	opts := ygo.Options{}
+	if g, ok := o["guid"].(string); ok {
+		opts.GUID = g
+	}
+	if v, ok := o["autoLoad"].(bool); ok {
+		opts.AutoLoad = v
+	}
+	if v, ok := o["gc"].(bool); ok && !v {
+		opts.DisableGC = true
+	}
+	if v, ok := o["shouldLoad"].(bool); ok && !v {
+		opts.DeferLoad = true
+	}
+	if v, ok := o["collectionid"].(string); ok {
+		opts.CollectionID = v
+	}
+	if v, ok := o["meta"]; ok {
+		opts.Meta = metaFromJSON(v)
+	}
+	return ygo.NewDocWithOptions(opts)
+}
+
+// metaFromJSON turns a JSON meta from the fixture into Go values: whole
+// numbers as int64, an object {"0":..} of byte values... JSON has no bytes,
+// so the generator's Uint8Array meta arrives as an object of indices.
+func metaFromJSON(v any) any {
+	switch x := v.(type) {
+	case float64:
+		if x == math.Trunc(x) {
+			return int64(x)
+		}
+		return x
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = metaFromJSON(e)
+		}
+		return out
+	case map[string]any:
+		if isByteObject(x) {
+			b := make([]byte, len(x))
+			for k, e := range x {
+				var i int
+				fmt.Sscan(k, &i)
+				b[i] = byte(e.(float64))
+			}
+			return b
+		}
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = metaFromJSON(e)
+		}
+		return out
+	}
+	return v
+}
+
+func isByteObject(m map[string]any) bool {
+	if len(m) == 0 {
+		return false
+	}
+	for i := 0; i < len(m); i++ {
+		if _, ok := m[fmt.Sprint(i)]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func watchSubdocs(d *ygo.Doc, log *[]string) {
+	d.OnSubdocs(func(e ygo.SubdocsEvent) {
+		*log = append(*log, fmt.Sprintf("subdocs added=%s removed=%s loaded=%s guids=%s",
+			jsonList(e.Added), jsonList(e.Removed), jsonList(e.Loaded), jsonList(d.Subdocs())))
+	})
+}
+
+func jsonList(s []string) string {
+	if s == nil {
+		s = []string{}
+	}
+	return deepJSON(s)
+}
+
+func describeSubdocs(d *ygo.Doc) []string {
+	var out []string
+	for _, s := range d.GetSubdocs() {
+		var meta any
+		if m := s.Meta(); m != nil {
+			meta = canonMeta(m)
+		}
+		var col any = map[string]any{"$null": true}
+		if c, ok := s.CollectionID(); ok {
+			col = c
+		}
+		out = append(out, "doc "+deepJSON([]any{s.GUID(), s.ShouldLoad(), s.AutoLoad(), s.GC(), meta, col, s.ClientID() == d.ClientID(), s.IsDestroyed()}))
+	}
+	return out
+}
+
+// canonMeta is the generator's canon: objects with sorted keys, the
+// values JSON cannot tell apart tagged.
+func canonMeta(v any) any {
+	switch x := v.(type) {
+	case ygo.Undefined:
+		return map[string]any{"$undefined": true}
+	case ygo.BigInt:
+		return map[string]any{"$bigint": fmt.Sprint(int64(x))}
+	case float64:
+		switch {
+		case math.IsNaN(x):
+			return map[string]any{"$nan": true}
+		case x == 0 && math.Signbit(x):
+			return map[string]any{"$negzero": true}
+		case math.IsInf(x, 0):
+			if x > 0 {
+				return map[string]any{"$inf": 1}
+			}
+			return map[string]any{"$inf": -1}
+		}
+		return x
+	case []byte:
+		return map[string]any{"$bytes": hex.EncodeToString(x)}
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = canonMeta(e)
+		}
+		return out
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		pairs := make([]any, len(keys))
+		for i, k := range keys {
+			pairs[i] = []any{k, canonMeta(x[k])}
+		}
+		return map[string]any{"$obj": pairs}
+	}
+	return v
+}
+
+var _ = strings.Join

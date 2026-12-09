@@ -474,20 +474,13 @@ func extractValueAt(c block.Content, offset uint64) any {
 		if offset == 0 {
 			return c.Bytes
 		}
-	case block.KindType:
-		if offset != 0 || c.Branch == nil {
+	case block.KindType, block.KindDoc:
+		// A shared type (XML nodes included) or a subdocument handle, as
+		// Map.Get reads one.
+		if offset != 0 {
 			return nil
 		}
-		// Wrap, do not type: the type ref came with the item, and a read
-		// may run alongside other reads, so it must not write the branch.
-		switch c.Branch.TypeRef {
-		case block.TypeRefMap:
-			return &Map{branch: c.Branch}
-		case block.TypeRefArray:
-			return &Array{branch: c.Branch}
-		case block.TypeRefText:
-			return &Text{branch: c.Branch}
-		}
+		return extractValue(c)
 	}
 	return nil
 }
@@ -519,6 +512,29 @@ func (a *Array) InsertText(txn *doc.TransactionMut, idx uint64) *Text {
 	inner := &block.Branch{TypeRef: block.TypeRefText}
 	a.insertNested(txn, idx, inner)
 	return &Text{branch: inner}
+}
+
+// InsertSubdoc inserts a reference to sub at idx, which becomes a
+// subdocument of the array's document, as yjs array.insert(idx, [doc]):
+// see Map.SetSubdoc for the options and the events. It returns
+// ErrSubdocInUse, changing nothing, when sub is already a reference (here
+// or in another document), was one, or is the parent.
+func (a *Array) InsertSubdoc(txn *doc.TransactionMut, idx uint64, sub *doc.Doc) error {
+	if err := txn.Doc().ClaimSubdoc(sub); err != nil {
+		return err
+	}
+	left, right := findInsertPosition(a.branch, txn, idx)
+	a.insertItem(txn, idx, left, right, doc.SubdocContent(sub))
+	return nil
+}
+
+// GetDoc returns the subdocument referenced at idx, or (nil, false) when
+// the element there is not a subdocument reference. The handle is the
+// reference's own (Get gives the same); d is not used and stays for
+// symmetry with Map.GetDoc.
+func (a *Array) GetDoc(d *doc.Doc, idx uint64) (*doc.Doc, bool) {
+	sub, ok := a.Get(idx).(*doc.Doc)
+	return sub, ok
 }
 
 // insertNested is the shared scaffolding for InsertMap/InsertArray/

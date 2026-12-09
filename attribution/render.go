@@ -37,10 +37,14 @@ type piece struct {
 	// nil for the rendered document, prev for content StaticDiff read
 	// back from it.
 	owner *ygo.Doc
+	// sub is a KindDoc piece's own handle: references with one GUID each
+	// have theirs, as in yjs.
+	sub *ygo.Doc
 }
 
 func pieceOf(c block.Content) piece {
-	return piece{kind: c.Kind, str: c.Str, anys: c.Anys, bytes: c.Bytes, branch: c.Branch, n: c.DeletedLen, key: c.FormatKey, guid: c.DocGuid}
+	sub, _ := c.DocHandle.(*ygo.Doc)
+	return piece{kind: c.Kind, str: c.Str, anys: c.Anys, bytes: c.Bytes, branch: c.Branch, n: c.DeletedLen, key: c.FormatKey, guid: c.DocGuid, sub: sub}
 }
 
 // length is the content's getLength: UTF-16 units of a string, values of
@@ -88,6 +92,7 @@ type renderer struct {
 type docCell struct {
 	owner *ygo.Doc
 	guid  string
+	sub   *ygo.Doc
 	json  any
 }
 
@@ -101,7 +106,10 @@ func (r *renderer) fillDocs() {
 		c := r.docs[i]
 		out := map[string]any{}
 		c.json = out
-		sub, ok := c.owner.LookupSubdoc(c.guid)
+		sub, ok := c.sub, c.sub != nil
+		if !ok {
+			sub, ok = c.owner.LookupSubdoc(c.guid)
+		}
 		if !ok || seen[sub] {
 			continue
 		}
@@ -167,7 +175,7 @@ func (r *renderer) values(p piece) []any {
 		if owner == nil {
 			owner = r.doc
 		}
-		c := &docCell{owner: owner, guid: p.guid}
+		c := &docCell{owner: owner, guid: p.guid, sub: p.sub}
 		r.docs = append(r.docs, c)
 		return []any{typeValue{nil, c}}
 	case block.KindString:

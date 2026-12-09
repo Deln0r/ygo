@@ -216,16 +216,18 @@ func (e *XmlElement) AttributesAny() map[string]any {
 }
 
 // SubdocRef is the value GetAttributeAny and AttributesAny give for an
-// attribute that holds a subdocument: its GUID. Open it with the parent
-// document's Subdoc(GUID).
+// attribute that holds a subdocument: its GUID and the reference's handle
+// (Doc; nil for a reference that has not integrated).
 type SubdocRef struct {
 	GUID string
+	Doc  *doc.Doc
 }
 
 // attributeValue is the value an attribute item holds (yjs typeMapGet).
 func attributeValue(item *block.Item) any {
 	if item.Content.Kind == block.KindDoc {
-		return SubdocRef{GUID: item.Content.DocGuid}
+		sub, _ := item.Content.DocHandle.(*doc.Doc)
+		return SubdocRef{GUID: item.Content.DocGuid, Doc: sub}
 	}
 	return extractValue(item.Content)
 }

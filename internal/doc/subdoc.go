@@ -1,0 +1,554 @@
+package doc
+
+import (
+	"errors"
+
+	"github.com/Deln0r/ygo/internal/block"
+)
+
+// Subdocuments, as yjs keeps them: every reference (a ContentDoc item)
+// has its own handle (yjs's ContentDoc.doc), made when the item
+// integrates; a transaction collects the handles it added, removed and
+// loaded as yjs's subdocsAdded / subdocsRemoved / subdocsLoaded Sets; the
+// parent's registry (yjs doc.subdocs) and each added handle's client ID
+// and collection ID change at the end of the commit, right before
+// OnSubdocs; each removed handle is then destroyed, which reports it
+// removed once more in a transaction of its own, as yjs's Doc.destroy.
+
+// ErrSubdocInUse is returned when a document cannot become a subdocument
+// reference: it already is one (here or in another document), it was a
+// reference that has been removed, or it is the parent itself. yjs gives
+// each reference its own Doc; make another handle with the same GUID for a
+// second reference.
+var ErrSubdocInUse = errors.New("ygo: the document is already a subdocument reference, was one, or is the parent")
+
+// ShouldLoad reports whether the document is marked to load: yjs
+// shouldLoad. True from the start for a document made by
+// NewDocWithOptions without DeferLoad; for a subdocument a peer added,
+// true when its reference asks for autoLoad, or after Load.
+func (d *Doc) ShouldLoad() bool {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return d.shouldLoad
+}
+
+// AutoLoad reports the autoLoad option (yjs autoLoad): set by
+// Options.AutoLoad, or read from the reference a peer wrote.
+func (d *Doc) AutoLoad() bool {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return d.autoLoad
+}
+
+// Meta returns the meta option (yjs meta): Options.Meta, or the value a
+// peer wrote in the reference; nil when there is none.
+func (d *Doc) Meta() any {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return d.meta
+}
+
+// CollectionID returns the collection ID (yjs collectionid) and whether
+// the document has one: from Options.CollectionID, from a reference that
+// carried one, or, for a subdocument without one, its parent's, taken
+// when the reference was added.
+func (d *Doc) CollectionID() (string, bool) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return d.collection, d.hasCollection
+}
+
+// IsDestroyed reports whether the document was a subdocument whose
+// reference was removed (yjs isDestroyed). A destroyed handle no longer
+// reports to its parent and cannot be inserted again.
+func (d *Doc) IsDestroyed() bool {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return d.destroyed
+}
+
+// Subdoc returns the handle of the first subdocument referenced with the
+// given GUID (in the order the references were added, yjs doc.subdocs).
+// When no reference holds that GUID it returns a handle cached per GUID,
+// made on first use with DeferLoad, which is not a subdocument: a reference
+// that arrives later gets a handle of its own. Safe for concurrent use.
+func (d *Doc) Subdoc(guid string) *Doc {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	for _, s := range d.subdocList {
+		if s.guid == guid {
+			return s
+		}
+	}
+	if c, ok := d.subdocCache[guid]; ok {
+		return c
+	}
+	c := NewDocWithOptions(Options{GUID: guid, ClientIDBits: d.clientIDBits, DeferLoad: true})
+	if d.subdocCache == nil {
+		d.subdocCache = map[string]*Doc{}
+	}
+	d.subdocCache[guid] = c
+	return c
+}
+
+// LookupSubdoc is Subdoc without making a handle: the first referenced
+// subdocument with that GUID, else a handle Subdoc or PutSubdoc cached.
+func (d *Doc) LookupSubdoc(guid string) (*Doc, bool) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	for _, s := range d.subdocList {
+		if s.guid == guid {
+			return s, true
+		}
+	}
+	c, ok := d.subdocCache[guid]
+	return c, ok
+}
+
+// PutSubdoc caches sub under its GUID for Subdoc and LookupSubdoc when no
+// reference holds that GUID; a no-op when one is cached already. It does
+// not make sub a subdocument (Map.SetSubdoc does).
+func (d *Doc) PutSubdoc(sub *Doc) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	if d.subdocCache == nil {
+		d.subdocCache = map[string]*Doc{}
+	}
+	if _, ok := d.subdocCache[sub.guid]; !ok {
+		d.subdocCache[sub.guid] = sub
+	}
+}
+
+// RemoveSubdoc drops the handle cached for guid (Subdoc, PutSubdoc). It
+// does not touch referenced subdocuments, which leave when their
+// reference is removed.
+func (d *Doc) RemoveSubdoc(guid string) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	delete(d.subdocCache, guid)
+}
+
+// Subdocs returns the GUIDs of the referenced subdocuments, each once, in
+// the order their references were added (yjs getSubdocGuids).
+func (d *Doc) Subdocs() []string {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	out := make([]string, 0, len(d.subdocList))
+	seen := map[string]bool{}
+	for _, s := range d.subdocList {
+		if !seen[s.guid] {
+			seen[s.guid] = true
+			out = append(out, s.guid)
+		}
+	}
+	return out
+}
+
+// GetSubdocs returns the handles of the referenced subdocuments, one per
+// reference, in the order the references were added (yjs getSubdocs).
+func (d *Doc) GetSubdocs() []*Doc {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	return append([]*Doc(nil), d.subdocList...)
+}
+
+// SubdocContent is the content of a reference to sub, as yjs ContentDoc
+// writes it: the GUID, then gc:false when sub has GC off, autoLoad:true,
+// and meta when it has one, in that order; the handle goes with it.
+func SubdocContent(sub *Doc) block.Content {
+	sub.subdocsMu.Lock()
+	defer sub.subdocsMu.Unlock()
+	opts := map[string]any{}
+	if !sub.gc {
+		opts["gc"] = false
+	}
+	if sub.autoLoad {
+		opts["autoLoad"] = true
+	}
+	if sub.meta != nil {
+		opts["meta"] = sub.meta
+	}
+	return block.Content{Kind: block.KindDoc, DocGuid: sub.guid, DocOpts: opts, DocMetaOrder: sub.metaOrder, DocHandle: sub}
+}
+
+// ClaimSubdoc makes sub the handle of a reference d is about to
+// integrate, or reports ErrSubdocInUse. Call it before changing anything:
+// the reference's integration attaches it.
+func (d *Doc) ClaimSubdoc(sub *Doc) error {
+	if sub == nil || sub == d {
+		return ErrSubdocInUse
+	}
+	sub.subdocsMu.Lock()
+	defer sub.subdocsMu.Unlock()
+	if sub.owner != nil || sub.destroyed {
+		return ErrSubdocInUse
+	}
+	sub.owner = d
+	return nil
+}
+
+// UnclaimSubdoc gives back a claim whose reference never integrated.
+func (d *Doc) UnclaimSubdoc(sub *Doc) {
+	sub.subdocsMu.Lock()
+	defer sub.subdocsMu.Unlock()
+	if sub.owner == d && sub.item == nil {
+		sub.owner = nil
+	}
+}
+
+// newRefHandle makes the handle of a reference read from content, as yjs
+// createDocFromOpts: GC off only with gc:false, autoLoad and meta from the
+// written options, shouldLoad from a shouldLoad or autoLoad option (unless
+// deferred: a destroyed reference's replacement), and the collection ID
+// the reference carried.
+func (d *Doc) newRefHandle(c block.Content, deferLoad bool) *Doc {
+	gcOff := c.DocOpts["gc"] == false
+	auto := c.DocOpts["autoLoad"] == true
+	sub := NewDocWithOptions(Options{GUID: c.DocGuid, DisableGC: gcOff, ClientIDBits: d.clientIDBits, DeferLoad: true})
+	sub.autoLoad = auto
+	sub.meta = c.DocOpts["meta"]
+	sub.metaOrder = c.DocMetaOrder
+	sub.shouldLoad = !deferLoad && (c.DocShouldLoad || auto)
+	sub.collection, sub.hasCollection = c.DocCollection, c.DocHasCollection
+	return sub
+}
+
+// AddedSubdoc implements block.IntegrateContext: item, a subdocument
+// reference, just integrated (yjs ContentDoc.integrate). Its handle is
+// attached to it (one is made for a reference read from an update), and
+// goes into the transaction's Added, and into its Loaded when it is
+// marked to load at this moment.
+func (t *TransactionMut) AddedSubdoc(item *block.Item) {
+	d := t.doc
+	sub, _ := item.Content.DocHandle.(*Doc)
+	if sub == nil {
+		sub = d.newRefHandle(item.Content, false)
+		item.Content.DocHandle = sub
+	}
+	sub.subdocsMu.Lock()
+	sub.owner, sub.item = d, item
+	load := sub.shouldLoad
+	sub.subdocsMu.Unlock()
+	d.followMu.Lock()
+	t.subAdded = addDoc(t.subAdded, sub)
+	if load {
+		t.subLoaded = addDoc(t.subLoaded, sub)
+	}
+	d.followMu.Unlock()
+}
+
+// subdocDeleted is yjs ContentDoc.delete for item, a reference this
+// transaction deletes: a handle added in this transaction leaves Added
+// (it stays in Loaded), any other goes into Removed.
+func (t *TransactionMut) subdocDeleted(item *block.Item) {
+	sub, _ := item.Content.DocHandle.(*Doc)
+	if sub == nil {
+		return
+	}
+	d := t.doc
+	d.followMu.Lock()
+	defer d.followMu.Unlock()
+	for i, s := range t.subAdded {
+		if s == sub {
+			t.subAdded = append(t.subAdded[:i:i], t.subAdded[i+1:]...)
+			return
+		}
+	}
+	t.subRemoved = addDoc(t.subRemoved, sub)
+}
+
+// addDoc appends sub unless the list has it: a JS Set's add.
+func addDoc(list []*Doc, sub *Doc) []*Doc {
+	for _, s := range list {
+		if s == sub {
+			return list
+		}
+	}
+	return append(list, sub)
+}
+
+func guidsOf(list []*Doc) []string {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]string, len(list))
+	for i, s := range list {
+		out[i] = s.guid
+	}
+	return out
+}
+
+// SubdocsEvent carries the subdocument changes of one transaction, as
+// yjs's 'subdocs' event: the references added, removed and loaded, as
+// GUIDs and as handles (one entry per reference, in the order yjs's Sets
+// hold them).
+type SubdocsEvent struct {
+	Added   []string
+	Removed []string
+	Loaded  []string
+
+	AddedDocs   []*Doc
+	RemovedDocs []*Doc
+	LoadedDocs  []*Doc
+}
+
+// registeredSubdocs gives each OnSubdocs registration a stable identity
+// for unsubscribe.
+type registeredSubdocs struct {
+	fn func(SubdocsEvent)
+}
+
+// OnSubdocs registers fn to fire after any transaction that changed the
+// document's subdocuments. Returns an unsubscribe function. A sync
+// provider uses this to learn which nested documents to start or stop
+// syncing. It fires at the end of the commit, after garbage collection
+// and the update handlers, where yjs emits 'subdocs'; the write lock is
+// still held. A removed reference is reported twice, as in yjs: in the
+// transaction that removed it, and again by the transaction that destroys
+// its handle right after.
+func (d *Doc) OnSubdocs(fn func(SubdocsEvent)) func() {
+	h := &registeredSubdocs{fn: fn}
+	d.handlersMu.Lock()
+	d.subdocsHandlers = append(d.subdocsHandlers, h)
+	d.handlersMu.Unlock()
+	return func() {
+		d.handlersMu.Lock()
+		defer d.handlersMu.Unlock()
+		for i, r := range d.subdocsHandlers {
+			if r == h {
+				d.subdocsHandlers = append(d.subdocsHandlers[:i], d.subdocsHandlers[i+1:]...)
+				return
+			}
+		}
+	}
+}
+
+// fireSubdocs is the end of yjs cleanupTransactions for subdocuments: each
+// added handle takes the parent's client ID and, without one, its
+// collection ID, and joins the registry; each removed one leaves it; the
+// OnSubdocs handlers run; then each removed handle is destroyed.
+func (d *Doc) fireSubdocs(t *TransactionMut) {
+	d.followMu.Lock()
+	added := append([]*Doc(nil), t.subAdded...)
+	removed := append([]*Doc(nil), t.subRemoved...)
+	loaded := append([]*Doc(nil), t.subLoaded...)
+	d.followMu.Unlock()
+	if len(added) == 0 && len(removed) == 0 && len(loaded) == 0 {
+		return
+	}
+	d.subdocsMu.Lock()
+	col, hasCol := d.collection, d.hasCollection
+	for _, s := range added {
+		d.subdocList = addDoc(d.subdocList, s)
+		if d.subdocCache[s.guid] == s {
+			delete(d.subdocCache, s.guid)
+		}
+	}
+	for _, s := range removed {
+		for i, x := range d.subdocList {
+			if x == s {
+				d.subdocList = append(d.subdocList[:i:i], d.subdocList[i+1:]...)
+				break
+			}
+		}
+	}
+	d.subdocsMu.Unlock()
+	id := d.clientID.Load()
+	for _, s := range added {
+		s.clientID.Store(id)
+		s.subdocsMu.Lock()
+		if !s.hasCollection && hasCol {
+			s.collection, s.hasCollection = col, true
+		}
+		s.subdocsMu.Unlock()
+	}
+	d.handlersMu.Lock()
+	handlers := append([]*registeredSubdocs(nil), d.subdocsHandlers...)
+	d.handlersMu.Unlock()
+	ev := SubdocsEvent{
+		Added: guidsOf(added), Removed: guidsOf(removed), Loaded: guidsOf(loaded),
+		AddedDocs: added, RemovedDocs: removed, LoadedDocs: loaded,
+	}
+	for _, h := range handlers {
+		RunCallback(t, func() { h.fn(ev) })
+	}
+	for _, s := range removed {
+		d.destroyRef(t, s)
+	}
+}
+
+// destroyRef is yjs Doc.destroy for the handle of a removed reference:
+// the handle is marked destroyed and detached, the reference item gets a
+// fresh handle (not marked to load), and a transaction of the parent
+// reports the old handle removed again (and the fresh one added when the
+// item is not deleted). A handle already detached reports nothing.
+// Destroying the handle's own subdocuments, which yjs does too, is not
+// done here (docs/tech-debt.md).
+func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
+	s.subdocsMu.Lock()
+	item := s.item
+	s.destroyed = true
+	if item == nil {
+		s.subdocsMu.Unlock()
+		return
+	}
+	s.item, s.owner = nil, nil
+	s.subdocsMu.Unlock()
+	var fresh *Doc
+	if item.Content.Kind == block.KindDoc {
+		fresh = d.newRefHandle(item.Content, true)
+		fresh.owner, fresh.item = d, item
+		item.Content.DocHandle = fresh
+	}
+	f := OpenFollowUp(t)
+	if f == nil {
+		return
+	}
+	d.followMu.Lock()
+	if fresh != nil && !item.IsDeleted() {
+		f.subAdded = addDoc(f.subAdded, fresh)
+	}
+	f.subRemoved = addDoc(f.subRemoved, s)
+	d.followMu.Unlock()
+}
+
+// SubdocsAdded returns the GUIDs of the references this transaction
+// added (one per reference, in the order they integrated).
+func (t *TransactionMut) SubdocsAdded() []string {
+	t.doc.followMu.Lock()
+	defer t.doc.followMu.Unlock()
+	return guidsOf(t.subAdded)
+}
+
+// SubdocsRemoved returns the GUIDs of the references this transaction
+// removed.
+func (t *TransactionMut) SubdocsRemoved() []string {
+	t.doc.followMu.Lock()
+	defer t.doc.followMu.Unlock()
+	return guidsOf(t.subRemoved)
+}
+
+// SubdocsLoaded returns the GUIDs of the subdocuments this transaction
+// reports loaded.
+func (t *TransactionMut) SubdocsLoaded() []string {
+	t.doc.followMu.Lock()
+	defer t.doc.followMu.Unlock()
+	return guidsOf(t.subLoaded)
+}
+
+// Load marks the document to load (yjs load()). On a subdocument whose
+// reference is live and which was not marked yet, its parent reports it
+// in OnSubdocs' Loaded, in a transaction of its own:
+//   - called while a write transaction of the parent is open (its body),
+//     in that transaction, as yjs's load() joins an open transaction;
+//   - called while the parent's commit is delivering (from one of its
+//     observers or handlers, or from another goroutine), in a transaction
+//     after the commit's other follow-ups;
+//   - otherwise at once, when the parent is free, or by whoever releases
+//     the parent's lock next (a read transaction's Close, the end of a
+//     commit).
+//
+// In the first two cases ShouldLoad is true when Load returns; in the
+// last, once the parent's transaction committed without a callback
+// panicking (yjs sets shouldLoad after its transaction, so an OnSubdocs
+// handler of that transaction still sees false). Load never blocks and is
+// safe anywhere, inside the parent's transactions and callbacks included.
+// A callback's panic in the transaction Load runs is raised by Load (or by
+// the call that released the lock), and the subdocument is then not
+// marked, so a later Load reports it again.
+func (d *Doc) Load() {
+	d.subdocsMu.Lock()
+	parent := d.owner
+	if parent == nil || d.item == nil || d.requested || d.shouldLoad {
+		d.shouldLoad = true
+		d.subdocsMu.Unlock()
+		return
+	}
+	d.requested = true
+	d.subdocsMu.Unlock()
+	parent.reportLoad(d)
+}
+
+func (d *Doc) setShouldLoad() {
+	d.subdocsMu.Lock()
+	d.shouldLoad = true
+	d.subdocsMu.Unlock()
+}
+
+func (d *Doc) clearRequested() {
+	d.subdocsMu.Lock()
+	d.requested = false
+	d.subdocsMu.Unlock()
+}
+
+// reportLoad has d, the parent, report sub loaded (see Doc.Load).
+func (d *Doc) reportLoad(sub *Doc) {
+	d.followMu.Lock()
+	if t := d.bodyTxn; t != nil {
+		t.subLoaded = addDoc(t.subLoaded, sub)
+		d.followMu.Unlock()
+		sub.setShouldLoad()
+		return
+	}
+	if d.delivering != nil {
+		d.endLoads = append(d.endLoads, sub)
+		d.followMu.Unlock()
+		sub.setShouldLoad()
+		return
+	}
+	d.lateLoads = append(d.lateLoads, sub)
+	d.followMu.Unlock()
+	if v, ok := d.drainLateLoads(); ok {
+		panic(v)
+	}
+}
+
+// drainLateLoads runs, one transaction each and in order, the Loads that
+// found the lock taken, while it can take the lock without waiting: the
+// goroutine that holds it drains them when it releases it. It returns the
+// panic of the last callback that panicked in those transactions.
+func (d *Doc) drainLateLoads() (v any, ok bool) {
+	for {
+		d.followMu.Lock()
+		n := len(d.lateLoads)
+		d.followMu.Unlock()
+		if n == 0 || !d.mu.TryLock() {
+			return v, ok
+		}
+		d.followMu.Lock()
+		if len(d.lateLoads) == 0 {
+			// Another drain took them; a Load that came in meanwhile
+			// failed its TryLock on us, so look again once unlocked.
+			d.followMu.Unlock()
+			d.mu.Unlock()
+			continue
+		}
+		sub := d.lateLoads[0]
+		d.lateLoads[0] = nil
+		d.lateLoads = d.lateLoads[1:]
+		d.followMu.Unlock()
+		t := d.openLocked(func() {
+			d.followMu.Lock()
+			d.lateLoads = append([]*Doc{sub}, d.lateLoads...)
+			d.followMu.Unlock()
+		})
+		d.followMu.Lock()
+		t.subLoaded = addDoc(t.subLoaded, sub)
+		d.followMu.Unlock()
+		pv, pok := t.commitHeld(false)
+		if pok {
+			v, ok = pv, true
+			sub.clearRequested()
+		} else {
+			sub.setShouldLoad()
+		}
+	}
+}
+
+// releaseDrain drains the late Loads after a lock release and raises a
+// callback panic of theirs; for the release sites that return nothing.
+func (d *Doc) releaseDrain() {
+	if v, ok := d.drainLateLoads(); ok {
+		panic(v)
+	}
+}

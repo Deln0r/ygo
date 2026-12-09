@@ -360,6 +360,12 @@ func clientStream(blocks map[uint64][]Block) []Block {
 // (the queue, the store part of a state merge, a struct written from an
 // offset) has none. Changes it in place and returns it.
 func asRead(it *block.Item) *block.Item {
+	// yjs keeps its queue as bytes, so a queued subdocument reference
+	// comes back with only the options yjs writes (r2 #5 of the v1.70.0
+	// plan): a shouldLoad or collectionid it carried is gone.
+	if it.Content.Kind == block.KindDoc {
+		it.Content.DropDecodedDocOptions()
+	}
 	if it.Origin == nil && it.RightOrigin == nil {
 		return it
 	}

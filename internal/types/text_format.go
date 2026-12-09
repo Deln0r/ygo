@@ -621,6 +621,9 @@ func (t *Text) InsertEmbedWithAttributes(txn *doc.TransactionMut, idx uint64, va
 	if isUndefined(value) {
 		return ErrUndefinedEmbed
 	}
+	if isSharedValue(value) {
+		return ErrSharedTypeEmbed
+	}
 	total := t.Length()
 	if idx > total {
 		return fmt.Errorf("text: embed index %d out of range [0, %d]", idx, total)
@@ -638,6 +641,22 @@ func (t *Text) InsertEmbedWithAttributes(txn *doc.TransactionMut, idx uint64, va
 	}
 	attrs = validAttrs(attrs)
 	return t.insertContent(txn, idx, content, length, attrs, sortedAttrKeys(attrs), useMarker)
+}
+
+// ErrSharedTypeEmbed is returned for an embed that is a shared type or a
+// subdocument handle (one ToDelta gave for a type a peer embedded): ygo
+// cannot embed a shared type in a text, and the handle is not a value. yjs
+// refuses to integrate a type that is already in a document as well.
+var ErrSharedTypeEmbed = errors.New("ygo: text: a shared type or subdocument cannot be embedded")
+
+// isSharedValue reports whether v is a shared type or a subdocument handle,
+// the values reads give for content that is not an Any value.
+func isSharedValue(v any) bool {
+	switch v.(type) {
+	case *Map, *Array, *Text, *XmlElement, *XmlFragment, *XmlText, *doc.Doc:
+		return true
+	}
+	return false
 }
 
 // ErrUndefinedEmbed is returned for an embed that is undefined itself. yjs
@@ -810,6 +829,9 @@ func (t *Text) ApplyDelta(txn *doc.TransactionMut, ops []DeltaOp) error {
 		// yjs applyDelta inserts when op.insert !== undefined: an undefined
 		// embed is no insert, and the op's retain or delete applies.
 		case op.Embed != nil && !isUndefined(op.Embed):
+			if isSharedValue(op.Embed) {
+				return fmt.Errorf("ApplyDelta op[%d]: %w", i, ErrSharedTypeEmbed)
+			}
 			if content, length := embedContent(op.Embed); length > 0 {
 				insertText(txn, t.branch, pos, content, length, attrs, keys)
 			}

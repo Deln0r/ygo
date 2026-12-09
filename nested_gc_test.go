@@ -325,8 +325,10 @@ func TestUndoClear_FromOnSubdocsAfterGC(t *testing.T) {
 	m.Delete(txn, "x")
 	m.Delete(txn, "s")
 	txn.Commit()
-	if got := strings.Join(order, ","); got != "update,subdocs" {
-		t.Errorf("handler order %s, want update,subdocs", got)
+	// The second subdocs call is the removed handle's destroy, a
+	// transaction of its own, as yjs's Doc.destroy.
+	if got := strings.Join(order, ","); got != "update,subdocs,subdocs" {
+		t.Errorf("handler order %s, want update,subdocs,subdocs", got)
 	}
 	if um.CanUndo() {
 		t.Error("CanUndo after Clear")

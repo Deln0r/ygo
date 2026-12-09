@@ -638,6 +638,20 @@ var ErrUpdateTooDense = encoding.ErrUpdateTooDense
 // a peer sent (V2) stays in the document and reads as Undefined{}.
 var ErrUndefinedEmbed = types.ErrUndefinedEmbed
 
+// ErrSharedTypeEmbed is returned by Text.InsertEmbed, its attribute form
+// and ApplyDelta for an embed that is a shared type or a subdocument handle
+// (as ToDelta gives for a type a peer embedded), before that op changes
+// anything: ygo cannot embed a shared type, and yjs refuses to integrate a
+// type that is already in a document.
+var ErrSharedTypeEmbed = types.ErrSharedTypeEmbed
+
+// ErrSubdocInUse is returned by Map.SetSubdoc and Array.InsertSubdoc for a
+// document that is already a subdocument reference (in this document or
+// another), was one whose reference was removed, or is the parent, before
+// anything changes. yjs gives each reference its own Doc: make another
+// handle with the same GUID for a second reference.
+var ErrSubdocInUse = doc.ErrSubdocInUse
+
 // ErrUnsupportedValue is wrapped by the panic of Map.Set, Array.Insert,
 // InsertRange, Push and XmlElement.SetAttributeAny for a value lib0 Any
 // cannot write (a []string, a uint64, a struct, a shared type, ...),

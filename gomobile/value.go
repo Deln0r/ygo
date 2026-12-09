@@ -104,7 +104,7 @@ func valueToJSON(v any) []byte {
 // the JSON accessors render as null.
 func nestedValue(v any) bool {
 	switch v.(type) {
-	case *ygo.Map, *ygo.Array, *ygo.Text, *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText, ygo.SubdocRef:
+	case *ygo.Map, *ygo.Array, *ygo.Text, *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText, ygo.SubdocRef, *ygo.Doc:
 		return true
 	}
 	return false

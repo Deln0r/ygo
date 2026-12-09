@@ -37,12 +37,15 @@ const set = (path, key, value) => ({ op: "set", path, key, value });
 const setMap = (path, key) => ({ op: "setMap", path, key });
 const setFragment = (path, key) => ({ op: "setXmlFragment", path, key });
 const push = (path, value) => ({ op: "push", path, value });
+const pushElement = (path, name) => ({ op: "pushElement", path, name });
+const insertDoc = (path, index, guid) => ({ op: "insertDoc", path, index, guid });
 const observe = (path, name) => ({ kind: "observe", path, name });
 const deep = (path, name) => ({ kind: "deep", path, name });
 
 const X = ["x"];
 const T = ["t"];
 const M = ["m"];
+const A = ["a"];
 
 const scenarios = [
   {
@@ -116,9 +119,25 @@ const scenarios = [
     observers: [deep(M, "m")],
     txns: [[attr([...M, "doc", 0], "k", "v"), el([...M, "doc", 0], 0, "i")], [del([...M, "doc"], 0, 1)]],
   },
+  {
+    name: "xml-inside-an-array",
+    description: "XML elements a peer put in an array: the array's deep observer gets YXmlEvents for them, reached by index",
+    local: false,
+    setup: [pushElement(A, "p"), pushElement(A, "q")],
+    observers: [deep(A, "a"), observe([...A, 1], "q")],
+    txns: [[attr([...A, 1], "k", "v"), el([...A, 1], 0, "i")], [del(A, 0, 1)]],
+  },
+  {
+    name: "subdocument-in-a-fragment",
+    description: "a subdocument a peer inserted as a fragment's child is the Doc in the child delta",
+    local: false,
+    setup: [el(X, 0, "p")],
+    observers: [observe(X, "x"), deep(X, "xd")],
+    txns: [[insertDoc(X, 1, "child-doc")], [del(X, 1, 1)]],
+  },
 ];
 
-const rootOf = (doc, name) => (name === "x" ? doc.getXmlFragment("x") : name === "t" ? doc.getText("t") : doc.getMap("m"));
+const rootOf = (doc, name) => (name === "x" ? doc.getXmlFragment("x") : name === "t" ? doc.getText("t") : name === "a" ? doc.getArray("a") : doc.getMap("m"));
 
 const embedAt = (text, index) => {
   let pos = 0;
@@ -155,6 +174,8 @@ const apply = (doc, op) => {
     case "setMap": return t.set(op.key, new Y.Map());
     case "setXmlFragment": return t.set(op.key, new Y.XmlFragment());
     case "push": return t.push([op.value]);
+    case "pushElement": return t.push([new Y.XmlElement(op.name)]);
+    case "insertDoc": return t.insert(op.index, [new Y.Doc({ guid: op.guid })]);
     default: throw new Error(`unknown op ${op.op}`);
   }
 };
@@ -168,6 +189,7 @@ const val = (v) => {
   if (v instanceof Y.Text) return "$text";
   if (v instanceof Y.Map) return "$map";
   if (v instanceof Y.Array) return "$array";
+  if (v instanceof Y.Doc) return `$doc:${v.guid}`;
   return v === undefined ? null : v;
 };
 const sortedObj = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));

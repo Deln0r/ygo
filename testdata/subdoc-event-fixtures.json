@@ -1,0 +1,1389 @@
+{
+ "generator": "gen-subdoc-events.mjs (yjs@13.6.33)",
+ "scenarios": [
+  {
+   "name": "local-add-default",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "s1"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b027331760000",
+     "v2": "000001070000012908046d6b733141000201010000010100760000"
+    }
+   ],
+   "state_v1": "010107002901016d016b027331760000",
+   "state_v2": "000001070000012908046d6b733141000201010000010100760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[\"s1\"] guids=[\"s1\"]",
+    "doc [\"s1\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010107002901016d016b027331760000 000001070000012908046d6b733141000201010000010100760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010107002901016d016b027331760000 000001070000012908046d6b733141000201010000010100760000"
+   ]
+  },
+  {
+   "name": "local-add-deferred-then-load",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "s1",
+        "shouldLoad": false
+       }
+      }
+     ]
+    },
+    {
+     "load": "k"
+    },
+    {
+     "load": "k"
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b027331760000",
+     "v2": "000001070000012908046d6b733141000201010000010100760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    }
+   ],
+   "state_v1": "010107002901016d016b027331760000",
+   "state_v2": "000001070000012908046d6b733141000201010000010100760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"s1\"] guids=[\"s1\"]",
+    "doc [\"s1\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "doc [\"s1\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010107002901016d016b027331760000 000001070000012908046d6b733141000201010000010100760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010107002901016d016b027331760000 000001070000012908046d6b733141000201010000010100760000"
+   ]
+  },
+  {
+   "name": "load-inside-the-adding-transaction",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      },
+      {
+       "op": "load",
+       "key": "a"
+      },
+      {
+       "op": "setDoc",
+       "key": "c",
+       "opts": {
+        "guid": "C"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010307002901016d0161014176002901016d0162014276002901016d01630143760000",
+     "v2": "00000107000001290c096d61416d62426d634341070101000001030076007600760000"
+    }
+   ],
+   "state_v1": "010307002901016d0161014176002901016d0162014276002901016d01630143760000",
+   "state_v2": "00000107000001290c096d61416d62426d634341070101000001030076007600760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A\",\"B\",\"C\"] removed=[] loaded=[\"B\",\"A\",\"C\"] guids=[\"A\",\"B\",\"C\"]",
+    "doc [\"A\",true,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B\",true,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"C\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A\",\"B\",\"C\"] removed=[] loaded=[] guids=[\"A\",\"B\",\"C\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"C\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010307002901016d0161014176002901016d0162014276002901016d01630143760000 00000107000001290c096d61416d62426d634341070101000001030076007600760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"A\",\"B\",\"C\"] removed=[] loaded=[] guids=[\"A\",\"B\",\"C\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"C\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010307002901016d0161014176002901016d0162014276002901016d01630143760000 00000107000001290c096d61416d62426d634341070101000001030076007600760000"
+   ]
+  },
+  {
+   "name": "load-in-a-later-transaction-body",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "set",
+       "key": "x",
+       "value": 1
+      },
+      {
+       "op": "load",
+       "key": "a"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d01610141760000",
+     "v2": "000001070000012906036d6141410101010000010100760000"
+    },
+    {
+     "v1": "010107012801016d0178017d0100",
+     "v2": "000001070000012805026d78410001010001010101017d0100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002801016d0178017d0100",
+   "state_v2": "0000010700000329002808056d61416d784103010100010101020076007d0100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"A\"] guids=[\"A\"]",
+    "doc [\"A\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d0161014176002801016d0178017d0100 0000010700000329002808056d61416d784103010100010101020076007d0100"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"A\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d0161014176002801016d0178017d0100 0000010700000329002808056d61416d784103010100010101020076007d0100"
+   ]
+  },
+  {
+   "name": "autoload-meta-gc",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "s2",
+        "autoLoad": true,
+        "meta": {
+         "a": [
+          2,
+          {
+           "b": 4,
+           "y": 3
+          }
+         ],
+         "z": 1
+        },
+        "gc": false,
+        "shouldLoad": false
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b027332760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100",
+     "v2": "000001070000012908046d6b733241000201010000010100760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100"
+    }
+   ],
+   "state_v1": "010107002901016d016b027332760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100",
+   "state_v2": "000001070000012908046d6b733241000201010000010100760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"s2\"] removed=[] loaded=[] guids=[\"s2\"]",
+    "doc [\"s2\",false,true,false,{\"$obj\":[[\"a\",[2,{\"$obj\":[[\"b\",4],[\"y\",3]]}]],[\"z\",1]]},{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"s2\"] removed=[] loaded=[\"s2\"] guids=[\"s2\"]",
+    "doc [\"s2\",true,true,false,{\"$obj\":[[\"a\",[2,{\"$obj\":[[\"b\",4],[\"y\",3]]}]],[\"z\",1]]},{\"$null\":true},true,false]",
+    "state 010107002901016d016b027332760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100 000001070000012908046d6b733241000201010000010100760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"s2\"] removed=[] loaded=[\"s2\"] guids=[\"s2\"]",
+    "doc [\"s2\",true,true,false,{\"$obj\":[[\"a\",[2,{\"$obj\":[[\"b\",4],[\"y\",3]]}]],[\"z\",1]]},{\"$null\":true},true,false]",
+    "state 010107002901016d016b027332760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100 000001070000012908046d6b733241000201010000010100760302676379086175746f4c6f616478046d6574617602016175027d02760201627d0401797d03017a7d0100"
+   ]
+  },
+  {
+   "name": "meta-kinds",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "m1",
+        "meta": "text"
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "m2",
+        "meta": 1.5
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "c",
+       "opts": {
+        "guid": "m3",
+        "meta": true
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "d",
+       "opts": {
+        "guid": "m4",
+        "meta": [
+         1,
+         "x",
+         null
+        ]
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "e",
+       "opts": {
+        "guid": "m5",
+        "meta": {
+         "0": 1,
+         "1": 2
+        }
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "f",
+       "opts": {
+        "guid": "m6",
+        "meta": {
+         "2": "n",
+         "a": null,
+         "b": {
+          "c": 2,
+          "d": 1
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010607002901016d0161026d317601046d6574617704746578742901016d0162026d327601046d6574617c3fc000002901016d0163026d337601046d657461782901016d0164026d347601046d65746175037d017701787e2901016d0165026d357601046d657461740201022901016d0166026d367601046d6574617603013277016e01617e0162760201637d0201647d0100",
+     "v2": "00000107000001292b186d616d316d626d326d636d336d646d346d656d356d666d36410002410002410002410002410002410002010100000106007601046d6574617704746578747601046d6574617c3fc000007601046d657461787601046d65746175037d017701787e7601046d657461740201027601046d6574617603013277016e01617e0162760201637d0201647d0100"
+    }
+   ],
+   "state_v1": "010607002901016d0161026d317601046d6574617704746578742901016d0162026d327601046d6574617c3fc000002901016d0163026d337601046d657461782901016d0164026d347601046d65746175037d017701787e2901016d0165026d357601046d657461740201022901016d0166026d367601046d6574617603013277016e01617e0162760201637d0201647d0100",
+   "state_v2": "00000107000001292b186d616d316d626d326d636d336d646d346d656d356d666d36410002410002410002410002410002410002010100000106007601046d6574617704746578747601046d6574617c3fc000007601046d657461787601046d65746175037d017701787e7601046d657461740201027601046d6574617603013277016e01617e0162760201637d0201647d0100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"] removed=[] loaded=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"] guids=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"]",
+    "doc [\"m1\",true,false,true,\"text\",{\"$null\":true},true,false]",
+    "doc [\"m2\",true,false,true,1.5,{\"$null\":true},true,false]",
+    "doc [\"m3\",true,false,true,true,{\"$null\":true},true,false]",
+    "doc [\"m4\",true,false,true,[1,\"x\",null],{\"$null\":true},true,false]",
+    "doc [\"m5\",true,false,true,{\"$bytes\":\"0102\"},{\"$null\":true},true,false]",
+    "doc [\"m6\",true,false,true,{\"$obj\":[[\"2\",\"n\"],[\"a\",null],[\"b\",{\"$obj\":[[\"c\",2],[\"d\",1]]}]]},{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"] removed=[] loaded=[] guids=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"]",
+    "doc [\"m1\",false,false,true,\"text\",{\"$null\":true},true,false]",
+    "doc [\"m2\",false,false,true,1.5,{\"$null\":true},true,false]",
+    "doc [\"m3\",false,false,true,true,{\"$null\":true},true,false]",
+    "doc [\"m4\",false,false,true,[1,\"x\",null],{\"$null\":true},true,false]",
+    "doc [\"m5\",false,false,true,{\"$bytes\":\"0102\"},{\"$null\":true},true,false]",
+    "doc [\"m6\",false,false,true,{\"$obj\":[[\"2\",\"n\"],[\"a\",null],[\"b\",{\"$obj\":[[\"c\",2],[\"d\",1]]}]]},{\"$null\":true},true,false]",
+    "state 010607002901016d0161026d317601046d6574617704746578742901016d0162026d327601046d6574617c3fc000002901016d0163026d337601046d657461782901016d0164026d347601046d65746175037d017701787e2901016d0165026d357601046d657461740201022901016d0166026d367601046d6574617603013277016e01617e0162760201637d0201647d0100 00000107000001292b186d616d316d626d326d636d336d646d346d656d356d666d36410002410002410002410002410002410002010100000106007601046d6574617704746578747601046d6574617c3fc000007601046d657461787601046d65746175037d017701787e7601046d657461740201027601046d6574617603013277016e01617e0162760201637d0201647d0100"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"] removed=[] loaded=[] guids=[\"m1\",\"m2\",\"m3\",\"m4\",\"m5\",\"m6\"]",
+    "doc [\"m1\",false,false,true,\"text\",{\"$null\":true},true,false]",
+    "doc [\"m2\",false,false,true,1.5,{\"$null\":true},true,false]",
+    "doc [\"m3\",false,false,true,true,{\"$null\":true},true,false]",
+    "doc [\"m4\",false,false,true,[1,\"x\",null],{\"$null\":true},true,false]",
+    "doc [\"m5\",false,false,true,{\"$bytes\":\"0102\"},{\"$null\":true},true,false]",
+    "doc [\"m6\",false,false,true,{\"$obj\":[[\"2\",\"n\"],[\"a\",null],[\"b\",{\"$obj\":[[\"c\",2],[\"d\",1]]}]]},{\"$null\":true},true,false]",
+    "state 010607002901016d0161026d317601046d6574617704746578742901016d0162026d327601046d6574617c3fc000002901016d0163026d337601046d657461782901016d0164026d347601046d65746175037d017701787e2901016d0165026d357601046d657461740201022901016d0166026d367601046d6574617603013277016e01617e0162760201637d0201647d0100 00000107000001292b186d616d316d626d326d636d336d646d346d656d356d666d36410002410002410002410002410002410002010100000106007601046d6574617704746578747601046d6574617c3fc000007601046d657461787601046d65746175037d017701787e7601046d657461740201027601046d6574617603013277016e01617e0162760201637d0201647d0100"
+   ]
+  },
+  {
+   "name": "meta-key-order",
+   "local": false,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "o1",
+        "meta": {
+         "1": {
+          "q": 0,
+          "c": 1
+         },
+         "z": 1,
+         "a": [
+          2,
+          {
+           "y": 3,
+           "b": 4
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b026f317601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400",
+     "v2": "000001070000012908046d6b6f31410002010100000101007601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400"
+    }
+   ],
+   "state_v1": "010107002901016d016b026f317601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400",
+   "state_v2": "000001070000012908046d6b6f31410002010100000101007601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400",
+   "expected_local": [],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"o1\"] removed=[] loaded=[] guids=[\"o1\"]",
+    "doc [\"o1\",false,false,true,{\"$obj\":[[\"1\",{\"$obj\":[[\"c\",1],[\"q\",0]]}],[\"a\",[2,{\"$obj\":[[\"b\",4],[\"y\",3]]}]],[\"z\",1]]},{\"$null\":true},true,false]",
+    "state 010107002901016d016b026f317601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400 000001070000012908046d6b6f31410002010100000101007601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"o1\"] removed=[] loaded=[] guids=[\"o1\"]",
+    "doc [\"o1\",false,false,true,{\"$obj\":[[\"1\",{\"$obj\":[[\"c\",1],[\"q\",0]]}],[\"a\",[2,{\"$obj\":[[\"b\",4],[\"y\",3]]}]],[\"z\",1]]},{\"$null\":true},true,false]",
+    "state 010107002901016d016b026f317601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400 000001070000012908046d6b6f31410002010100000101007601046d65746176030131760201717d0001637d01017a7d01016175027d02760201797d0301627d0400"
+   ]
+  },
+  {
+   "name": "add-and-delete-in-one-transaction",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "autoLoad": true
+       }
+      },
+      {
+       "op": "delete",
+       "key": "a"
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002101016d0161012101016d0162010107010002",
+     "v2": "000001070000012107046d616d6241020101000241000102000107010001"
+    }
+   ],
+   "state_v1": "010207002101016d0161012101016d0162010107010002",
+   "state_v2": "000001070000012107046d616d6241020101000241000102000107010001",
+   "expected_local": [
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"A\"] guids=[]"
+   ],
+   "expected_remote": [
+    "--",
+    "state 010207002101016d0161012101016d0162010107010002 000001070000012107046d616d6241020101000241000102000107010001"
+   ],
+   "expected_reversed": [
+    "--",
+    "state 010207002101016d0161012101016d0162010107010002 000001070000012107046d616d6241020101000241000102000107010001"
+   ]
+  },
+  {
+   "name": "deferred-add-delete-then-load",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "delete",
+       "key": "a"
+      },
+      {
+       "op": "load",
+       "key": "a"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002101016d0161010107010001",
+     "v2": "000001070000012105026d61410001010001010101000107010000"
+    }
+   ],
+   "state_v1": "010107002101016d0161010107010001",
+   "state_v2": "000001070000012105026d61410001010001010101000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"A\"] guids=[]"
+   ],
+   "expected_remote": [
+    "--",
+    "state 010107002101016d0161010107010001 000001070000012105026d61410001010001010101000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "state 010107002101016d0161010107010001 000001070000012105026d61410001010001010101000107010000"
+   ]
+  },
+  {
+   "name": "delete-a-reference",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "s1"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "k"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b027331760000",
+     "v2": "000001070000012908046d6b733141000201010000010100760000"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    }
+   ],
+   "state_v1": "010107002101016d016b010107010001",
+   "state_v2": "000001070000012105026d6b410001010001010101000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[\"s1\"] guids=[\"s1\"]",
+    "doc [\"s1\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"s1\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"s1\"] loaded=[] guids=[]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"s1\"] removed=[] loaded=[] guids=[\"s1\"]",
+    "doc [\"s1\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"s1\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"s1\"] loaded=[] guids=[]",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
+   ]
+  },
+  {
+   "name": "overwrite-a-key",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "old"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "new"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b036f6c64760000",
+     "v2": "000001070000012909056d6b6f6c6441000301010000010100760000"
+    },
+    {
+     "v1": "01010701a90700036e657776000107010001",
+     "v2": "000002470001000001a905036e65770300000001010176000107010000"
+    }
+   ],
+   "state_v1": "010207002101016d016b01a90700036e657776000107010001",
+   "state_v2": "0000024700010000032100a909056d6b6e6577410003010100010101020076000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"old\"] removed=[] loaded=[\"old\"] guids=[\"old\"]",
+    "doc [\"old\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"new\"] removed=[\"old\"] loaded=[\"new\"] guids=[\"new\"]",
+    "subdocs added=[] removed=[\"old\"] loaded=[] guids=[\"new\"]",
+    "doc [\"new\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"old\"] removed=[] loaded=[] guids=[\"old\"]",
+    "doc [\"old\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"new\"] removed=[\"old\"] loaded=[] guids=[\"new\"]",
+    "subdocs added=[] removed=[\"old\"] loaded=[] guids=[\"new\"]",
+    "doc [\"new\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016b01a90700036e657776000107010001 0000024700010000032100a909056d6b6e6577410003010100010101020076000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"new\"] removed=[] loaded=[] guids=[\"new\"]",
+    "doc [\"new\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016b01a90700036e657776000107010001 0000024700010000032100a909056d6b6e6577410003010100010101020076000107010000"
+   ]
+  },
+  {
+   "name": "delete-and-readd-one-guid",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "g"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "k"
+      },
+      {
+       "op": "setDoc",
+       "key": "k2",
+       "opts": {
+        "guid": "g"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b0167760000",
+     "v2": "000001070000012906036d6b67410101010000010100760000"
+    },
+    {
+     "v1": "010107012901016d026b32016776000107010001",
+     "v2": "000001070000012908046d6b32670102010101000001010176000107010000"
+    }
+   ],
+   "state_v1": "010207002101016d016b012901016d026b32016776000107010001",
+   "state_v2": "000001070000032100290b066d6b6d6b326741010201010100010101020076000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"g\"] removed=[] loaded=[\"g\"] guids=[\"g\"]",
+    "doc [\"g\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"g\"] removed=[\"g\"] loaded=[\"g\"] guids=[\"g\"]",
+    "subdocs added=[] removed=[\"g\"] loaded=[] guids=[\"g\"]",
+    "doc [\"g\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"g\"] removed=[] loaded=[] guids=[\"g\"]",
+    "doc [\"g\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"g\"] removed=[\"g\"] loaded=[] guids=[\"g\"]",
+    "subdocs added=[] removed=[\"g\"] loaded=[] guids=[\"g\"]",
+    "doc [\"g\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016b012901016d026b32016776000107010001 000001070000032100290b066d6b6d6b326741010201010100010101020076000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"g\"] removed=[] loaded=[] guids=[\"g\"]",
+    "doc [\"g\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016b012901016d026b32016776000107010001 000001070000032100290b066d6b6d6b326741010201010100010101020076000107010000"
+   ]
+  },
+  {
+   "name": "two-references-one-guid",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "x",
+       "opts": {
+        "guid": "same"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "y",
+       "opts": {
+        "guid": "same"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "x"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d01780473616d65760000",
+     "v2": "00000107000001290a066d7873616d6541000401010000010100760000"
+    },
+    {
+     "v1": "010107012901016d01790473616d65760000",
+     "v2": "00000107000001290a066d7973616d6541000401010000010101760000"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    }
+   ],
+   "state_v1": "010207002101016d0178012901016d01790473616d6576000107010001",
+   "state_v2": "000001070000032100290c086d786d7973616d65410204010100010101020076000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"same\"] removed=[] loaded=[\"same\"] guids=[\"same\"]",
+    "doc [\"same\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"same\"] removed=[] loaded=[\"same\"] guids=[\"same\"]",
+    "doc [\"same\",true,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"same\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"same\"] loaded=[] guids=[\"same\"]",
+    "subdocs added=[] removed=[\"same\"] loaded=[] guids=[\"same\"]",
+    "doc [\"same\",true,false,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"same\"] removed=[] loaded=[] guids=[\"same\"]",
+    "doc [\"same\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"same\"] removed=[] loaded=[] guids=[\"same\"]",
+    "doc [\"same\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"same\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"same\"] loaded=[] guids=[\"same\"]",
+    "subdocs added=[] removed=[\"same\"] loaded=[] guids=[\"same\"]",
+    "doc [\"same\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d0178012901016d01790473616d6576000107010001 000001070000032100290c086d786d7973616d65410204010100010101020076000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "--",
+    "subdocs added=[\"same\"] removed=[] loaded=[] guids=[\"same\"]",
+    "doc [\"same\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d0178012901016d01790473616d6576000107010001 000001070000032100290c086d786d7973616d65410204010100010101020076000107010000"
+   ]
+  },
+  {
+   "name": "array-references",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "insertDoc",
+       "index": 0,
+       "opts": {
+        "guid": "arr1"
+       }
+      },
+      {
+       "op": "insertDoc",
+       "index": 1,
+       "opts": {
+        "guid": "arr2",
+        "autoLoad": true
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "arrayDelete",
+       "index": 0,
+       "length": 1
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "01020700090101610461727231760089070004617272327601086175746f4c6f61647800",
+     "v2": "0000024700010000030900890d096161727231617272320144000101000001020076007601086175746f4c6f61647800"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    }
+   ],
+   "state_v1": "01020700010101610189070004617272327601086175746f4c6f6164780107010001",
+   "state_v2": "00000247000100000301008908056161727232010401010001010102007601086175746f4c6f6164780107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"arr1\",\"arr2\"] removed=[] loaded=[\"arr1\",\"arr2\"] guids=[\"arr1\",\"arr2\"]",
+    "doc [\"arr1\",true,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"arr2\",true,true,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"arr1\"] loaded=[] guids=[\"arr2\"]",
+    "subdocs added=[] removed=[\"arr1\"] loaded=[] guids=[\"arr2\"]",
+    "doc [\"arr2\",true,true,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"arr1\",\"arr2\"] removed=[] loaded=[\"arr2\"] guids=[\"arr1\",\"arr2\"]",
+    "doc [\"arr1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"arr2\",true,true,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"arr1\"] loaded=[] guids=[\"arr2\"]",
+    "subdocs added=[] removed=[\"arr1\"] loaded=[] guids=[\"arr2\"]",
+    "doc [\"arr2\",true,true,true,null,{\"$null\":true},true,false]",
+    "state 01020700010101610189070004617272327601086175746f4c6f6164780107010001 00000247000100000301008908056161727232010401010001010102007601086175746f4c6f6164780107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"arr2\"] removed=[] loaded=[\"arr2\"] guids=[\"arr2\"]",
+    "doc [\"arr2\",true,true,true,null,{\"$null\":true},true,false]",
+    "state 01020700010101610189070004617272327601086175746f4c6f6164780107010001 00000247000100000301008908056161727232010401010001010102007601086175746f4c6f6164780107010000"
+   ]
+  },
+  {
+   "name": "collection-inherited",
+   "local": true,
+   "parent": {
+    "collectionid": "pc"
+   },
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A"
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B",
+        "collectionid": "own"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002901016d01620142760000",
+   "state_v2": "000001070000012909066d61416d62424104010100000102007600760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A\",\"B\"] removed=[] loaded=[\"A\",\"B\"] guids=[\"A\",\"B\"]",
+    "doc [\"A\",true,false,true,null,\"pc\",true,false]",
+    "doc [\"B\",true,false,true,null,\"own\",true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A\",\"B\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d0161014176002901016d01620142760000 000001070000012909066d61416d62424104010100000102007600760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "subdocs added=[\"A\",\"B\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d0161014176002901016d01620142760000 000001070000012909066d61416d62424104010100000102007600760000"
+   ]
+  },
+  {
+   "name": "undo-and-redo-a-deletion",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "u",
+        "autoLoad": true,
+        "meta": {
+         "a": 2,
+         "b": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "k"
+      }
+     ]
+    },
+    {
+     "undo": true
+    },
+    {
+     "redo": true
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b01757602086175746f4c6f616478046d657461760201617d0201627d0100",
+     "v2": "000001070000012906036d6b754101010100000101007602086175746f4c6f616478046d657461760201617d0201627d0100"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    },
+    {
+     "v1": "01010701a9070001757602086175746f4c6f616478046d657461760201617d0201627d010107010001",
+     "v2": "000002470001000001a9030175010000000101017602086175746f4c6f616478046d657461760201617d0201627d010107010000"
+    },
+    {
+     "v1": "000107010002",
+     "v2": "0000000000000100000000000107010001"
+    }
+   ],
+   "state_v1": "010207002901016d016b01757602086175746f4c6f616478046d657461760201617d0201627d01a9070001757602086175746f4c6f616478046d657461760201617d0201627d010107010002",
+   "state_v2": "0000024700010000032900a907046d6b75754102010100000102007602086175746f4c6f616478046d657461760201617d0201627d017602086175746f4c6f616478046d657461760201617d0201627d010107010001",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"u\"] removed=[] loaded=[\"u\"] guids=[\"u\"]",
+    "doc [\"u\",true,true,true,{\"$obj\":[[\"a\",2],[\"b\",1]]},{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "--",
+    "subdocs added=[\"u\"] removed=[] loaded=[\"u\"] guids=[\"u\"]",
+    "doc [\"u\",true,true,true,{\"$obj\":[[\"a\",2],[\"b\",1]]},{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"u\"] removed=[] loaded=[\"u\"] guids=[\"u\"]",
+    "doc [\"u\",true,true,true,{\"$obj\":[[\"a\",2],[\"b\",1]]},{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "--",
+    "subdocs added=[\"u\"] removed=[] loaded=[\"u\"] guids=[\"u\"]",
+    "doc [\"u\",true,true,true,{\"$obj\":[[\"a\",2],[\"b\",1]]},{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u\"] loaded=[] guids=[]",
+    "state 010107002101016d016b020107010002 000001070000012105026d6b410001010001020101000107010001"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "--",
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"u\",\"u\"] guids=[]",
+    "state 010107002101016d016b020107010002 000001070000012105026d6b410001010001020101000107010001"
+   ]
+  },
+  {
+   "name": "undo-an-insertion",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "u2"
+       }
+      }
+     ]
+    },
+    {
+     "undo": true
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b027532760000",
+     "v2": "000001070000012908046d6b753241000201010000010100760000"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    }
+   ],
+   "state_v1": "010107002901016d016b02753276000107010001",
+   "state_v2": "000001070000012908046d6b75324100020101000001010076000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"u2\"] removed=[] loaded=[\"u2\"] guids=[\"u2\"]",
+    "doc [\"u2\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u2\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u2\"] loaded=[] guids=[]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"u2\"] removed=[] loaded=[] guids=[\"u2\"]",
+    "doc [\"u2\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"u2\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"u2\"] loaded=[] guids=[]",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
+   ]
+  },
+  {
+   "name": "receiver-shares-the-writers-id",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 7,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "c1"
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "j",
+       "opts": {
+        "guid": "c2",
+        "autoLoad": true
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b026331760000",
+     "v2": "000001070000012908046d6b633141000201010000010100760000"
+    },
+    {
+     "v1": "010107012901016d016a0263327601086175746f4c6f61647800",
+     "v2": "000001070000012908046d6a6332410002010100000101017601086175746f4c6f61647800"
+    }
+   ],
+   "state_v1": "010207002901016d016b02633176002901016d016a0263327601086175746f4c6f61647800",
+   "state_v2": "00000107000001290f086d6b63316d6a63324100024100020101000001020076007601086175746f4c6f61647800",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"c1\"] removed=[] loaded=[\"c1\"] guids=[\"c1\"]",
+    "doc [\"c1\",true,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"c2\"] removed=[] loaded=[\"c2\"] guids=[\"c1\",\"c2\"]",
+    "doc [\"c1\",true,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"c2\",true,true,true,null,{\"$null\":true},true,false]"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"c1\"] removed=[] loaded=[] guids=[\"c1\"]",
+    "doc [\"c1\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[\"c2\"] removed=[] loaded=[\"c2\"] guids=[\"c1\",\"c2\"]",
+    "doc [\"c1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"c2\",true,true,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d016b02633176002901016d016a0263327601086175746f4c6f61647800 00000107000001290f086d6b63316d6a63324100024100020101000001020076007601086175746f4c6f61647800"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"c1\",\"c2\"] removed=[] loaded=[\"c2\"] guids=[\"c1\",\"c2\"]",
+    "doc [\"c1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"c2\",true,true,true,null,{\"$null\":true},true,false]",
+    "state 010207002901016d016b02633176002901016d016a0263327601086175746f4c6f61647800 00000107000001290f086d6b63316d6a63324100024100020101000001020076007601086175746f4c6f61647800"
+   ]
+  },
+  {
+   "name": "decoded-shouldload-and-collectionid",
+   "local": false,
+   "parent": {},
+   "parent_receiver": {
+    "collectionid": "pc"
+   },
+   "receiver_client": 9,
+   "undo": false,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "set",
+       "key": "pre",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "h1"
+       },
+       "raw": {
+        "shouldLoad": true,
+        "collectionid": "col"
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "h2"
+       },
+       "raw": {
+        "collectionid": null
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "c",
+       "opts": {
+        "guid": "h3"
+       },
+       "raw": {
+        "collectionid": ""
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "d",
+       "opts": {
+        "guid": "h4"
+       },
+       "raw": {
+        "collectionid": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "e",
+       "opts": {
+        "guid": "h5"
+       },
+       "raw": {
+        "collectionid": 0
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "f",
+       "opts": {
+        "guid": "h6"
+       },
+       "raw": {
+        "shouldLoad": 0,
+        "autoLoad": "yes"
+       }
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002801016d03707265017d0100",
+     "v2": "000001070000012807046d707265010301010001010101007d0100"
+    },
+    {
+     "v1": "010607012901016d016102683176020a73686f756c644c6f6164780c636f6c6c656374696f6e69647703636f6c2901016d016202683276010c636f6c6c656374696f6e69647e2901016d016302683376010c636f6c6c656374696f6e696477002901016d016402683476010c636f6c6c656374696f6e6964792901016d016502683576010c636f6c6c656374696f6e69647d002901016d016602683676020a73686f756c644c6f61647d00086175746f4c6f6164770379657300",
+     "v2": "00000107000001292b186d6168316d6268326d6368336d6468346d6568356d6668364100024100024100024100024100024100020101000001060176020a73686f756c644c6f6164780c636f6c6c656374696f6e69647703636f6c76010c636f6c6c656374696f6e69647e76010c636f6c6c656374696f6e6964770076010c636f6c6c656374696f6e69647976010c636f6c6c656374696f6e69647d0076020a73686f756c644c6f61647d00086175746f4c6f6164770379657300"
+    }
+   ],
+   "state_v1": "010707002801016d03707265017d012901016d016102683176020a73686f756c644c6f6164780c636f6c6c656374696f6e69647703636f6c2901016d016202683276010c636f6c6c656374696f6e69647e2901016d016302683376010c636f6c6c656374696f6e696477002901016d016402683476010c636f6c6c656374696f6e6964792901016d016502683576010c636f6c6c656374696f6e69647d002901016d016602683676020a73686f756c644c6f61647d00086175746f4c6f6164770379657300",
+   "state_v2": "00000107000003280029311c6d7072656d6168316d6268326d6368336d6468346d6568356d666836010341000241000241000241000241000241000201010001010107007d0176020a73686f756c644c6f6164780c636f6c6c656374696f6e69647703636f6c76010c636f6c6c656374696f6e69647e76010c636f6c6c656374696f6e6964770076010c636f6c6c656374696f6e69647976010c636f6c6c656374696f6e69647d0076020a73686f756c644c6f61647d00086175746f4c6f6164770379657300",
+   "expected_local": [],
+   "expected_remote": [
+    "--",
+    "--",
+    "subdocs added=[\"h1\",\"h2\",\"h3\",\"h4\",\"h5\",\"h6\"] removed=[] loaded=[\"h1\",\"h6\"] guids=[\"h1\",\"h2\",\"h3\",\"h4\",\"h5\",\"h6\"]",
+    "doc [\"h1\",true,false,true,null,\"col\",true,false]",
+    "doc [\"h2\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h3\",false,false,true,null,\"\",true,false]",
+    "doc [\"h4\",false,false,true,null,\"\",true,false]",
+    "doc [\"h5\",false,false,true,null,\"\",true,false]",
+    "doc [\"h6\",true,true,true,null,\"pc\",true,false]",
+    "state 010707002801016d03707265017d012901016d016102683176002901016d016202683276002901016d016302683376002901016d016402683476002901016d016502683576002901016d01660268367601086175746f4c6f61647800 00000107000003280029311c6d7072656d6168316d6268326d6368336d6468346d6568356d666836010341000241000241000241000241000241000201010001010107007d01760076007600760076007601086175746f4c6f61647800"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "subdocs added=[\"h1\",\"h2\",\"h3\",\"h4\",\"h5\",\"h6\"] removed=[] loaded=[\"h6\"] guids=[\"h1\",\"h2\",\"h3\",\"h4\",\"h5\",\"h6\"]",
+    "doc [\"h1\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h2\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h3\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h4\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h5\",false,false,true,null,\"pc\",true,false]",
+    "doc [\"h6\",true,true,true,null,\"pc\",true,false]",
+    "state 010707002801016d03707265017d012901016d016102683176002901016d016202683276002901016d016302683376002901016d016402683476002901016d016502683576002901016d01660268367601086175746f4c6f61647800 00000107000003280029311c6d7072656d6168316d6268326d6368336d6468346d6568356d666836010341000241000241000241000241000241000201010001010107007d01760076007600760076007601086175746f4c6f61647800"
+   ]
+  }
+ ]
+}

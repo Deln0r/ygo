@@ -180,7 +180,13 @@ func sameJSValue(got, want any) error {
 		if gf != wf || math.Signbit(gf) != math.Signbit(wf) {
 			return fmt.Errorf("got %v (sign %v), want %v (sign %v)", gf, math.Signbit(gf), wf, math.Signbit(wf))
 		}
-	case string, bool, ygo.SubdocRef:
+	case ygo.SubdocRef:
+		// The reference's own handle comes with the GUID.
+		g, ok := got.(ygo.SubdocRef)
+		if !ok || g.GUID != w.GUID || g.Doc == nil || g.Doc.GUID() != w.GUID {
+			return fmt.Errorf("got %#v, want a reference to %q with its handle", got, w.GUID)
+		}
+	case string, bool:
 		if got != want {
 			return fmt.Errorf("got %#v, want %#v", got, want)
 		}

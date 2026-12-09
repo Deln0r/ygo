@@ -65,6 +65,24 @@ type Content struct {
 	// Mirrors yjs ContentDoc.write (writeString(guid) + writeAny(opts)).
 	DocGuid string
 	DocOpts map[string]any
+	// DocMetaOrder keeps the key order of the objects in DocOpts["meta"]
+	// as decoded from a peer, so the reference is written back with them
+	// (nil: the fallback order).
+	DocMetaOrder *KeyOrder
+	// DocHandle is the subdocument's *doc.Doc for this reference, set when
+	// the item integrates (any: block cannot import doc). yjs keeps one Doc
+	// per ContentDoc. Copy drops it: a restored reference gets a new one.
+	DocHandle any
+	// DocShouldLoad and DocCollection hold the decoded options yjs reads
+	// when it builds the Doc (createDocFromOpts) but never writes back: a
+	// truthy shouldLoad, and a collectionid that is neither null nor
+	// undefined (DocHasCollection; DocCollection is its string, "" for
+	// another type). Neither is encoded, and the pending queue and Copy
+	// drop them, as yjs re-reads queued and copied references from their
+	// written options.
+	DocShouldLoad    bool
+	DocHasCollection bool
+	DocCollection    string
 
 	// Orders keeps the key order of the objects in Anys, for KindAny,
 	// KindEmbed and KindFormat content decoded from a peer (KeyOrder).
@@ -143,12 +161,10 @@ func (c Content) Len(_ OffsetKind) uint64 {
 // item does not share mutable backing with the original. Scalar fields
 // copy by value with the struct.
 //
-// Limitation: KindType (nested Branch), KindMove, and KindDoc carry
-// pointer payloads whose deep copy is non-trivial (a nested type has
-// its own item graph). The first UndoManager cut does not restore
-// deletions of those kinds; Copy shallow-copies the pointer and the
-// caller (redoItem) refuses to resurrect such items. Tracked in
-// docs/undo-manager-design.md.
+// KindType gets a new empty type of the same kind and KindDoc a
+// reference without a handle (the restore makes a new one); KindMove
+// carries a pointer payload whose copy is shallow, and the caller
+// (redoItem) refuses to resurrect such items.
 func (c Content) Copy() Content {
 	out := c
 	if c.Anys != nil {
@@ -173,6 +189,11 @@ func (c Content) Copy() Content {
 		}
 		out.DocOpts = m
 	}
+	if c.Kind == KindDoc {
+		// yjs ContentDoc.copy builds a new Doc from the written options.
+		out.DocHandle = nil
+		out.DropDecodedDocOptions()
+	}
 	if c.Kind == KindType && c.Branch != nil {
 		// A new, empty shared type of the same kind (and tag, for an XML
 		// element), as yjs ContentType.copy does with type._copy(). Its
@@ -182,12 +203,19 @@ func (c Content) Copy() Content {
 	return out
 }
 
+// DropDecodedDocOptions forgets the options yjs reads from a reference
+// but never writes (DocShouldLoad, DocCollection).
+func (c *Content) DropDecodedDocOptions() {
+	c.DocShouldLoad, c.DocHasCollection, c.DocCollection = false, false, ""
+}
+
 // CopyableForUndo reports whether Copy produces a faithful, fully
-// independent restoration for this content kind. False for Move and
-// Doc, which the UndoManager does not restore.
+// independent restoration for this content kind. False for Move, which
+// the UndoManager does not restore; a subdocument reference comes back
+// with a new handle, as yjs ContentDoc.copy makes one.
 func (c Content) CopyableForUndo() bool {
 	switch c.Kind {
-	case KindMove, KindDoc:
+	case KindMove:
 		return false
 	default:
 		return true

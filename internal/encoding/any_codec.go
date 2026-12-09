@@ -148,22 +148,29 @@ func encodeAnyOrdered(buf []byte, v any, o *block.KeyOrder) []byte {
 	}
 }
 
-// docOptsAsRead gives a subdocument reference's GUID and options as yjs
-// holds them once it has read them (readContentDoc builds
-// new Doc({ guid, ...opts }) and the ContentDoc constructor writes its
-// options back from the Doc): gc only when JavaScript reads it as false (an
-// undefined gc is the default, true), autoLoad only when it reads as true,
-// meta unless it is null or undefined, every other key dropped, and a
-// string opts.guid in place of the GUID.
-func docOptsAsRead(guid string, v any) (string, map[string]any) {
+// docContentAsRead gives a subdocument reference as yjs holds it once it
+// has read it (readContentDoc builds new Doc({ guid, ...opts, shouldLoad })
+// and the ContentDoc constructor writes its options back from the Doc): gc
+// only when JavaScript reads it as false (an undefined gc is the default,
+// true), autoLoad only when it reads as true, meta unless it is null or
+// undefined (with the key order of its objects, from order, the order of
+// the options object), every other key dropped from what is written, and a
+// string opts.guid in place of the GUID. The Doc also takes a truthy
+// shouldLoad (or autoLoad) and a collectionid that is not null or
+// undefined, which are kept apart (DocShouldLoad, DocCollection) and never
+// written back.
+func docContentAsRead(guid string, v any, order *block.KeyOrder) block.Content {
 	opts := map[string]any{}
+	c := block.Content{Kind: block.KindDoc, DocOpts: opts}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return guid, opts
+		c.DocGuid = guid
+		return c
 	}
 	if g, ok := m["guid"].(string); ok {
 		guid = g
 	}
+	c.DocGuid = guid
 	if gc, ok := m["gc"]; ok && gc != (block.Undefined{}) && !jsTruthy(gc) {
 		opts["gc"] = false
 	}
@@ -172,8 +179,26 @@ func docOptsAsRead(guid string, v any) (string, map[string]any) {
 	}
 	if meta, ok := m["meta"]; ok && meta != nil && meta != (block.Undefined{}) {
 		opts["meta"] = meta
+		if order != nil {
+			for i, k := range order.Keys {
+				if k == "meta" && i < len(order.Sub) {
+					c.DocMetaOrder = order.Sub[i]
+					break
+				}
+			}
+		}
 	}
-	return guid, opts
+	if sl, ok := m["shouldLoad"]; ok && jsTruthy(sl) {
+		c.DocShouldLoad = true
+	}
+	if opts["autoLoad"] == true {
+		c.DocShouldLoad = true
+	}
+	if col, ok := m["collectionid"]; ok && col != nil && col != (block.Undefined{}) {
+		c.DocHasCollection = true
+		c.DocCollection, _ = col.(string)
+	}
+	return c
 }
 
 // jsTruthy is JavaScript's truthiness of a decoded Any value: false, 0, -0,
@@ -201,7 +226,7 @@ func jsTruthy(v any) bool {
 // autoLoad, meta (ContentDoc's constructor), where EncodeAny sorts keys,
 // so with two or more options the bytes would differ. Keys yjs never
 // writes follow, sorted.
-func EncodeDocOpts(buf []byte, opts map[string]any) []byte {
+func EncodeDocOpts(buf []byte, opts map[string]any, metaOrder *block.KeyOrder) []byte {
 	keys := make([]string, 0, len(opts))
 	for _, k := range []string{"gc", "autoLoad", "meta"} {
 		if _, ok := opts[k]; ok {
@@ -220,6 +245,10 @@ func EncodeDocOpts(buf []byte, opts map[string]any) []byte {
 	buf = lib0.WriteVarUint(buf, uint64(len(keys)))
 	for _, k := range keys {
 		buf = lib0.WriteVarString(buf, k)
+		if k == "meta" {
+			buf = encodeAnyOrdered(buf, opts[k], metaOrder)
+			continue
+		}
 		buf = EncodeAny(buf, opts[k])
 	}
 	return buf

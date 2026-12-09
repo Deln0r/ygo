@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -133,10 +134,11 @@ type deepRoots struct {
 	x *ygo.XmlFragment
 	t *ygo.Text
 	m *ygo.Map
+	a *ygo.Array
 }
 
 func newDeepRoots(d *ygo.Doc) deepRoots {
-	return deepRoots{x: ygo.NewXmlFragment(d, "x"), t: ygo.NewText(d, "t"), m: ygo.NewMap(d, "m")}
+	return deepRoots{x: ygo.NewXmlFragment(d, "x"), t: ygo.NewText(d, "t"), m: ygo.NewMap(d, "m"), a: ygo.NewArray(d, "a")}
 }
 
 func (r deepRoots) resolve(t *testing.T, path []any) any {
@@ -149,6 +151,8 @@ func (r deepRoots) resolve(t *testing.T, path []any) any {
 		cur = r.t
 	case "m":
 		cur = r.m
+	case "a":
+		cur = r.a
 	default:
 		t.Fatalf("unknown root %v", path[0])
 	}
@@ -362,6 +366,8 @@ func deepVal(v any) any {
 		return "$map"
 	case *ygo.Array:
 		return "$array"
+	case *ygo.Doc:
+		return "$doc:" + x.GUID()
 	}
 	return v
 }
@@ -521,6 +527,17 @@ func TestText_EmbeddedTypeInDeltaAndRange(t *testing.T) {
 		}
 		if m, ok := textEmbedAt(x, 3).(*ygo.Map); !ok || m.Get("k") != int64(1) {
 			t.Fatalf("embedded map %v", textEmbedAt(x, 3))
+		}
+		// The delta cannot be applied elsewhere as it is: a shared type is
+		// refused, not turned into an empty object.
+		other := ygo.NewDoc()
+		ot := ygo.NewText(other, "t")
+		txn := other.WriteTxn()
+		err := ot.ApplyDelta(txn, x.ToDelta())
+		err2 := ot.InsertEmbed(txn, 0, textEmbedAt(x, 3))
+		txn.Commit()
+		if !errors.Is(err, ygo.ErrSharedTypeEmbed) || !errors.Is(err2, ygo.ErrSharedTypeEmbed) {
+			t.Fatalf("errors %v, %v; want ErrSharedTypeEmbed", err, err2)
 		}
 		return
 	}
