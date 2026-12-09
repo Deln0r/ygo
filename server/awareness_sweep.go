@@ -36,16 +36,13 @@ func (s *Server) startAwarenessSweep() {
 	}()
 }
 
-// stopAwarenessSweep terminates the eviction loop and waits for an
-// in-flight sweep to finish. Safe to call when the sweep never
-// started.
-func (s *Server) stopAwarenessSweep() {
+// signalAwarenessSweep tells the eviction loop to stop, once. Safe to call
+// when the sweep never started, and from several Close calls at once.
+func (s *Server) signalAwarenessSweep() {
 	if s.awarenessStop == nil {
 		return
 	}
-	close(s.awarenessStop)
-	<-s.awarenessDone
-	s.awarenessStop = nil
+	s.awarenessOnce.Do(func() { close(s.awarenessStop) })
 }
 
 // sweepAwareness evicts silent presence entries from every live

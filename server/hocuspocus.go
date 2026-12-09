@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -26,7 +27,7 @@ const (
 // it on the exact endpoint providers use (e.g. "/collab"): providers strip
 // trailing slashes. Handler also serves these sessions at an empty doc name.
 func (s *Server) HocuspocusHandler() http.Handler {
-	return http.HandlerFunc(s.serveHocuspocus)
+	return s.countedWS(s.serveHocuspocus)
 }
 
 // SendStateless broadcasts a message to the document's Hocuspocus keys.
@@ -97,14 +98,24 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	var raw net.Conn
+	if rec != nil {
+		raw = rec.conn
+	}
+	// Shutdown closes what it finds registered; one that began meanwhile
+	// is refused here.
+	tr := &transport{ws: ws, raw: raw}
+	if !s.registerTransport(tr) {
+		closeWithin(ws, raw, s.closeLimit, websocket.StatusGoingAway, shuttingDownReason)
+		return
+	}
+	defer s.unregisterTransport(tr)
 	if s.afterAccept != nil {
 		s.afterAccept()
 	}
 	t := &conn{server: s, ws: ws, queue: newSendQueue(s.maxSendQueue(), s.maxSendQueueBytes(), s.writeTimeout()),
 		idForLog: fmt.Sprintf("hp-%d", connIDCounter.Add(1))}
-	if rec != nil {
-		t.raw = rec.conn
-	}
+	t.raw = raw
 	limit := s.opts.ReadLimit
 	if limit == 0 {
 		limit = defaultReadLimit
@@ -121,6 +132,10 @@ func (s *Server) serveHocuspocus(w http.ResponseWriter, r *http.Request) {
 		t.queue.terminate(causeReleased)
 		t.finishTransport()
 	}()
+	if !tr.attach(t) {
+		// Shutdown is closing the socket: the read loop ends at once.
+		t.closeFromServer(websocket.StatusGoingAway, shuttingDownReason)
+	}
 	session := &hocuspocusSession{
 		server: s, transport: t, request: r,
 		keys: make(map[string]*conn), pending: make(map[string][][]byte),
@@ -299,7 +314,17 @@ func (s *hocuspocusSession) handle(raw []byte) bool {
 		}
 		var ok bool
 		name := syncpkg.RouteDocName(key)
-		c, _, ok, err = s.server.admitDocument(s.request.Context(), name, s.transport.ws, nil, s, key, false)
+		var st *docState
+		c, st, ok, err = s.server.admitDocument(s.request.Context(), name, s.transport.ws, nil, s, key, false)
+		if errors.Is(err, errShuttingDown) {
+			// A document loaded for this key is let go as after a last
+			// release; Shutdown closes the socket.
+			if st != nil {
+				s.server.settle(context.Background(), st)
+			}
+			s.closeSocket(websocket.StatusGoingAway, shuttingDownReason)
+			return false
+		}
 		if err != nil || !ok {
 			switch {
 			case errors.Is(err, errServerDocsFull):

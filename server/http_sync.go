@@ -87,7 +87,16 @@ func (e *HTTPError) Error() string { return e.Message }
 // A GET of a document that is not resident and holds nothing does not keep
 // it resident.
 func (s *Server) HTTPSyncHandler() http.Handler {
-	return http.HandlerFunc(s.serveHTTPSync)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Counted from before its hooks and body reads until it returns,
+		// or refused once Shutdown began.
+		if !s.httpHandlers.tryAdd() {
+			refuseShuttingDown(w)
+			return
+		}
+		defer s.httpHandlers.done()
+		s.serveHTTPSync(w, r)
+	})
 }
 
 func (s *Server) serveHTTPSync(w http.ResponseWriter, r *http.Request) {

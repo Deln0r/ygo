@@ -523,7 +523,9 @@ func TestSeed_ReleasePanicLogged(t *testing.T) {
 	waitSeed(t, "the client to leave", func() bool { return srv.Stats().Connections == 0 })
 	store.armed.Store(true)
 	close(release)
-	waitSeed(t, "the panic line", func() bool { return strings.Contains(buf.String(), "panic=\"flush boom\"") })
+	// The final flush's panic is recovered where it happens (flushDoc) and
+	// logged as a failed flush; the seed's goroutine goes on.
+	waitSeed(t, "the flush failure line", func() bool { return strings.Contains(buf.String(), "Store.Flush panicked: flush boom") })
 	done := make(chan error, 1)
 	go func() { done <- srv.Close(context.Background()) }()
 	select {

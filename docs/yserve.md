@@ -438,6 +438,19 @@ err = srv.CloseDocument(ctx, "doc-42", true)
 - A Store error after the write was applied and sent comes back wrapped in
   `ErrNotStored`.
 
+### Stopping the server
+
+Since 1.68.0 `Server.Shutdown(ctx)` stops a server as Hocuspocus's `destroy()` does:
+
+```go
+httpSrv.Shutdown(ctx) // stop taking requests (hijacked WebSockets stay open)
+if err := srv.Shutdown(ctx); err != nil {
+    log.Print(err) // a ctx that ended first, or server.ErrFlushFailed
+}
+```
+
+It refuses new WebSocket and Hocuspocus connections, new keys and HTTP sync requests (503), closes every open WebSocket with 1001, waits for their disconnect hooks (a webhook sends their `disconnect` requests) and for the HTTP sync requests running, then does what `Close` does: seeds, server operations, outboxes, flushes, the Backplane. When ctx ends first it returns, and the rest goes on; a later call returns the result. A final flush that failed is `server.ErrFlushFailed`. `Close` alone still leaves open connections working, for a process that keeps running.
+
 ### Sync over HTTP
 
 Since 1.54.0 `HTTPSyncHandler` serves the server's documents to clients that

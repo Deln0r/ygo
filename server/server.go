@@ -626,9 +626,33 @@ type Server struct {
 	// before it flushes and closes the Backplane. Add only under docsMu
 	// while closed is false.
 	ops sync.WaitGroup
-	// stopMu serializes Close's one-time stops (versioning, the sweeps,
-	// the Backplane) between Close calls that overlap.
-	stopMu sync.Mutex
+	// stopMu serializes the Backplane's close between Close calls that
+	// overlap. The loops' stops are once-only (versionOnce, awarenessOnce,
+	// idleOnce).
+	stopMu                               sync.Mutex
+	versionOnce, awarenessOnce, idleOnce sync.Once
+	// closeCalls counts the Close calls running, which Shutdown waits for
+	// before it reads the final flushes' failures.
+	closeCalls hookCount
+	// bpCallbacks counts the Backplane deliveries applying (both the live
+	// path and the drain of what came during a load); Close seals it.
+	bpCallbacks hookCount
+	// Shutdown's state. refusing is set once Shutdown began (refusingCh
+	// is closed with it); wsHandlers and httpHandlers count the handlers
+	// running, sealed by Shutdown; transports are the WebSockets accepted,
+	// which Shutdown closes (transportsMu is a leaf lock).
+	refusing                 atomic.Bool
+	refusingCh               chan struct{}
+	wsHandlers, httpHandlers hookCount
+	transportsMu             sync.Mutex
+	transports               map[*transport]struct{}
+	shutdownOnce             sync.Once
+	shutdownDone             chan struct{}
+	shutdownErr              error
+	// flushing counts the final flushes running (flushDoc), and
+	// flushFailures those that failed or panicked.
+	flushing      hookCount
+	flushFailures atomic.Int64
 	// closedCh is closed when Close begins, waking server operations that
 	// wait for a closing document.
 	closedCh chan struct{}
@@ -744,10 +768,13 @@ func New(opts Options) *Server {
 	}
 	opts.MaxForeignAwarenessClients = resolveForeignAwarenessCap(opts.MaxAwarenessClients, opts.MaxForeignAwarenessClients)
 	s := &Server{
-		opts:       opts,
-		docs:       map[string]*docState{},
-		closeLimit: defaultCloseHandshakeLimit,
-		closedCh:   make(chan struct{}),
+		opts:         opts,
+		docs:         map[string]*docState{},
+		closeLimit:   defaultCloseHandshakeLimit,
+		closedCh:     make(chan struct{}),
+		refusingCh:   make(chan struct{}),
+		transports:   map[*transport]struct{}{},
+		shutdownDone: make(chan struct{}),
 	}
 	s.seedCtx, s.seedCancel = context.WithCancel(context.Background())
 	s.warnBadOriginPatterns()
@@ -762,7 +789,7 @@ func New(opts Options) *Server {
 // state machine. Mount it on a mux pattern such as "/" or
 // "/collab/{docName}".
 func (s *Server) Handler() http.Handler {
-	return http.HandlerFunc(s.serveWS)
+	return s.countedWS(s.serveWS)
 }
 
 // Stats is a point-in-time snapshot of server load returned by Stats.
@@ -876,15 +903,27 @@ func (s *Server) Flush(ctx context.Context, docName string) error {
 // It does not close connections that are still open: they keep working
 // until their clients leave, and http.Server.Shutdown does not close
 // them either, because WebSocket connections are hijacked from the HTTP
-// server. A process that exits after Close ends them. The disconnect hooks
-// of connections that already left are waited for (within ctx, at most
-// the close limit, 15 seconds by default); CloseDocument with force closes
-// a document's connections and waits for theirs.
+// server. A process that exits after Close ends them; Shutdown closes
+// them first. The disconnect hooks of connections that already left are
+// waited for (within ctx, at most the close limit, 15 seconds by default);
+// CloseDocument with force closes a document's connections and waits for
+// theirs.
+//
+// Backplane deliveries stop when Close has waited for the server's
+// operations, before the changes the documents queued (their outboxes)
+// are waited for: a delivery that comes later is dropped, and a
+// connection still open gets no more relayed updates (it got none after
+// the Backplane's close before either). The background loops (versioning,
+// the awareness and idle sweeps) are waited for within ctx; one still
+// running is reported in the error, and a later Close waits for it again.
+// Close may run again, and from several goroutines at once.
 //
 // Returns the first error encountered while flushing or closing the
 // backplane, but continues past errors so partial failure leaves no
 // leaks.
 func (s *Server) Close(ctx context.Context) error {
+	s.closeCalls.add()
+	defer s.closeCalls.done()
 	// No new server operation starts from here (they check closed when
 	// they pin), and those already running finish their effects - store,
 	// publish, fan-out - before the flush and the Backplane close below.
@@ -918,6 +957,14 @@ func (s *Server) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		firstErr = fmt.Errorf("server: waiting for open documents: %w", ctx.Err())
 	}
+	// Backplane deliveries stop here, and those already applying finish,
+	// so none queues a change after the outboxes are waited for. Relayed
+	// updates stop a few steps before the Backplane's close below: a
+	// connection still open after Close gets no more of them either way.
+	s.bpCallbacks.seal()
+	if err := s.bpCallbacks.wait(ctx); err != nil && firstErr == nil {
+		firstErr = fmt.Errorf("server: waiting for Backplane deliveries: %w", err)
+	}
 	// The changes the documents made themselves after Backplane messages
 	// are stored and published by their outboxes: before the flush and
 	// the Backplane close below.
@@ -933,14 +980,20 @@ func (s *Server) Close(ctx context.Context) error {
 		firstErr = fmt.Errorf("server: waiting for disconnect hooks: %w", err)
 	}
 	cancelHooks()
-	// Two Close calls at once would both stop each loop (closing its stop
-	// channel twice, a panic): the second waits for the first's stops,
-	// then finds them done.
-	s.stopMu.Lock()
-	s.stopVersioning()
-	s.stopAwarenessSweep()
-	s.stopIdleSweep()
-	s.stopMu.Unlock()
+	// Each loop is told to stop once, whichever Close comes first; every
+	// Close then waits for the loops within its own ctx, outside any lock,
+	// so one Close stuck on a loop holds no other.
+	s.signalVersioning()
+	s.signalAwarenessSweep()
+	s.signalIdleSweep()
+	for _, l := range []struct {
+		done <-chan struct{}
+		name string
+	}{{s.versionDone, "versioning"}, {s.awarenessDone, "the awareness sweep"}, {s.idleDone, "the idle sweep"}} {
+		if err := waitLoop(ctx, l.done, l.name); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 	s.docsMu.Lock()
 	names := make([]string, 0, len(s.docs))
 	var parked []*docState
@@ -970,7 +1023,7 @@ func (s *Server) Close(ctx context.Context) error {
 
 	for _, name := range names {
 		if s.opts.Store != nil {
-			if err := s.opts.Store.Flush(ctx, name); err != nil {
+			if err := s.flushDoc(ctx, name); err != nil {
 				s.logFlushFailed(name, "close", err)
 				if firstErr == nil {
 					firstErr = fmt.Errorf("flush %q: %w", name, err)
@@ -996,12 +1049,74 @@ func (s *Server) Close(ctx context.Context) error {
 	return firstErr
 }
 
+// backplaneDelivery applies one Backplane delivery unless Close sealed
+// them, counted while it runs.
+func (s *Server) backplaneDelivery(apply func()) {
+	if !s.bpCallbacks.tryAdd() {
+		return
+	}
+	defer s.bpCallbacks.done()
+	apply()
+}
+
+// flushDoc is a final Store.Flush of a document: its last before it is
+// let go or the server closes (settle's park, an eviction, Close's walk).
+// It is counted while it runs (flushing) and when it fails (flushFailures),
+// for Shutdown's report. A panic of the Store is recovered and returned as
+// an error, so the goroutine flushing (a connection's release, the idle
+// sweep, CloseDocument's worker, Shutdown's) goes on with its cleanup.
+func (s *Server) flushDoc(ctx context.Context, name string) (err error) {
+	s.flushing.add()
+	defer s.flushing.done()
+	done := false
+	defer func() {
+		if !done {
+			err = fmt.Errorf("Store.Flush panicked: %v", recover())
+		}
+		// ErrIncompleteLog is transient, not a failure (logFlushFailed
+		// does not log it either).
+		if err != nil && !errors.Is(err, persist.ErrIncompleteLog) {
+			s.flushFailures.Add(1)
+		}
+	}()
+	err = s.opts.Store.Flush(ctx, name)
+	done = true
+	return err
+}
+
 // hookCount counts work Close waits for. Unlike a WaitGroup it may grow
 // again while a wait runs.
 type hookCount struct {
-	mu   sync.Mutex
-	n    int
-	zero chan struct{} // closed when n drops to 0 while someone waits
+	mu     sync.Mutex
+	n      int
+	zero   chan struct{} // closed when n drops to 0 while someone waits
+	sealed bool          // tryAdd refuses once set
+}
+
+// tryAdd counts one more unless the count is sealed: what it counts is
+// then refused, never counted after a wait saw zero.
+func (h *hookCount) tryAdd() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sealed {
+		return false
+	}
+	h.n++
+	return true
+}
+
+// count is how many are counted now.
+func (h *hookCount) count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.n
+}
+
+// seal makes tryAdd refuse from now on.
+func (h *hookCount) seal() {
+	h.mu.Lock()
+	h.sealed = true
+	h.mu.Unlock()
 }
 
 func (h *hookCount) add() {
@@ -1191,12 +1306,20 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		// websocket.Accept already wrote a response.
 		return
 	}
-	if s.afterAccept != nil {
-		s.afterAccept()
-	}
 	var raw net.Conn
 	if rec != nil {
 		raw = rec.conn
+	}
+	// Shutdown closes what it finds registered; one that began meanwhile
+	// is refused here.
+	tr := &transport{ws: wsConn, raw: raw}
+	if !s.registerTransport(tr) {
+		closeWithin(wsConn, raw, s.closeLimit, websocket.StatusGoingAway, shuttingDownReason)
+		return
+	}
+	defer s.unregisterTransport(tr)
+	if s.afterAccept != nil {
+		s.afterAccept()
 	}
 	readLimit := s.opts.ReadLimit
 	if readLimit == 0 {
@@ -1233,6 +1356,15 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		slotHeld = false
 	}
 	if err != nil {
+		if errors.Is(err, errShuttingDown) {
+			// A document loaded for this connection is let go as after a
+			// last release.
+			if state != nil {
+				s.settle(context.Background(), state)
+			}
+			closeWithin(wsConn, raw, s.closeLimit, websocket.StatusGoingAway, shuttingDownReason)
+			return
+		}
 		if errors.Is(err, errServerDocsFull) {
 			// Server is at its document cap. Signal transient capacity so
 			// a client can back off and retry, distinct from the per-doc
@@ -1259,6 +1391,10 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	// The connection is in its room from here on, so broadcasts may already
 	// queue to it; its writer drains them. releaseConn stops and joins it.
 	c.startWriter()
+	if !tr.attach(c) {
+		// Shutdown is closing the socket: it ends the read loop below.
+		c.closeFromServer(websocket.StatusGoingAway, shuttingDownReason)
+	}
 	// Tear down on exit no matter what, including a panic inside the
 	// adopter's OnConnect: register the cleanup defer BEFORE calling
 	// OnConnect so releaseConn always runs and the room slot can never
@@ -1444,13 +1580,17 @@ func (s *Server) waitNotClosing(ctx context.Context, docName string, op bool, ab
 		if ch == nil {
 			return nil
 		}
-		var closed <-chan struct{}
+		var closed, refusing <-chan struct{}
 		if op {
 			closed = s.closedCh
+		} else {
+			refusing = s.refusingCh
 		}
 		select {
 		case <-ch:
 		case <-closed:
+		case <-refusing:
+			return errShuttingDown
 		case <-abort:
 			return errDocClosing
 		case <-ctx.Done():
@@ -1559,9 +1699,15 @@ func (s *Server) getOrCreateDocLocked(ctx context.Context, docName string) (*doc
 	// updates that arrived during the load, then apply directly thereafter.
 	if buf != nil {
 		// The drain runs under docsMu: its lines are written after it.
+		// Both paths are counted (bpCallbacks), so Close can stop and
+		// join deliveries before it waits for the outboxes.
 		buf.activate(
-			func(update []byte) { s.applyBackplaneMessage(state, update, s.logLimited) },
-			func(update []byte) { s.applyBackplaneMessage(state, update, s.logLater) })
+			func(update []byte) {
+				s.backplaneDelivery(func() { s.applyBackplaneMessage(state, update, s.logLimited) })
+			},
+			func(update []byte) {
+				s.backplaneDelivery(func() { s.applyBackplaneMessage(state, update, s.logLater) })
+			})
 	}
 
 	s.docs[docName] = state
@@ -1733,9 +1879,18 @@ func (s *Server) admitDocumentOnce(ctx context.Context, docName string, ws *webs
 			}
 		}()
 	}
+	// Shutdown refuses: before a load, so nothing is loaded for a refused
+	// connection, and again after it, right before the insert.
+	if s.refusing.Load() {
+		return nil, nil, false, errShuttingDown
+	}
 	state, err = s.getOrCreateDocLocked(ctx, docName)
 	if err != nil {
 		return nil, nil, false, err
+	}
+	if s.refusing.Load() {
+		// The caller lets state go (settle) outside docsMu.
+		return nil, state, false, errShuttingDown
 	}
 	c = s.newConn(state, ws)
 	// The transport is set before the connection is published (addConn): a
@@ -1880,7 +2035,7 @@ func (s *Server) settle(ctx context.Context, state *docState) {
 			// Durability on going idle matches eviction: the log is compacted
 			// now, so a crash while parked loses nothing, and the eventual
 			// eviction has nothing left to write.
-			if err := s.opts.Store.Flush(ctx, state.name); err != nil {
+			if err := s.flushDoc(ctx, state.name); err != nil {
 				s.logFlushFailed(state.name, "idle", err)
 			}
 		}

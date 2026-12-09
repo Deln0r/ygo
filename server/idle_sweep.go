@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -36,19 +37,37 @@ func (s *Server) startIdleSweep() {
 	}()
 }
 
-// stopIdleSweep terminates the eviction loop and waits for an in-flight
-// sweep to finish. Safe to call when the sweep never started.
-func (s *Server) stopIdleSweep() {
+// signalIdleSweep tells the eviction loop to stop, once, and cancels the
+// context of a sweep in flight: an eviction blocked in Store.Flush aborts
+// instead of holding Close behind a wedged store. Safe to call when the
+// sweep never started, and from several Close calls at once.
+func (s *Server) signalIdleSweep() {
 	if s.idleStop == nil {
 		return
 	}
-	close(s.idleStop)
-	// Cancel the sweep's eviction context BEFORE waiting: an in-flight
-	// eviction blocked in Store.Flush aborts instead of pinning Close past
-	// its deadline behind a wedged store.
-	s.idleCancel()
-	<-s.idleDone
-	s.idleStop = nil
+	s.idleOnce.Do(func() {
+		close(s.idleStop)
+		s.idleCancel()
+	})
+}
+
+// waitIdleSweep waits for the eviction loop to end, within ctx.
+func (s *Server) waitIdleSweep(ctx context.Context) error {
+	return waitLoop(ctx, s.idleDone, "the idle sweep")
+}
+
+// waitLoop waits for a background loop's done channel (nil: the loop never
+// started), within ctx.
+func waitLoop(ctx context.Context, done <-chan struct{}, name string) error {
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("server: %s still running: %w", name, ctx.Err())
+	}
 }
 
 // sweepIdle evicts every document parked longer than DocIdleTimeout. The
@@ -111,7 +130,7 @@ func (s *Server) finishEviction(ctx context.Context, st *docState) {
 		st.backplaneUnsub()
 	}
 	if s.opts.Store != nil {
-		if err := s.opts.Store.Flush(ctx, st.name); err != nil {
+		if err := s.flushDoc(ctx, st.name); err != nil {
 			s.logFlushFailed(st.name, "unload", err)
 		}
 	}

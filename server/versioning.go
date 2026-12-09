@@ -44,16 +44,13 @@ func (s *Server) startVersioning() {
 	}()
 }
 
-// stopVersioning terminates the auto-versioning loop and waits for an
-// in-flight sweep to finish. Safe to call when versioning never
-// started.
-func (s *Server) stopVersioning() {
+// signalVersioning tells the auto-versioning loop to stop, once. Safe to
+// call when versioning never started, and from several Close calls at once.
+func (s *Server) signalVersioning() {
 	if s.versionStop == nil {
 		return
 	}
-	close(s.versionStop)
-	<-s.versionDone
-	s.versionStop = nil
+	s.versionOnce.Do(func() { close(s.versionStop) })
 }
 
 // markVersionDirty records that docName changed since the last sweep.

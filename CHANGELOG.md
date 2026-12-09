@@ -21,9 +21,19 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **`Server.Shutdown(ctx)`:** stops a server as Hocuspocus's `Server.destroy()` does. It refuses new WebSocket and Hocuspocus connections, new Hocuspocus keys and HTTP sync requests (503), closes every open WebSocket with 1001 (going away), waits for their disconnect hooks and for the HTTP sync requests running, and then does what `Close` does. It returns when that is done, or when ctx ends (the rest goes on; a later call returns the result). A final flush that failed after it began is reported as `ErrFlushFailed`. `Close` keeps its contract: connections still open keep working after it.
+
+### Changed
+
+- **`Close` stops Backplane deliveries before it waits for the documents' outboxes.** A delivery applied later could queue a change after the wait, stored and published after the flush or the Backplane's close. Deliveries already applying are waited for, and later ones are dropped, as they were once the Backplane closed. The background loops are waited for within ctx; one still running is reported in the error instead of holding `Close`.
+- **A Store whose `Flush` panics in a final flush** (a document going idle or unloaded, or `Close`'s walk) is logged as a failed flush instead of ending the goroutine that flushed. Before, it ended the connection's release before its disconnect hook, or the process from the idle sweep or `CloseDocument`.
+
 ### Tests
 
 - Two instances on one Store and one Backplane: each edit is stored once, by the instance its client sent it to, never again by the instance the Backplane brings it to (what reearth/ygo's `Server.PersistLocalOnly` turns on since its v1.58.0; here it is the only behaviour). An update waiting for one the other instance holds is stored as it came, and the relayed update that releases it stores nothing more. A server loading the document from the Store alone has every edit. One case stores bytes twice and is pinned: a client's update that releases content the Backplane brought is stored with that content (docs/tech-debt.md, "A shared Store gets released content twice").
+- `Shutdown`: closes a y-websocket connection, a Hocuspocus socket with two keys and one with none (1001), every disconnect hook run first; refuses upgrades and HTTP sync afterward (503); waits for a handler held in `DocNameFn`, an HTTP request held in `OnHTTPRequest` and a socket held after its accept, and admits none of them; a load across the barrier is refused after it and its document let go, while the caller returns on its ctx and a later call gets the result; a failed or panicking final flush is `ErrFlushFailed` with the disconnect hook still run; concurrent `Shutdown` and `Close` calls, and a `Shutdown` after a `Close` that left a connection working. A Backplane delivery after `Close` is dropped.
 
 ### Docs
 
