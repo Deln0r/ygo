@@ -290,7 +290,9 @@ devices), `armeabi-v7a` (older 32-bit), `x86_64` and `x86` (emulators).
 Plus `classes.jar` exposing the Java surface:
 - `gomobile.Doc` — the CRDT document handle (NewDoc / ApplyUpdate
   / EncodeStateAsUpdate / EncodeStateVector / EncodeDiff /
-  HasPending / MissingSV)
+  HasPending / MissingSV / PendingJSON / PendingUpdate /
+  PendingUpdateV2: what the document cannot integrate yet, as counts
+  with the client IDs as decimal strings, and as bytes)
 - `gomobile.Awareness` — the presence layer
 - `gomobile.Gomobile` — package-level static helpers
   (`NewDoc()`, `NewDocWithClientID(long)`, `NewAwareness(long)`)

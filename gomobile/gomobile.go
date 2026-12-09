@@ -48,7 +48,9 @@
 package gomobile
 
 import (
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/Deln0r/ygo"
@@ -249,6 +251,44 @@ func (d *Doc) HasPending() bool {
 // pending buffer is empty.
 func (d *Doc) MissingSV() []byte {
 	return ygo.MissingSV(d.inner)
+}
+
+// PendingJSON reports what the doc holds that it cannot integrate yet,
+// as JSON: {"structs":N,"deleteRanges":N,"missingFor":["<client>",...]}.
+// structs and deleteRanges count the pending buffer (ygo.Pending);
+// missingFor names the clients the pending structs wait on, ascending, as
+// decimal strings (a client ID can pass 2^53, which JSON numbers in
+// Kotlin's and Swift's default parsers do not keep exactly), [] when none.
+// Delete ranges that wait add no client to it. Call it after an apply,
+// not from an observer.
+func (d *Doc) PendingJSON() []byte {
+	st := ygo.Pending(d.inner)
+	ids := make([]string, len(st.MissingFor))
+	for i, c := range st.MissingFor {
+		ids[i] = strconv.FormatUint(c, 10)
+	}
+	out, err := json.Marshal(struct {
+		Structs      int      `json:"structs"`
+		DeleteRanges int      `json:"deleteRanges"`
+		MissingFor   []string `json:"missingFor"`
+	}{st.Structs, st.DeleteRanges, ids})
+	if err != nil {
+		// Ints and strings always marshal.
+		panic(err)
+	}
+	return out
+}
+
+// PendingUpdate returns what the doc holds that it cannot integrate yet as
+// one V1 update (ygo.PendingUpdate); nil when nothing waits. Its length
+// measures what a peer left waiting.
+func (d *Doc) PendingUpdate() []byte {
+	return ygo.PendingUpdate(d.inner)
+}
+
+// PendingUpdateV2 is PendingUpdate in the V2 encoding.
+func (d *Doc) PendingUpdateV2() []byte {
+	return ygo.PendingUpdateV2(d.inner)
 }
 
 // Awareness is the gomobile-bindable handle for the y-protocols

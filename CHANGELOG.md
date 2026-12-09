@@ -24,11 +24,12 @@ listed in the core's entries.
 ### Added
 
 - **`server.Options.OnLoadDocumentContext`:** `OnLoadDocument` with a context; when set it is called instead. The context, also the Store's load's, ends with the caller's (an `OpenDocument` or `Apply` ctx, an HTTP sync request whose client went away) and when `Shutdown` begins. A load `Shutdown` cuts short refuses its connection (1001), its HTTP request (503) or its server operation (`ErrServerClosed`), with no load failure logged. Before, a load that never returned kept `Shutdown` from finishing.
+- **gomobile: what a document cannot integrate yet** (`gomobile/v1.69.0`): `Doc.PendingJSON()` gives `{"structs":N,"deleteRanges":N,"missingFor":[...]}` as `ygo.Pending` counts them, the clients as decimal strings (a client ID past 2^53 survives a JSON number parser), `[]` when none; `Doc.PendingUpdate()` and `PendingUpdateV2()` give the bytes. The module requires core v1.68.1.
 - **`server.Options.ClientIDBits`:** the width of the random client IDs the server's documents draw, 32 (the default) to 53, as `ygo.Options.ClientIDBits` sets it for an application's documents since 1.64.0. The server's writes, seeds and format cleanups take these IDs; a cluster of many instances draws fewer equal ones with more bits. `New` panics on another value.
 
 ### Tests
 
-- A load waiting in `OnLoadDocumentContext`, or in a Store's `GetUpdates`, ends when `Shutdown` begins: the connection is closed with 1001 and not admitted, no document stays, nothing is logged as a load failure. An `OpenDocument` load ends with its ctx, or with `ErrServerClosed` at `Shutdown`; an HTTP sync read, with 503. With both load hooks set, the context one is called. The server's documents draw `ClientIDBits`, with a Store and without, after a reload too.
+- A load waiting in `OnLoadDocumentContext`, or in a Store's `GetUpdates`, ends when `Shutdown` begins: the connection is closed with 1001 and not admitted, no document stays, nothing is logged as a load failure. An `OpenDocument` load ends with its ctx, or with `ErrServerClosed` at `Shutdown`; an HTTP sync read, with 503. With both load hooks set, the context one is called. The server's documents draw `ClientIDBits`, with a Store and without, after a reload too. gomobile's pending accessors match the core's, byte for byte, with a client past 2^53, and give zero counts, `[]` and nil for an empty document.
 
 ## [1.68.1] - 2026-12-09
 
