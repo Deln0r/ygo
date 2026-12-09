@@ -30,7 +30,9 @@ const shuttingDownReason = "server shutting down"
 // requests already running, and then does what Close does. It returns when
 // all that is done, or when ctx ends: the rest goes on in the background,
 // and a later Shutdown returns its result once it is done. A final flush
-// that failed after Shutdown began is reported as ErrFlushFailed.
+// that failed after Shutdown began is reported as ErrFlushFailed; an
+// incomplete log (persist.ErrIncompleteLog: an update waits for one not
+// stored yet) is not a failure, as the log holds every update.
 //
 // Even with a ctx that already ended, the server refuses from the moment
 // Shutdown is called. What can keep the rest from finishing: a disconnect
@@ -60,12 +62,20 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.transportsMu.Unlock()
 		go s.runShutdown(base, open)
 	})
+	notFinished := func() error {
+		return fmt.Errorf("server: shutdown not finished (%d WebSocket handlers, %d HTTP sync requests still running): %w",
+			s.wsHandlers.count(), s.httpHandlers.count(), ctx.Err())
+	}
+	// The caller's ctx first: one that already ended gets its error, even
+	// when the work is done.
+	if ctx.Err() != nil {
+		return notFinished()
+	}
 	select {
 	case <-s.shutdownDone:
 		return s.shutdownErr
 	case <-ctx.Done():
-		return fmt.Errorf("server: shutdown not finished (%d WebSocket handlers, %d HTTP sync requests still running): %w",
-			s.wsHandlers.count(), s.httpHandlers.count(), ctx.Err())
+		return notFinished()
 	}
 }
 

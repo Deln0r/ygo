@@ -14,6 +14,7 @@ import (
 
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/encoding"
+	"github.com/Deln0r/ygo/internal/memstore"
 	"github.com/Deln0r/ygo/internal/types"
 )
 
@@ -137,8 +138,10 @@ func TestClose_SealsBackplaneDeliveries(t *testing.T) {
 	}
 	st := d.st
 	d.Close()
-	deliver := func(value string) {
-		other := doc.NewDocWithOptions(doc.Options{ClientID: 9})
+	deliver := func(client uint64, value string) {
+		// A client of its own each time, so no delivery is an item the
+		// document already holds.
+		other := doc.NewDocWithOptions(doc.Options{ClientID: client})
 		txn := other.WriteTxn()
 		types.NewArray(txn.GetOrCreateBranch("items")).Push(txn, value)
 		txn.Commit()
@@ -159,15 +162,90 @@ func TestClose_SealsBackplaneDeliveries(t *testing.T) {
 		}
 		return false
 	}
-	deliver("before")
-	if !holds("before") {
+	deliver(9, "before")
+	deliver(10, "also before")
+	if !holds("before") || !holds("also before") {
 		t.Fatal("a delivery before Close was not applied")
 	}
 	if err := s.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	deliver("after")
+	deliver(11, "after")
 	if holds("after") {
 		t.Error("a delivery after Close was applied")
+	}
+}
+
+// blockingFlushStore holds every Flush of a document until released, once
+// armed.
+type blockingFlushStore struct {
+	*memstore.Store
+	armed    atomic.Bool
+	entered  chan struct{}
+	release  chan struct{}
+	enterOne sync.Once
+}
+
+func (s *blockingFlushStore) Flush(ctx context.Context, name string) error {
+	if s.armed.Load() {
+		s.enterOne.Do(func() { close(s.entered) })
+		<-s.release
+	}
+	return s.Store.Flush(ctx, name)
+}
+
+// TestShutdown_WaiterGivesUp: a connection waiting out a CloseDocument
+// (its final flush held) gives up when Shutdown begins: its handler
+// returns while the flush is still held.
+func TestShutdown_WaiterGivesUp(t *testing.T) {
+	store := &blockingFlushStore{Store: memstore.New(), entered: make(chan struct{}), release: make(chan struct{})}
+	s := New(Options{Store: store})
+	h := httptest.NewServer(s.Handler())
+	defer h.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	url := "ws" + strings.TrimPrefix(h.URL, "http") + "/doc"
+	a, _, err := websocket.Dial(ctx, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			if _, _, err := a.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for s.Stats().Connections != 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	store.armed.Store(true)
+	go func() { _ = s.CloseDocument(context.Background(), "doc", true) }()
+	<-store.entered // the document is closing, its final flush held
+	b, _, err := websocket.Dial(ctx, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			if _, _, err := b.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	time.Sleep(50 * time.Millisecond) // b's handler is waiting for the close
+	done := make(chan error, 1)
+	go func() { done <- s.Shutdown(context.Background()) }()
+	deadline = time.Now().Add(3 * time.Second)
+	for s.wsHandlers.count() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d WebSocket handlers still running while the flush is held", s.wsHandlers.count())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(store.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

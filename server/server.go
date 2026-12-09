@@ -1039,14 +1039,28 @@ func (s *Server) Close(ctx context.Context) error {
 	if s.opts.Backplane != nil {
 		// One at a time: a Backplane may be closed more than once, not
 		// from two goroutines at once.
-		s.stopMu.Lock()
-		err := s.opts.Backplane.Close()
-		s.stopMu.Unlock()
-		if err != nil && firstErr == nil {
+		if err := s.closeBackplane(); err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("backplane close: %w", err)
 		}
 	}
 	return firstErr
+}
+
+// closeBackplane closes the Backplane, one Close at a time. Its panic is
+// returned as an error: the lock is let go, and the Close (or Shutdown)
+// running it goes on.
+func (s *Server) closeBackplane() (err error) {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	done := false
+	defer func() {
+		if !done {
+			err = fmt.Errorf("panicked: %v", recover())
+		}
+	}()
+	err = s.opts.Backplane.Close()
+	done = true
+	return err
 }
 
 // backplaneDelivery applies one Backplane delivery unless Close sealed

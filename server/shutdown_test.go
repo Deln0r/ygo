@@ -16,6 +16,7 @@ import (
 	"github.com/Deln0r/ygo/internal/memstore"
 	syncpkg "github.com/Deln0r/ygo/internal/sync"
 	"github.com/Deln0r/ygo/server"
+	"github.com/Deln0r/ygo/server/backplane"
 )
 
 // shutdownServer serves srv's WebSocket handler at / and HTTP sync at
@@ -120,19 +121,19 @@ func TestShutdown_RefusesAfterward(t *testing.T) {
 // begins are waited for; the WebSocket one is then closed, not admitted.
 func TestShutdown_WaitsForHandlersInFlight(t *testing.T) {
 	inName, inHTTP := make(chan struct{}), make(chan struct{})
-	release := make(chan struct{})
+	releaseWS, releaseHTTP := make(chan struct{}), make(chan struct{})
 	var connected atomic.Bool
 	srv := server.New(server.Options{
 		DocNameFn: func(r *http.Request) string {
 			if r.URL.Path == "/held" {
 				close(inName)
-				<-release
+				<-releaseWS
 			}
 			return strings.TrimPrefix(r.URL.Path, "/")
 		},
 		OnHTTPRequest: func(*http.Request, string, bool) error {
 			close(inHTTP)
-			<-release
+			<-releaseHTTP
 			return nil
 		},
 		OnConnect: func(string, string, *http.Request) error {
@@ -164,7 +165,14 @@ func TestShutdown_WaitsForHandlersInFlight(t *testing.T) {
 		t.Fatalf("Shutdown returned %v with two handlers still running", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	close(release)
+	// Each is waited for on its own.
+	close(releaseWS)
+	select {
+	case err := <-done:
+		t.Fatalf("Shutdown returned %v with the HTTP request still running", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(releaseHTTP)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -317,4 +325,43 @@ func TestShutdown_AfterClose(t *testing.T) {
 	}
 	a.close()
 	b.close()
+}
+
+// panicBackplane panics in Close, once.
+type panicBackplane struct {
+	backplane.Backplane
+	panicked atomic.Bool
+}
+
+func (b *panicBackplane) Close() error {
+	if b.panicked.CompareAndSwap(false, true) {
+		panic("backplane boom")
+	}
+	return b.Backplane.Close()
+}
+
+// TestShutdown_BackplanePanicAndLaterCalls: a Backplane whose Close panics
+// is an error of Shutdown, and a later Close returns; a Shutdown with a
+// ctx that already ended returns that ctx's error, even once the work is
+// done.
+func TestShutdown_BackplanePanicAndLaterCalls(t *testing.T) {
+	hub := backplane.NewMemory()
+	t.Cleanup(func() { _ = hub.Close() })
+	srv := server.New(server.Options{Backplane: &panicBackplane{Backplane: hub.Conn()}})
+	shutdownServer(t, srv)
+	if err := srv.Shutdown(context.Background()); err == nil || !strings.Contains(err.Error(), "backplane boom") {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := srv.Close(ctx); err != nil {
+		t.Fatalf("a Close after it: %v", err)
+	}
+	ended, end := context.WithCancel(context.Background())
+	end()
+	for i := 0; i < 20; i++ { // a select between two ready cases picks either
+		if err := srv.Shutdown(ended); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Shutdown with an ended ctx: %v", err)
+		}
+	}
 }
