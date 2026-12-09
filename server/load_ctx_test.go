@@ -197,9 +197,10 @@ func TestNew_ClientIDBitsChecked(t *testing.T) {
 	}
 }
 
-// unsubSpy is a Backplane that counts the subscriptions let go.
+// unsubSpy is a Backplane that counts the subscriptions let go, and how
+// many were let go when it was closed.
 type unsubSpy struct {
-	subs, unsubs atomic.Int32
+	subs, unsubs, unsubsAtClose atomic.Int32
 }
 
 func (b *unsubSpy) Publish(context.Context, string, []byte) error { return nil }
@@ -207,7 +208,10 @@ func (b *unsubSpy) Subscribe(string, func([]byte)) (func(), error) {
 	b.subs.Add(1)
 	return func() { b.unsubs.Add(1) }, nil
 }
-func (b *unsubSpy) Close() error { return nil }
+func (b *unsubSpy) Close() error {
+	b.unsubsAtClose.Store(b.unsubs.Load())
+	return nil
+}
 
 // TestLoadContext_MoreOutcomes: a seed that fails to apply after Shutdown
 // began is ErrServerClosed too, and Apply's cut load is ErrServerClosed; a
@@ -280,8 +284,8 @@ func TestLoadContext_MoreOutcomes(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-got
-		if bp.subs.Load() != 1 || bp.unsubs.Load() != 1 {
-			t.Errorf("%d subscriptions, %d let go", bp.subs.Load(), bp.unsubs.Load())
+		if bp.subs.Load() != 1 || bp.unsubsAtClose.Load() != 1 {
+			t.Errorf("%d subscriptions, %d let go before the Backplane closed", bp.subs.Load(), bp.unsubsAtClose.Load())
 		}
 	})
 	t.Run("an HTTP client that goes away", func(t *testing.T) {
@@ -315,7 +319,9 @@ func TestLoadContext_MoreOutcomes(t *testing.T) {
 	t.Run("a Hocuspocus key", func(t *testing.T) {
 		loading := make(chan struct{})
 		var connected atomic.Bool
+		var buf syncBuffer
 		srv := server.New(server.Options{
+			Logger:         slog.New(slog.NewTextHandler(&buf, nil)),
 			OnAuthenticate: func(string, string) error { return nil },
 			OnConnect:      func(string, string, *http.Request) error { connected.Store(true); return nil },
 			OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
@@ -337,6 +343,35 @@ func TestLoadContext_MoreOutcomes(t *testing.T) {
 		}
 		if connected.Load() {
 			t.Error("the key was admitted")
+		}
+		if strings.Contains(buf.String(), "load") {
+			t.Errorf("a load failure was logged:\n%s", buf.String())
+		}
+	})
+	t.Run("ApplyUpdate and an HTTP POST", func(t *testing.T) {
+		loading := make(chan struct{}, 2)
+		srv := server.New(server.Options{OnHTTPRequest: openHTTP, OnLoadDocumentContext: func(ctx context.Context, _ string) ([]byte, error) {
+			loading <- struct{}{}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}})
+		_, syncURL := shutdownServer(t, srv)
+		applied := make(chan error, 1)
+		go func() { applied <- srv.ApplyUpdate(context.Background(), "a", hpUpdate(t, "x")) }()
+		posted := make(chan int, 1)
+		go func() { posted <- httpDo(t, "POST", syncURL+"b", hpUpdate(t, "y"), nil).status }()
+		// Loads run one at a time (under the document lock): the second
+		// starts with its context already ended, or is refused at entry.
+		<-loading
+		time.Sleep(20 * time.Millisecond)
+		if err := srv.Shutdown(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-applied; !errors.Is(err, server.ErrServerClosed) {
+			t.Errorf("ApplyUpdate: %v", err)
+		}
+		if st := <-posted; st != http.StatusServiceUnavailable {
+			t.Errorf("POST: %d", st)
 		}
 	})
 }
