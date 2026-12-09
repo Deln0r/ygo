@@ -364,3 +364,19 @@ func TestShutdown_BackplanePanicAndLaterCalls(t *testing.T) {
 		}
 	}
 }
+
+// TestClose_BackplanePanicIsAnError: a plain Close whose Backplane panics
+// returns an error instead of the panic, and a later Close returns.
+func TestClose_BackplanePanicIsAnError(t *testing.T) {
+	hub := backplane.NewMemory()
+	t.Cleanup(func() { _ = hub.Close() })
+	srv := server.New(server.Options{Backplane: &panicBackplane{Backplane: hub.Conn()}})
+	if err := srv.Close(context.Background()); err == nil || !strings.Contains(err.Error(), "backplane boom") {
+		t.Fatalf("Close: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := srv.Close(ctx); err != nil {
+		t.Fatalf("a later Close: %v", err)
+	}
+}
