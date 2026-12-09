@@ -175,7 +175,7 @@ const keysOf = (e) => [...e.keys.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1
 const arrDelta = (delta) => delta.map((d) => (d.insert !== undefined ? { insert: d.insert.map(val) } : d.delete !== undefined ? { delete: d.delete } : { retain: d.retain }));
 const desc = (e) => {
   if (e instanceof Y.YXmlEvent) {
-    return { kind: "xml", path: e.path, delta: arrDelta(e.delta), keys: keysOf(e), childListChanged: e.childListChanged, attributesChanged: [...e.attributesChanged].sort() };
+    return { kind: "xml", target: val(e.target), path: e.path, delta: arrDelta(e.delta), keys: keysOf(e), childListChanged: e.childListChanged, attributesChanged: [...e.attributesChanged].sort() };
   }
   if (e instanceof Y.YTextEvent) {
     const delta = e.delta.map((d) => {

@@ -416,6 +416,7 @@ func deepPath(p []any) []any {
 func deepDesc(e any) any {
 	type xmlDesc struct {
 		Kind              string   `json:"kind"`
+		Target            any      `json:"target"`
 		Path              []any    `json:"path"`
 		Delta             []deepOp `json:"delta"`
 		Keys              [][]any  `json:"keys"`
@@ -445,7 +446,7 @@ func deepDesc(e any) any {
 			attrs = append(attrs, k)
 		}
 		sort.Strings(attrs)
-		return xmlDesc{"xml", deepPath(x.Path), deepArrDelta(x.Delta), deepKeys(x.Keys), x.ChildListChanged, attrs}
+		return xmlDesc{"xml", deepVal(x.Target), deepPath(x.Path), deepArrDelta(x.Delta), deepKeys(x.Keys), x.ChildListChanged, attrs}
 	case *ygo.TextEvent:
 		delta := []deepOp{}
 		for _, op := range x.ReadDelta() {

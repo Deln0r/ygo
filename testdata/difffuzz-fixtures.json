@@ -1220,6 +1220,1986 @@
      }
     ]
    }
+  },
+  {
+   "name": "xml-observers",
+   "note": "Observers on every root, the XML fragment's shallow and deep ones included (seed 3): element inserts and attribute changes reach them as XmlEvents, compared with yjs's YXmlEvents (child delta, attribute keys, childListChanged, attributesChanged).",
+   "scenario": {
+    "seed": 3,
+    "peers": [
+     {
+      "client": 7,
+      "gc": true,
+      "undo": true
+     },
+     {
+      "client": 3,
+      "gc": true,
+      "undo": false
+     }
+    ],
+    "observe": true,
+    "steps": [
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "a",
+        "want": "array",
+        "o": "ins",
+        "pos": 8,
+        "v": [
+         "a",
+         [
+          [
+           "s",
+           ""
+          ],
+          [
+           "n"
+          ],
+          [
+           "b",
+           false
+          ]
+         ]
+        ]
+       },
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "insel",
+        "pos": 6,
+        "s": "div"
+       },
+       {
+        "root": "a",
+        "want": "array",
+        "o": "ins",
+        "pos": 10,
+        "v": [
+         "a",
+         [
+          [
+           "n"
+          ]
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "x",
+        "path": [
+         "#0"
+        ],
+        "want": "xml",
+        "o": "del",
+        "pos": 7,
+        "len": 1
+       },
+       {
+        "root": "x",
+        "path": [
+         "#16",
+         "#7"
+        ],
+        "want": "xmlel",
+        "o": "setattr",
+        "key": "class",
+        "v": [
+         "f",
+         1802.25
+        ]
+       }
+      ]
+     },
+     {
+      "k": "merge",
+      "from": 1,
+      "v2": true
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "del",
+        "pos": 18,
+        "len": 2
+       },
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "insel",
+        "pos": 14,
+        "s": "p"
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "m",
+        "path": [
+         "k2"
+        ],
+        "want": "map",
+        "o": "mdel",
+        "key": "k1"
+       },
+       {
+        "root": "a",
+        "path": [
+         "#12"
+        ],
+        "want": "map",
+        "o": "settext",
+        "key": "k1"
+       },
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "del",
+        "pos": 5,
+        "len": 1
+       }
+      ]
+     },
+     {
+      "k": "merge",
+      "to": 1,
+      "v2": true
+     },
+     {
+      "k": "deliver",
+      "from": 1,
+      "v2": true,
+      "order": "late",
+      "n": 2,
+      "r": 1461251114,
+      "conv": true
+     },
+     {
+      "k": "sync",
+      "from": 1
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "m",
+        "want": "map",
+        "o": "set",
+        "key": "k0",
+        "v": [
+         "o",
+         [
+          [
+           "1",
+           [
+            "n"
+           ]
+          ],
+          [
+           "a",
+           [
+            "n"
+           ]
+          ]
+         ]
+        ]
+       },
+       {
+        "root": "a",
+        "want": "array",
+        "o": "del",
+        "pos": 44,
+        "len": 2
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "a",
+        "path": [
+         "#3"
+        ],
+        "want": "text",
+        "o": "fmt",
+        "pos": 43,
+        "len": 1,
+        "attrs": []
+       },
+       {
+        "root": "m",
+        "want": "map",
+        "o": "mdel",
+        "key": "k0"
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "a",
+        "want": "array",
+        "o": "del",
+        "pos": 22,
+        "len": 1
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "instext"
+       },
+       {
+        "root": "t",
+        "want": "text",
+        "o": "fmt",
+        "pos": 7,
+        "len": 3,
+        "attrs": []
+       }
+      ]
+     },
+     {
+      "k": "stop"
+     },
+     {
+      "k": "sync",
+      "to": 1,
+      "v2": true
+     },
+     {
+      "k": "deliver",
+      "to": 1,
+      "order": "part",
+      "n": 7,
+      "r": 1882513529
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "insel",
+        "pos": 5,
+        "s": "div"
+       },
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "instext",
+        "pos": 10
+       }
+      ]
+     },
+     {
+      "k": "sync",
+      "to": 1,
+      "v2": true
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "a",
+        "want": "array",
+        "o": "insmap",
+        "pos": 32
+       },
+       {
+        "root": "a",
+        "want": "array",
+        "o": "instext",
+        "pos": 35
+       }
+      ]
+     },
+     {
+      "k": "undo"
+     },
+     {
+      "k": "undo"
+     },
+     {
+      "k": "deliver",
+      "to": 1,
+      "order": "rev",
+      "r": 3394285140
+     },
+     {
+      "k": "deliver",
+      "to": 1,
+      "v2": true,
+      "order": "late",
+      "n": 5,
+      "r": 563012994
+     },
+     {
+      "k": "stop"
+     },
+     {
+      "k": "deliver",
+      "from": 1,
+      "v2": true,
+      "order": "part",
+      "n": 4,
+      "r": 1773071205
+     },
+     {
+      "k": "undo"
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "a",
+        "path": [
+         "#4"
+        ],
+        "want": "array",
+        "o": "ins",
+        "pos": 1,
+        "v": [
+         "a",
+         [
+          [
+           "s",
+           "本本語本"
+          ],
+          [
+           "a",
+           []
+          ]
+         ]
+        ]
+       },
+       {
+        "root": "t",
+        "want": "text",
+        "o": "ins",
+        "pos": 6,
+        "s": "本語",
+        "attrs": [
+         {
+          "k": "bold",
+          "v": [
+           "s",
+           "red"
+          ]
+         },
+         {
+          "k": "link",
+          "v": [
+           "b",
+           true
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "m",
+        "path": [
+         "k2",
+         "#16"
+        ],
+        "want": "text",
+        "o": "delta",
+        "delta": [
+         {
+          "d": 2
+         },
+         {
+          "e": [
+           "o",
+           [
+            [
+             "b",
+             [
+              "f",
+              1986.25
+             ]
+            ]
+           ]
+          ]
+         }
+        ]
+       },
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "instext",
+        "pos": 16
+       }
+      ]
+     },
+     {
+      "k": "deliver",
+      "to": 1,
+      "v2": true,
+      "order": "rev",
+      "n": 3,
+      "r": 3320938873
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "a",
+        "want": "array",
+        "o": "insarr",
+        "pos": 28
+       },
+       {
+        "root": "m",
+        "want": "map",
+        "o": "set",
+        "key": "k3",
+        "v": [
+         "s",
+         "🙂🎉"
+        ]
+       }
+      ]
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "a",
+        "want": "array",
+        "o": "instext",
+        "pos": 40
+       }
+      ]
+     },
+     {
+      "k": "sync",
+      "to": 1
+     },
+     {
+      "k": "undo"
+     },
+     {
+      "k": "txn",
+      "ops": [
+       {
+        "root": "t",
+        "want": "text",
+        "o": "ins",
+        "pos": 14,
+        "s": "dd"
+       },
+       {
+        "root": "a",
+        "want": "array",
+        "o": "insmap",
+        "pos": 19
+       }
+      ]
+     },
+     {
+      "k": "undo"
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "a",
+        "path": [
+         "#10",
+         "#13"
+        ],
+        "want": "array",
+        "o": "instext",
+        "pos": 21
+       }
+      ]
+     },
+     {
+      "k": "merge",
+      "from": 1,
+      "v2": true
+     },
+     {
+      "k": "uclear"
+     },
+     {
+      "k": "final"
+     },
+     {
+      "k": "unwind"
+     }
+    ]
+   },
+   "trace": {
+    "schema": 1,
+    "steps": [
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "01040300080101610277007e8803010179070101780303646976c803010302017e00"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000100024302020200010407080088000700c809056178646976410003010101030302410001040077007e797e00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:3\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"\",null,null,false]}]"
+       },
+       {
+        "batch": 3,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:3\"]}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "68f3d37bb8d2cc1b",
+        "v2": "b8ce76794f3a0f34",
+        "sv": "010305",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "68f3d37bb8d2cc1b",
+        "v2": "b8ce76794f3a0f34",
+        "sv": "010305",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "01040300080101610277007e8803010179070101780303646976c803010302017e00"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "000100024302020200010407080088000700c809056178646976410003010101030302410001040077007e797e00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:3\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"\",null,null,false]}]"
+       },
+       {
+        "batch": 3,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:3\"]}],\"keys\":[]}"
+       }
+      ],
+      "sent": "000100024302020200010407080088000700c809056178646976410003010101030302410001040077007e797e00",
+      "sentSV": "010305",
+      "sentMeta": "3:0-5;",
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "68f3d37bb8d2cc1b",
+        "v2": "b8ce76794f3a0f34",
+        "sv": "010305",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010103054703030301700103010301"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000100024300000106014703017001000103000101050103010300"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:5\"]},{\"delete\":1}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:5\"]},{\"delete\":1}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "89b50798a3ca0524",
+        "v2": "c1c56a754c24a706",
+        "sv": "010306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "000103010301"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000103010300"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"delete\":1}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"delete\":1}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "274e89409a1a20ab",
+        "v2": "26d486d02d29d0e1",
+        "sv": "010305",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "sent": "000100024302020200010407080088000700c809056178646976410003010101030302410001040077007e797e0103010300",
+      "sentSV": "010305",
+      "sentMeta": "3:0-5;",
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "89b50798a3ca0524",
+        "v2": "c1c56a754c24a706",
+        "sv": "010306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0101030547030303017000"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0001000243000001060147030170010001030001010500"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:5\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xml@3:5\"]}],\"keys\":[]}"
+       }
+      ],
+      "sent": "000100024300000106014703017001000103000101050103010300,",
+      "sentSV": "00,",
+      "sentMeta": "3:5-6;,",
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "7a25a855efeef337",
+        "v2": "c35dd589519af062",
+        "sv": "010306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "sent": "000103010301",
+      "sentSV": "00",
+      "sentMeta": "",
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "7a25a855efeef337",
+        "v2": "c35dd589519af062",
+        "sv": "010306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "010107002801016d026b3001760201317e01617e0103010002"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "000001070000012806036d6b3001020101000101010100760201317e01617e0103010001"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"add\",\"key\":\"k0\"}]"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"delete\":2}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "2f39612473e028a2",
+        "v2": "4ca9f7d0249ffbb0",
+        "sv": "0207010306",
+        "pending": false,
+        "view": "{\"a\":[null,false],\"m\":{\"k0\":{\"1\":null,\"a\":null}},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "000107010001"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000107010000"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"delete\",\"key\":\"k0\",\"old\":{\"1\":null,\"a\":null}}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "e1f95451de3937d0",
+        "v2": "e95ef27b5d81e653",
+        "sv": "0207010306",
+        "pending": false,
+        "view": "{\"a\":[null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "000103010401"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000000000000100000000000103010400"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":2},{\"delete\":1}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "79a01c771590ecb8",
+        "v2": "d5efd6e243027994",
+        "sv": "010306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010103064703050600"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000002430000010a014701000001060001010600"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xt@3:6\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xt@3:6\"]}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "71490892e2dd323a",
+        "v2": "697ab6b6f0a746c9",
+        "sv": "010307",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "e1f95451de3937d0",
+        "v2": "e95ef27b5d81e653",
+        "sv": "0207010306",
+        "pending": false,
+        "view": "{\"a\":[null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010107002101016d026b3001020701000103010002"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000001070000012106036d6b3001020101000101010100020701000003010001"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[]"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"delete\":2}]"
+       }
+      ],
+      "sent": "000001070000012806036d6b3001020101000101010100760201317e01617e0207010000030200010100",
+      "sentSV": "010701",
+      "sentMeta": "7:0-1;",
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "04e79cc3e13ae30f",
+        "v2": "1f0dab4d781ff251",
+        "sv": "0207010307",
+        "pending": false,
+        "view": "{\"a\":[false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "04e79cc3e13ae30f",
+        "v2": "1f0dab4d781ff251",
+        "sv": "0207010307",
+        "pending": false,
+        "view": "{\"a\":[false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "01020701c7030503030303646976c7030507010600"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0001000407430107020a0002064401c7050364697603000203060001020100"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xt@7:2\",\"$xml@7:1\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xt@7:2\",\"$xml@7:1\"]}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "55c5025b4258352f",
+        "v2": "bc2a6f5f4c749d9d",
+        "sv": "0207030306",
+        "pending": false,
+        "view": "{\"a\":[null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "01020701c7030503030303646976c7030507010600"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0001000407430107020a0002064401c7050364697603000203060001020100"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"insert\":[\"$xt@7:2\",\"$xml@7:1\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"insert\":[\"$xt@7:2\",\"$xml@7:1\"]}],\"keys\":[]}"
+       }
+      ],
+      "sent": "0001000407430107020a0002064401c705036469760300020306000102010207010000030200010100",
+      "sentSV": "00",
+      "sentMeta": "7:1-3;",
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "2464c8bfb55ddde6",
+        "v2": "a5f1dfb125e5f5e9",
+        "sv": "0207030307",
+        "pending": false,
+        "view": "{\"a\":[false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "01020307470300018703020200"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000002430101040100034700870100000201020001020700"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"$map@3:7\"]},{\"retain\":1},{\"insert\":[\"$text@3:8\"]}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "0cc1d725370ba7f3",
+        "v2": "2f4474d5d48b4f06",
+        "sv": "0207030309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "000107010102"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000107010101"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"delete\":2}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"delete\":2}],\"keys\":[]}"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "8e03728fcced66b7",
+        "v2": "63333941ae2c978b",
+        "sv": "0207030306",
+        "pending": false,
+        "view": "{\"a\":[null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true,
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "010207034803000277007ec707010303030364697600"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "00010004070307030102020006034800c7050364697603000103010201020377007e00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xml@7:5\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"\",null]}]"
+       },
+       {
+        "batch": 3,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xml@7:5\"]}],\"keys\":[]}"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "69e4a77f7b0852d1",
+        "v2": "4507ea4d6abde749",
+        "sv": "0207060306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010207034803000277007ec707010303030364697600"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00010004070307030102020006034800c7050364697603000103010201020377007e00"
+       },
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "000107010102"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000000000000100000000000107010101"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":4},{\"insert\":[\"$xml@7:5\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":1},{\"insert\":[\"\",null]}]"
+       },
+       {
+        "batch": 3,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":4},{\"insert\":[\"$xml@7:5\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 4,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"delete\":2}],\"keys\":[]}"
+       },
+       {
+        "batch": 5,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"delete\":2}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "9337bed658573fba",
+        "v2": "7dafa6ddc5c55846",
+        "sv": "0207060309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "skip": true
+     },
+     {
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "69e4a77f7b0852d1",
+        "v2": "4507ea4d6abde749",
+        "sv": "0207060306",
+        "pending": false,
+        "view": "{\"a\":[\"\",null,null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "000103010401"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000103010400"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":2},{\"delete\":1}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "bc3e9e9ce30c2b65",
+        "v2": "cd1237cf90cfb617",
+        "sv": "0207060306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "result": false,
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "bc3e9e9ce30c2b65",
+        "v2": "cd1237cf90cfb617",
+        "sv": "0207060306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "010507060601017404626f6c64052272656422860706046c696e6b047472756584070706e69cace8aa9e86070904626f6c64046e756c6c86070a046c696e6b046e756c6c00"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0003000301024703040c0204020007060086008400861e1774626f6c646c696e6be69cace8aa9e626f6c646c696e6b014400024400010100000105067703726564787e7e00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "7ee5d4e1d2b43cce",
+        "v2": "f8012a39fd2bbd3d",
+        "sv": "02070c0306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0101070cc7030507020600"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "000003070307010a010401c701000001060001010c00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xt@7:12\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"insert\":[\"$xt@7:12\"]}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "aca86e013f51266a",
+        "v2": "67fa7bda0ea16afc",
+        "sv": "02070d0306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010607060601017404626f6c64052272656422860706046c696e6b047472756584070706e69cace8aa9e86070904626f6c64046e756c6c86070a046c696e6b046e756c6cc7030507020600"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00030003010447030307050c0204024a0104090600860084008601c71e1774626f6c646c696e6be69cace8aa9e626f6c646c696e6b01440002440001010106000106067703726564787e7e00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}]"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"insert\":[\"$xt@7:12\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 3,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"insert\":[\"$xt@7:12\"]}],\"keys\":[]}"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "abf1bea4d87d9b58",
+        "v2": "6a82d0027635af3b",
+        "sv": "02070d0309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0102070d470703002801016d026b33017708f09f9982f09f8e8900"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "00000247000001060347002806036d6b33010201010100010101020d7708f09f9982f09f8e8900"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"$array@7:13\"]}]"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"add\",\"key\":\"k3\"}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "439923f8da2e8b10",
+        "v2": "7461b6c036218fa8",
+        "sv": "02070f0306",
+        "pending": true,
+        "view": "{\"a\":[{\"$array\":[]},\"\",null,false],\"m\":{\"k3\":\"🙂🎉\"},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0101070f47070d0200"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "000002470000011a014701000001020001010f00"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"$text@7:15\"]}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "44e21bbced186908",
+        "v2": "f9a14a0adaf86f94",
+        "sv": "0207100306",
+        "pending": true,
+        "view": "{\"a\":[{\"$text\":[]},{\"$array\":[]},\"\",null,false],\"m\":{\"k3\":\"🙂🎉\"},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "0103070d470703002801016d026b33017708f09f9982f09f8e8947070d0200"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00000247010002061405470028004706036d6b3301020101020002010101030d7708f09f9982f09f8e8900"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":1},{\"insert\":[\"$text@7:15\",\"$array@7:13\"]}]"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"add\",\"key\":\"k3\"}]"
+       }
+      ],
+      "sent": "0103070d470703002801016d026b33017708f09f9982f09f8e8947070d020207010003030200020302",
+      "sentSV": "00",
+      "sentMeta": "7:13-16;",
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "c47b7e8175af81f3",
+        "v2": "136c29480e869bc4",
+        "sv": "0207100309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},{\"$text\":[]},{\"$array\":[]},\"\",null,false,{\"$text\":[]}],\"m\":{\"k3\":\"🙂🎉\"},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "00010701060a"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000107010609"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"delete\":2}]"
+       },
+       {
+        "batch": 3,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"delete\":2}]"
+       },
+       {
+        "batch": 4,
+        "peer": 0,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"delete\",\"key\":\"k3\",\"old\":\"🙂🎉\"}]"
+       },
+       {
+        "batch": 5,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[]}"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "f54f6fd5b81aecae",
+        "v2": "1ddce9a6b1342ea3",
+        "sv": "0207100306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0102071084070b0264648703020100"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "000003470003021652000384008704026464020001010001021000"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"insert\":\"dd\"}]"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":3},{\"insert\":[\"$map@7:18\"]}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "a3cca9fa82f298ca",
+        "v2": "6793a2f5e600ebe9",
+        "sv": "0207130306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false,{\"$map\":{}}],\"m\":{},\"t\":[{\"insert\":\"dd\"}],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "000107011003"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000000000000100000000000107011002"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"delete\":2}]"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":3},{\"delete\":1}]"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "0e8b9d60e340b49b",
+        "v2": "07f61f62e287bce9",
+        "sv": "0207130306",
+        "pending": true,
+        "view": "{\"a\":[\"\",null,false],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "c47b7e8175af81f3",
+        "v2": "136c29480e869bc4",
+        "sv": "0207100309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},{\"$text\":[]},{\"$array\":[]},\"\",null,false,{\"$text\":[]}],\"m\":{\"k3\":\"🙂🎉\"},\"t\":[{\"attributes\":{\"bold\":\"red\",\"link\":true},\"insert\":\"本語\"}],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$xt\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "0103030647030506470300018703020200"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "00000243020104020a4a03470187010000030601020001030600"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 0,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xt@3:6\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 2,
+        "peer": 0,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"insert\":[\"$xt@3:6\"]}],\"keys\":[]}"
+       },
+       {
+        "batch": 3,
+        "peer": 0,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"insert\":[\"$map@3:7\"]},{\"retain\":3},{\"insert\":[\"$text@3:8\"]}]"
+       }
+      ],
+      "sent": "00030003010747030347014300050c0204024a04040214501321000a000600860084008601c7004700280047281d6d6b3074626f6c646c696e6be69cace8aa9e626f6c646c696e6b6d6b330102014400024400010201010406000206024100020b00057703726564787e7e7708f09f9982f09f8e890106020701000003010001",
+      "sentSV": "010701",
+      "sentMeta": "3:6-7;7:0-16;",
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "60dda9d4de79904b",
+        "v2": "55754aeebff92855",
+        "sv": "0207130309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}",
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "60dda9d4de79904b",
+        "v2": "55754aeebff92855",
+        "sv": "0207130309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "0102071081070b0281030201010701060d"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00000347000302165200018101000000020201010210010701060c"
+       }
+      ],
+      "obs": [
+       {
+        "batch": 1,
+        "peer": 1,
+        "root": "t",
+        "path": "[]",
+        "kind": "text",
+        "change": "[{\"delete\":2}]"
+       },
+       {
+        "batch": 2,
+        "peer": 1,
+        "root": "xs",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"delete\":1}],\"keys\":[]}"
+       },
+       {
+        "batch": 3,
+        "peer": 1,
+        "root": "a",
+        "path": "[]",
+        "kind": "array",
+        "change": "[{\"retain\":1},{\"delete\":2}]"
+       },
+       {
+        "batch": 4,
+        "peer": 1,
+        "root": "x",
+        "path": "[]",
+        "kind": "xml",
+        "change": "{\"attrs\":[],\"children\":true,\"delta\":[{\"retain\":2},{\"delete\":1}],\"keys\":[]}"
+       },
+       {
+        "batch": 5,
+        "peer": 1,
+        "root": "m",
+        "path": "[]",
+        "kind": "map",
+        "change": "[{\"action\":\"delete\",\"key\":\"k3\",\"old\":\"🙂🎉\"}]"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "60dda9d4de79904b",
+        "v2": "55754aeebff92855",
+        "sv": "0207130309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       },
+       {
+        "peer": 1,
+        "v1": "03ba248a2473e85d",
+        "v2": "47c6cd44f17d99a6",
+        "sv": "0207130309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     },
+     {
+      "depths": [
+       0,
+       0
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "60dda9d4de79904b",
+        "v2": "55754aeebff92855",
+        "sv": "0207130309",
+        "pending": false,
+        "view": "{\"a\":[{\"$map\":{}},\"\",null,false,{\"$text\":[]}],\"m\":{},\"t\":[],\"x\":{\"$xml\":[{\"$xt\":[]},{\"$el\":\"p\",\"attrs\":{},\"ch\":[]},{\"$el\":\"div\",\"attrs\":{},\"ch\":[]}]}}"
+       }
+      ]
+     }
+    ]
+   }
   }
  ]
 }

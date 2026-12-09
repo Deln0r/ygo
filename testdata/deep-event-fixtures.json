@@ -173,43 +173,43 @@
       ],
       "expected_local": [
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
         "--",
         "deep p [{\"kind\":\"text\",\"path\":[0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
         "deep x [{\"kind\":\"text\",\"path\":[0,0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
         "--",
-        "observe x {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "observe x {\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ],
       "expected_remote": [
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:b\"]}],\"keys\":[[\"id\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"id\"]}]",
         "--",
         "deep p [{\"kind\":\"text\",\"path\":[0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
         "deep x [{\"kind\":\"text\",\"path\":[0,0],\"delta\":[{\"retain\":2},{\"insert\":\"!\"}],\"keys\":[]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[{\"retain\":1},{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
-        "deep p [{\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}",
+        "deep p [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[[\"class\",\"delete\",\"a\"]],\"childListChanged\":false,\"attributesChanged\":[\"class\"]}]",
         "--",
-        "observe x {\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "observe x {\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"retain\":1},{\"insert\":[\"$xml:q\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
     },
     {
@@ -297,19 +297,19 @@
       ],
       "expected_local": [
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
       ],
       "expected_remote": [
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[],\"childListChanged\":false,\"attributesChanged\":[\"tmp\"]}]",
         "--",
-        "observe p {\"kind\":\"xml\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
-        "deep x [{\"kind\":\"xml\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
+        "observe p {\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[0],\"delta\":[],\"keys\":[[\"a\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"a\"]}]"
       ]
     },
     {
@@ -475,12 +475,12 @@
         "deep x [{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
         "--",
         "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}",
-        "deep ul [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
         "--",
-        "deep li0 [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep ul [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep li0 [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ],
       "expected_remote": [
         "--",
@@ -489,12 +489,12 @@
         "deep x [{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":2,\"attributes\":{\"bold\":true}}],\"keys\":[]}]",
         "--",
         "observe text {\"kind\":\"text\",\"path\":[],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}",
-        "deep ul [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0,1],\"delta\":[],\"keys\":[[\"data\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"data\"]},{\"kind\":\"text\",\"path\":[0,1,0],\"delta\":[{\"retain\":3},{\"insert\":\"d\"}],\"keys\":[]}]",
         "--",
-        "deep li0 [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep ul [{\"kind\":\"xml\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
-        "deep x [{\"kind\":\"xml\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep li0 [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep ul [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:li\",\"path\":[0,0],\"delta\":[{\"insert\":[\"$xml:span\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
     },
     {
@@ -594,11 +594,11 @@
       ],
       "expected_local": [
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep x [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ],
       "expected_remote": [
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep x [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
     },
     {
@@ -677,15 +677,15 @@
       ],
       "expected_local": [
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:b\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:b\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ],
       "expected_remote": [
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:b\",\"path\":[1],\"delta\":[],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":false,\"attributesChanged\":[\"k\"]}]",
         "--",
-        "deep x [{\"kind\":\"xml\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep x [{\"kind\":\"xml\",\"target\":\"$xml:b\",\"path\":[1],\"delta\":[{\"insert\":[\"$xml:c\"]}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
     },
     {
@@ -924,9 +924,9 @@
       "expected_local": [],
       "expected_remote": [
         "--",
-        "deep m [{\"kind\":\"xml\",\"path\":[\"doc\",0],\"delta\":[{\"insert\":[\"$xml:i\"]}],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"k\"]}]",
+        "deep m [{\"kind\":\"xml\",\"target\":\"$xml:p\",\"path\":[\"doc\",0],\"delta\":[{\"insert\":[\"$xml:i\"]}],\"keys\":[[\"k\",\"add\",null]],\"childListChanged\":true,\"attributesChanged\":[\"k\"]}]",
         "--",
-        "deep m [{\"kind\":\"xml\",\"path\":[\"doc\"],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
+        "deep m [{\"kind\":\"xml\",\"target\":\"$frag\",\"path\":[\"doc\"],\"delta\":[{\"delete\":1}],\"keys\":[],\"childListChanged\":true,\"attributesChanged\":[]}]"
       ]
     }
   ]
