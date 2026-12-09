@@ -268,10 +268,12 @@ func run(ctx context.Context, args []string, stderr io.Writer, lookupEnv func(st
 		_ = httpSrv.Close()
 	}
 	cancelHTTP()
+	// Shutdown closes the WebSockets still open (1001), runs their
+	// disconnect hooks (the webhook's disconnect requests), then flushes.
 	stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Close(stopCtx); err != nil {
-		logger.Error("store flush", "err", err.Error())
+	if err := srv.Shutdown(stopCtx); err != nil {
+		logger.Error("shutdown", "err", err.Error())
 		code = 1
 	}
 	if !closeWebhook() {

@@ -489,3 +489,36 @@ func TestWebhookLoopbackRefusal(t *testing.T) {
 		t.Errorf("the webhook was closed %d times", closed.Load())
 	}
 }
+
+// TestWebhookShutdownSendsDisconnects: a client still connected at
+// shutdown is closed with 1001 and its disconnect request reaches the
+// receiver before yserve returns, with exit code 0.
+func TestWebhookShutdownSendsDisconnects(t *testing.T) {
+	rcv := newHookReceiver(t, nil)
+	addr, _, stop := startCtl(t, noEnv, "-webhook-url", rcv.URL, "-webhook-events", "connect,disconnect")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws://"+addr+"/room", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rcv.wait(t, "connect")
+	closed := make(chan websocket.StatusCode, 1)
+	go func() {
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				closed <- websocket.CloseStatus(err)
+				return
+			}
+		}
+	}()
+	if code := stop(15 * time.Second); code != 0 {
+		t.Fatalf("exit code %d", code)
+	}
+	if n := len(rcv.events("disconnect")); n != 1 {
+		t.Errorf("%d disconnect requests at shutdown, want 1", n)
+	}
+	if c := <-closed; c != websocket.StatusGoingAway {
+		t.Errorf("the client was closed with %v, want 1001", c)
+	}
+}

@@ -195,7 +195,7 @@ YSERVE_WEBHOOK_SECRET=... yserve -store ygo.db -webhook-url https://app.example/
 - **create.** When a client opens a document that is not in memory, the receiver is asked for its content, and each empty root its answer names is seeded from ProseMirror JSON. The request runs beside the client's first sync. So the client can see the document empty first, and then gets the seed as an update. A root the client writes first is not seeded. The seed is stored (with `-store`) and reported as a change. Only WebSocket and Hocuspocus connections seed, not HTTP sync.
 - **Retries.** A failed change, update or disconnect request is sent again up to 3 times, so a receiver can get one twice; `-webhook-retries -1` sends once, as Hocuspocus does. A connect request is never sent again: the client is waiting on it.
 - **Logs.** The receiver is logged by its origin only. A failed request's line names the kind of failure, never the URL (docs/logging.md).
-- **Shutdown.** On SIGTERM yserve stops taking requests and closes the server. Then, within `-webhook-close-timeout`, it sends the change and update requests still waiting for their debounce, and waits for those in flight. If the timeout cuts them, yserve exits 1. Connections still open at shutdown are cut when the process exits, as without a webhook. Their disconnect requests are not sent; Hocuspocus's `destroy()` closes them first and sends them. This is a known gap (docs/tech-debt.md, "Server.Close leaves live connections open").
+- **Shutdown.** On SIGTERM yserve stops taking requests and closes every connection still open with 1001, as Hocuspocus's `destroy()` does (since 1.68.1; `Server.Shutdown`), so their disconnect requests are sent. Then, within `-webhook-close-timeout`, it sends the change and update requests still waiting for their debounce, and waits for those in flight. If the timeout cuts them, yserve exits 1.
 
 ## Embedding in your own Go backend
 
@@ -598,8 +598,12 @@ curl -H "Authorization: Bearer $YSERVE_HTTP_SYNC_TOKEN" http://localhost:8080/te
   is not available in this binary: embed the `server` package with a
   backplane, or put a sticky-session load balancer in front and shard
   documents by path.
-- **Graceful shutdown.** SIGINT/SIGTERM flushes every open document's
-  update log into a single compacted snapshot before exit.
+- **Graceful shutdown.** On SIGINT/SIGTERM (since 1.68.1) yserve refuses
+  new connections and HTTP sync requests (503), closes the WebSockets
+  still open with 1001 (going away) so clients reconnect elsewhere, waits
+  for their disconnect hooks, and flushes every open document's update log
+  into a single compacted snapshot before exit; all within 10 seconds,
+  after up to 5 for HTTP requests to end.
 - **`ygo-server`** is the deprecated former name of this binary; it
   still builds and runs and takes the log flags, but other new flags land
   in yserve only.

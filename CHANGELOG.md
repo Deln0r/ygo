@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Changed
+
+- **yserve closes the connections still open on SIGINT/SIGTERM** (`cmd/yserve`, `Server.Shutdown`): it refuses new connections and HTTP sync requests (503), closes the WebSockets with 1001 (going away) so clients reconnect elsewhere, waits for their disconnect hooks, then flushes. With `-webhook-url` and `-webhook-events disconnect`, the receiver now gets the disconnects of clients connected at shutdown, as Hocuspocus's `destroy()` sends them.
+
+### Tests
+
+- yserve: a client still connected at shutdown is closed with 1001 and its disconnect request reaches the receiver before yserve returns, with exit code 0.
+
 ## [1.68.0] - 2026-12-09
 
 ### Added
