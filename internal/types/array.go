@@ -524,7 +524,9 @@ func (a *Array) InsertSubdoc(txn *doc.TransactionMut, idx uint64, sub *doc.Doc) 
 		return err
 	}
 	left, right := findInsertPosition(a.branch, txn, idx)
-	a.insertItem(txn, idx, left, right, doc.SubdocContent(sub))
+	// Past the end the reference goes last, as Insert does; the search
+	// marker gets the index it lands at.
+	a.insertItem(txn, min(idx, a.Len()), left, right, doc.SubdocContent(sub))
 	return nil
 }
 

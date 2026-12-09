@@ -2,7 +2,11 @@ package ygo_test
 
 import (
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -10,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Deln0r/ygo"
+	"github.com/Deln0r/ygo/internal/doc"
 )
 
 // What these tests expect is what yjs 13.6.33 does (probe in the v1.70.0
@@ -526,4 +531,210 @@ func TestSubdocLifecycle_UndoRestoresAReferenceInsideAType(t *testing.T) {
 	if len(*ev) != 1 || joined((*ev)[0].Added) != sub.GUID() || len((*ev)[0].Loaded) != 0 {
 		t.Errorf("events %+v, want it added, not loaded (no autoLoad)", *ev)
 	}
+}
+
+// A reference inserted past the end goes last, and the array's next insert
+// lands where it should.
+func TestSubdocLifecycle_InsertPastTheEnd(t *testing.T) {
+	d := ygo.NewDoc()
+	a := ygo.NewArray(d, "a")
+	sub := ygo.NewDocWithOptions(ygo.Options{GUID: "s"})
+	txn := d.WriteTxn()
+	a.Push(txn, "a", "b")
+	if err := a.InsertSubdoc(txn, 3, sub); err != nil {
+		t.Fatal(err)
+	}
+	a.Insert(txn, 2, "x")
+	txn.Commit()
+	got := a.ToSlice()
+	if len(got) != 4 || got[0] != "a" || got[1] != "b" || got[2] != "x" || got[3] != sub {
+		t.Errorf("array %v, want [a b x sub]", got)
+	}
+}
+
+// A second Load while the first waits for the lock does not mark the
+// subdocument: when the report fails, a later Load reports it again.
+func TestSubdocLifecycle_DuplicateQueuedLoadThenPanic(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	sub := ygo.NewDocWithOptions(ygo.Options{DeferLoad: true})
+	txn := d.WriteTxn()
+	_ = m.SetSubdoc(txn, "a", sub)
+	txn.Commit()
+	fail := true
+	reports := 0
+	d.OnSubdocs(func(e ygo.SubdocsEvent) {
+		reports += len(e.Loaded)
+		if fail {
+			fail = false
+			panic("boom")
+		}
+	})
+	r := d.ReadTxn()
+	sub.Load()
+	sub.Load()
+	if sub.ShouldLoad() {
+		t.Error("marked while the report waits")
+	}
+	if v := catchPanicValue(r.Close); v != "boom" {
+		t.Fatalf("Close raised %v, want the handler's panic", v)
+	}
+	if sub.ShouldLoad() {
+		t.Error("marked after a failed report")
+	}
+	sub.Load()
+	if reports != 2 || !sub.ShouldLoad() {
+		t.Errorf("%d reports, ShouldLoad %v; want 2, true", reports, sub.ShouldLoad())
+	}
+}
+
+func catchPanicValue(f func()) (v any) {
+	defer func() { v = recover() }()
+	f()
+	return nil
+}
+
+// A listener registered on a removed handle between its two Removed
+// reports is dropped by the second destroy, as in yjs.
+func TestSubdocLifecycle_EchoDropsListenersAddedInBetween(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	txn := d.WriteTxn()
+	sub := m.SetDoc(txn, "a")
+	txn.Commit()
+	calls := 0
+	seen := 0
+	d.OnSubdocs(func(e ygo.SubdocsEvent) {
+		if len(e.RemovedDocs) == 0 {
+			return
+		}
+		seen++
+		if seen == 2 { // the echo, which fires before the second destroy
+			e.RemovedDocs[0].OnUpdate(func([]byte, any) { calls++ })
+		}
+	})
+	txn = d.WriteTxn()
+	m.Delete(txn, "a")
+	txn.Commit()
+	text := ygo.NewText(sub, "t")
+	st := sub.WriteTxn()
+	_ = text.Insert(st, 0, "x")
+	st.Commit()
+	if seen != 2 || calls != 0 {
+		t.Errorf("Removed reports %d, listener calls %d; want 2, 0", seen, calls)
+	}
+}
+
+// Work queued under the lock that panics while a queued Load's transaction
+// commits: that Load stays unmarked and can report again, and the Loads
+// queued after it still run.
+func TestSubdocLifecycle_QueuedLoadsSurviveAnInternalPanic(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	a := ygo.NewDocWithOptions(ygo.Options{GUID: "A", DeferLoad: true})
+	b := ygo.NewDocWithOptions(ygo.Options{GUID: "B", DeferLoad: true})
+	txn := d.WriteTxn()
+	_ = m.SetSubdoc(txn, "a", a)
+	_ = m.SetSubdoc(txn, "b", b)
+	txn.Commit()
+	var loaded []string
+	d.OnSubdocs(func(e ygo.SubdocsEvent) { loaded = append(loaded, e.Loaded...) })
+	var stop func()
+	stop = d.OnAfterTransaction(func(*ygo.TransactionMut) {
+		stop()
+		doc.QueueUnderLock(d, func(*doc.TransactionMut) { panic("internal") })
+	})
+	r := d.ReadTxn()
+	a.Load()
+	b.Load()
+	if v := catchPanicValue(r.Close); v != "internal" {
+		t.Fatalf("Close raised %v, want the queued work's panic", v)
+	}
+	if a.ShouldLoad() || !b.ShouldLoad() || joined(loaded) != "B" {
+		t.Fatalf("after the panic: A marked %v, B marked %v, loaded %v; want false, true, [B]", a.ShouldLoad(), b.ShouldLoad(), loaded)
+	}
+	a.Load()
+	if !a.ShouldLoad() || joined(loaded) != "B,A" {
+		t.Errorf("retry: A marked %v, loaded %v", a.ShouldLoad(), loaded)
+	}
+}
+
+// The same for a Load made during a commit (from an OnSubdocs handler):
+// a panic from queued work in its transaction leaves it to the queue that
+// runs once the lock is released.
+func TestSubdocLifecycle_EndLoadSurvivesAnInternalPanic(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	a := ygo.NewDocWithOptions(ygo.Options{GUID: "A", DeferLoad: true})
+	txn := d.WriteTxn()
+	_ = m.SetSubdoc(txn, "a", a)
+	txn.Commit()
+	var loaded []string
+	armed := false
+	d.OnSubdocs(func(e ygo.SubdocsEvent) {
+		loaded = append(loaded, e.Loaded...)
+		if len(e.Added) > 0 {
+			a.Load()
+			armed = true
+		}
+	})
+	d.OnAfterTransaction(func(tx *ygo.TransactionMut) {
+		if armed && len(tx.SubdocsLoaded()) > 0 {
+			armed = false
+			doc.QueueUnderLock(d, func(*doc.TransactionMut) { panic("internal") })
+		}
+	})
+	v := catchPanicValue(func() {
+		txn := d.WriteTxn()
+		m.SetDoc(txn, "b")
+		txn.Commit()
+	})
+	if v != "internal" {
+		t.Fatalf("commit raised %v, want the queued work's panic", v)
+	}
+	n := 0
+	for _, g := range loaded {
+		if g == "A" {
+			n++
+		}
+	}
+	if n < 1 {
+		t.Errorf("A never reported loaded: %v", loaded)
+	}
+}
+
+// A reference with an empty GUID comes back from a Go undo with it.
+func TestSubdocLifecycle_EmptyGUIDThroughUndo(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "subdoc-event-fixtures.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f subdocEventFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range f.Scenarios {
+		if sc.Name != "empty-guid" {
+			continue
+		}
+		d := ygo.NewDoc()
+		m := ygo.NewMap(d, "m")
+		u, _ := hex.DecodeString(sc.Updates[0].V1)
+		if err := ygo.ApplyUpdate(d, u); err != nil {
+			t.Fatal(err)
+		}
+		um := ygo.NewUndoManagerWithOptions(d, ygo.UndoManagerOptions{CaptureTimeout: -1}, m)
+		txn := d.WriteTxn()
+		m.Delete(txn, "e")
+		txn.Commit()
+		if !um.Undo() {
+			t.Fatal("nothing to undo")
+		}
+		got, ok := m.GetDoc(d, "e")
+		if !ok || got.GUID() != "" || joined(d.Subdocs()) != "" || len(d.Subdocs()) != 1 {
+			t.Fatalf("restored %v (GUID %q), Subdocs %q", got, got.GUID(), d.Subdocs())
+		}
+		return
+	}
+	t.Fatal("scenario empty-guid not found")
 }

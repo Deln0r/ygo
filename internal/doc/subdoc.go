@@ -392,6 +392,12 @@ func (d *Doc) fireSubdocs(t *TransactionMut) {
 // Destroying the handle's own subdocuments, which yjs does too, is not
 // done here (docs/tech-debt.md).
 func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
+	// yjs destroy() ends with ObservableV2.destroy, which drops every
+	// listener of the document (update, afterTransaction, subdocs, ...),
+	// on the echo's destroy too; observers of its shared types stay.
+	s.handlersMu.Lock()
+	s.afterTxnHandlers, s.updateHandlers, s.updateV2Handlers, s.subdocsHandlers = nil, nil, nil, nil
+	s.handlersMu.Unlock()
 	s.subdocsMu.Lock()
 	item := s.item
 	s.destroyed = true
@@ -401,12 +407,6 @@ func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
 	}
 	s.item, s.owner = nil, nil
 	s.subdocsMu.Unlock()
-	// yjs destroy() ends with ObservableV2.destroy, which drops every
-	// listener of the document (update, afterTransaction, subdocs, ...);
-	// observers of its shared types stay.
-	s.handlersMu.Lock()
-	s.afterTxnHandlers, s.updateHandlers, s.updateV2Handlers, s.subdocsHandlers = nil, nil, nil, nil
-	s.handlersMu.Unlock()
 	var fresh *Doc
 	if item.Content.Kind == block.KindDoc {
 		fresh = d.newRefHandle(item.Content, true)
@@ -472,8 +472,14 @@ func (t *TransactionMut) SubdocsLoaded() []string {
 func (d *Doc) Load() {
 	d.subdocsMu.Lock()
 	parent := d.owner
-	if parent == nil || d.item == nil || d.requested || d.shouldLoad {
+	if parent == nil || d.item == nil || d.shouldLoad {
 		d.shouldLoad = true
+		d.subdocsMu.Unlock()
+		return
+	}
+	if d.requested {
+		// A report is on its way and sets ShouldLoad when it is made; one
+		// that fails leaves both unset, so a later Load reports again.
 		d.subdocsMu.Unlock()
 		return
 	}
@@ -540,22 +546,41 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 		d.lateLoads[0] = nil
 		d.lateLoads = d.lateLoads[1:]
 		d.followMu.Unlock()
-		t := d.openLocked(func() {
-			d.followMu.Lock()
-			d.lateLoads = append([]*Doc{sub}, d.lateLoads...)
-			d.followMu.Unlock()
-		})
-		d.followMu.Lock()
-		t.subLoaded = addDoc(t.subLoaded, sub)
-		d.followMu.Unlock()
-		pv, pok := t.commitHeld(false)
-		if pok {
+		if pv, pok := d.runLateLoad(sub); pok {
 			v, ok = pv, true
-			sub.clearRequested()
-		} else {
-			sub.setShouldLoad()
 		}
 	}
+}
+
+// runLateLoad reports sub loaded in a transaction of d, whose write lock
+// the caller holds, and returns the panic of a callback of it. A panic
+// from ygo itself (work queued under the lock) leaves sub unmarked and
+// unrequested, so a later Load reports it, runs the Loads still queued,
+// and goes on.
+func (d *Doc) runLateLoad(sub *Doc) (v any, ok bool) {
+	t := d.openLocked(func() {
+		d.followMu.Lock()
+		d.lateLoads = append([]*Doc{sub}, d.lateLoads...)
+		d.followMu.Unlock()
+	})
+	done := false
+	defer func() {
+		if !done {
+			sub.clearRequested()
+			d.drainLateLoads()
+		}
+	}()
+	d.followMu.Lock()
+	t.subLoaded = addDoc(t.subLoaded, sub)
+	d.followMu.Unlock()
+	v, ok = t.commitHeld(false)
+	done = true
+	if ok {
+		sub.clearRequested()
+	} else {
+		sub.setShouldLoad()
+	}
+	return v, ok
 }
 
 // releaseDrain drains the late Loads after a lock release and raises a

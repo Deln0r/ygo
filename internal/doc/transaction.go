@@ -394,16 +394,21 @@ func (t *TransactionMut) runCommit() {
 		if len(d.followUps) == 0 {
 			if len(d.endLoads) > 0 {
 				// A Load called while this commit was delivering: a
-				// transaction of its own, after the other follow-ups.
+				// transaction of its own, after the other follow-ups. It
+				// stays queued until that transaction committed, so a
+				// panic from ygo itself leaves it to the late queue
+				// (finishCommit).
 				sub := d.endLoads[0]
-				d.endLoads[0] = nil
-				d.endLoads = d.endLoads[1:]
 				f := d.newLockedTxnNoQueue()
 				f.opener = t
 				f.subLoaded = []*Doc{sub}
 				d.followMu.Unlock()
 				d.runQueued(f)
 				f.commitLocked()
+				d.followMu.Lock()
+				d.endLoads[0] = nil
+				d.endLoads = d.endLoads[1:]
+				d.followMu.Unlock()
 				continue
 			}
 			// Delivered under the queue's lock, so a follow-up or a Load is
