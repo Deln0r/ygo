@@ -139,7 +139,10 @@ func TestLog_FlushIncompleteLogIsNotAFailure(t *testing.T) {
 	c := dialClient(t, wsURL, "doc", 1)
 	c.read(t)
 	c.close()
-	hpAwaitStats(t, s, 1, 0)
+	// Parked, not only without connections: a Close that came between
+	// the connection's release and the park would evict the document
+	// instead, with one flush, not the park's and Close's.
+	waitFor(t, 5*time.Second, func() bool { return s.Stats().IdleDocuments == 1 })
 	_ = s.Close(context.Background())
 	waitFor(t, 5*time.Second, func() bool { return st.calls.Load() >= 2 })
 	if got := h.find("flush failed"); len(got) != 0 {
