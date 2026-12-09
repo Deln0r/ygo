@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Tests
+
+- Two instances on one Store and one Backplane: each edit is stored once, by the instance its client sent it to, never again by the instance the Backplane brings it to (what reearth/ygo's `Server.PersistLocalOnly` turns on since its v1.58.0; here it is the only behaviour). An update waiting for one the other instance holds is stored as it came, and the relayed update that releases it stores nothing more. A server loading the document from the Store alone has every edit. One case stores bytes twice and is pinned: a client's update that releases content the Backplane brought is stored with that content (docs/tech-debt.md, "A shared Store gets released content twice").
+
+### Docs
+
+- `Options.Backplane` says what a cluster on one Store needs: every instance with the Store set, no Store of its own per instance, each change stored as it is applied.
+
 ## [1.67.1] - 2026-12-08
 
 The core is unchanged from 1.67.0; this release is `cmd/yserve/v1.67.1`, which requires it.

@@ -507,7 +507,12 @@ type Options struct {
 	// re-persisted (the originating instance already persisted it to the
 	// shared Store), does NOT fire OnChange (that fires once, on the
 	// instance whose client made the edit), and is NOT re-published (which
-	// would echo).
+	// would echo). So instances on a Backplane share one Store, and each
+	// needs it set: an instance without a Store stores nothing its clients
+	// send, and the others do not store it either. An instance with a Store
+	// of its own would lack the edits other instances' clients made. Each
+	// change is stored as it is applied, with no batching window (an edit
+	// a client's update releases can be stored twice: docs/tech-debt.md).
 	//
 	// Presence/awareness is also carried, so clients see the cursors of
 	// peers on other instances: a presence update is relayed to every

@@ -470,6 +470,12 @@
 - **What:** the server answers a WebSocket ping from its read loop, and the pong needs the connection's frame lock. coder/websocket gives up on the lock after 5 seconds, and the read error ends the connection, so a ping that arrives while the server spends more than 5 seconds writing one message to that client drops it. Browsers do not ping; the Go client does since 1.35.0, after half its `LivenessTimeout` without reading a byte, so it does not ping while a message to it is arriving. The window is a server write that starts as the ping goes out and takes more than 5 seconds.
 - **Resolved by:** messages over 32 KiB go out as fragments of 32 KiB, so the frame lock is free between them and the pong goes out within one fragment's write. Checked with a client reading 8 MiB at 1 MiB/s that pings mid-write, and with the stock y-websocket clients (which reassemble fragments).
 
+### A shared Store gets released content twice (checked 9 Dec 2026)
+
+- **Where:** `server/server.go` `forwardApplied`, `internal/encoding/update.go` `Applied.Own`.
+- **What:** in a cluster on one Store, each edit is stored once, by the instance its client sent it to; an instance does not store what the Backplane brings (reearth/ygo's `Server.PersistLocalOnly` since its v1.58.0, here the only behaviour). One case stores bytes twice. A client's update can release content another instance's client sent, which this instance holds waiting because it came over the Backplane before what it depends on. This instance then stores its commit, and the commit carries the released content. The other instance had already stored that content as it came, with its waiting part. One row per edit, the released bytes in two rows. Reading the log merges them, so nothing is lost or wrong; the log is larger until a compaction. The reverse case stores nothing twice: an update that waits is stored as it came, so the relayed update that releases it stores nothing more. reearth's flag has the mirror case: it stores a relayed commit that drained local content, so an edit is stored once "in the common case". Pinned by `TestServer_Backplane_SharedStoreStoresEachEditOnce`.
+- **When to address:** if a cluster's log shows it. The fix is to store the part of the commit that came in this update, without what it released: the commit's update cut to the IDs the update carries.
+
 ### Server.Close leaves live connections open
 
 - **Where:** `server/server.go` `(*Server).Close`.
