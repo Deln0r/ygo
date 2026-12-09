@@ -66,14 +66,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return fmt.Errorf("server: shutdown not finished (%d WebSocket handlers, %d HTTP sync requests still running): %w",
 			s.wsHandlers.count(), s.httpHandlers.count(), ctx.Err())
 	}
-	// The caller's ctx first: one that already ended gets its error, even
-	// when the work is done.
-	if ctx.Err() != nil {
-		return notFinished()
-	}
 	select {
 	case <-s.shutdownDone:
-		// A ctx that ended while this caller waited still comes first.
+		// The caller's ctx first: one that ended, before the call or while
+		// it waited, gets its error even when the work is done.
 		if ctx.Err() != nil {
 			return notFinished()
 		}
