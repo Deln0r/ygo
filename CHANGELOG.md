@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.69.0] - 2026-12-09
+
+One release for three changes: a load `Shutdown` can stop, the server's client ID width, and the mobile SDK's view of what a document cannot integrate yet (`gomobile/v1.69.0`).
+
 ### Added
 
 - **`server.Options.OnLoadDocumentContext`:** `OnLoadDocument` with a context; when set it is called instead. The context, also the Store's load's, ends with the caller's (an `OpenDocument` or `Apply` ctx, an HTTP sync request whose client went away) and when `Shutdown` begins. A load that then fails refuses its connection (1001), its HTTP request (503) or its server operation (`ErrServerClosed`), with no load failure logged; one that succeeds anyway goes on (its connection is refused at admission). Before, a load could not be told to stop, and one that never returned kept `Shutdown` from finishing; a hook that ignores its context still does.
@@ -30,6 +34,12 @@ listed in the core's entries.
 ### Tests
 
 - A load waiting in `OnLoadDocumentContext`, or in a Store's `GetUpdates`, ends when `Shutdown` begins: the connection is closed with 1001 and not admitted, no document stays, nothing is logged as a load failure. An `OpenDocument` load ends with its ctx, or with `ErrServerClosed` at `Shutdown`; an HTTP sync read, with 503. With both load hooks set, the context one is called. The server's documents draw `ClientIDBits`, with a Store and without, after a reload too. gomobile's pending accessors match the core's, byte for byte, with a client past 2^53, and give zero counts, `[]` and nil for an empty document.
+- More load outcomes: a seed that fails after the cancel, a load that ignores it and succeeds, the Backplane subscription let go before the Backplane closes, an HTTP client that goes away, a Hocuspocus key, `ApplyUpdate` and an HTTP POST. A collision keeps the 53-bit width. gomobile's counts and client order ("2" before "10"), and a deletion alone.
+- 16 mutation controls, each caught.
+
+### Known and not fixed
+
+- `OnLoadDocument`, without a context, and a hook that ignores its context still hold `Shutdown`; so do a wait for the server's document lock and `persist.LoadDoc` replaying what `GetUpdates` returned.
 
 ## [1.68.1] - 2026-12-09
 
@@ -3185,6 +3195,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.69.0]: https://github.com/Deln0r/ygo/releases/tag/v1.69.0
 [1.68.1]: https://github.com/Deln0r/ygo/releases/tag/v1.68.1
 [1.68.0]: https://github.com/Deln0r/ygo/releases/tag/v1.68.0
 [1.67.1]: https://github.com/Deln0r/ygo/releases/tag/v1.67.1
