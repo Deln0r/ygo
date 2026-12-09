@@ -21,13 +21,17 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.68.1] - 2026-12-09
+
+The core is unchanged from 1.68.0; this release is `cmd/yserve/v1.68.1`, which requires it.
+
 ### Changed
 
-- **yserve closes the connections still open on SIGINT/SIGTERM** (`cmd/yserve`, `Server.Shutdown`): it refuses new connections and HTTP sync requests (503), closes the WebSockets with 1001 (going away) so clients reconnect elsewhere, waits for their disconnect hooks, then flushes. With `-webhook-url` and `-webhook-events disconnect`, the receiver now gets the disconnects of clients connected at shutdown, as Hocuspocus's `destroy()` sends them.
+- **yserve closes the connections still open on SIGINT/SIGTERM** (`cmd/yserve`, `Server.Shutdown`): it stops accepting connections, closes the WebSockets with 1001 (going away) so clients reconnect elsewhere, waits for their disconnect hooks, then flushes. With `-webhook-url` and `-webhook-events disconnect`, the receiver now gets the disconnects of clients connected at shutdown, as Hocuspocus's `destroy()` sends them.
 
 ### Tests
 
-- yserve: a client still connected at shutdown is closed with 1001 and its disconnect request reaches the receiver before yserve returns, with exit code 0.
+- yserve: a client still connected at shutdown is closed with 1001 and its disconnect request reaches the receiver before yserve returns, with exit code 0. 20 mutation controls on yserve's webhook flags and shutdown, each caught.
 
 ## [1.68.0] - 2026-12-09
 
@@ -3171,6 +3175,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.68.1]: https://github.com/Deln0r/ygo/releases/tag/v1.68.1
 [1.68.0]: https://github.com/Deln0r/ygo/releases/tag/v1.68.0
 [1.67.1]: https://github.com/Deln0r/ygo/releases/tag/v1.67.1
 [1.67.0]: https://github.com/Deln0r/ygo/releases/tag/v1.67.0
