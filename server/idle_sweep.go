@@ -51,11 +51,6 @@ func (s *Server) signalIdleSweep() {
 	})
 }
 
-// waitIdleSweep waits for the eviction loop to end, within ctx.
-func (s *Server) waitIdleSweep(ctx context.Context) error {
-	return waitLoop(ctx, s.idleDone, "the idle sweep")
-}
-
 // waitLoop waits for a background loop's done channel (nil: the loop never
 // started), within ctx.
 func waitLoop(ctx context.Context, done <-chan struct{}, name string) error {
