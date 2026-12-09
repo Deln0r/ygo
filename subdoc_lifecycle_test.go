@@ -1,10 +1,13 @@
 package ygo_test
 
 import (
+	"bytes"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Deln0r/ygo"
 )
@@ -380,5 +383,147 @@ func TestSubdocLifecycle_LoadTransactionHasNoUpdate(t *testing.T) {
 	r.Close()
 	if updates != 0 || after != 2 || !a.ShouldLoad() || !b.ShouldLoad() {
 		t.Errorf("updates %d, after-transaction calls %d; want 0, 2", updates, after)
+	}
+}
+
+// A Load made while WithRoot holds the lock still runs when fn panics.
+func TestSubdocLifecycle_LoadSurvivesAPanicInWithRoot(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	sub := ygo.NewDocWithOptions(ygo.Options{DeferLoad: true})
+	txn := d.WriteTxn()
+	_ = m.SetSubdoc(txn, "a", sub)
+	txn.Commit()
+	ev := subdocLog(d)
+	func() {
+		defer func() {
+			if recover() != "fn" {
+				t.Error("WithRoot did not pass fn's panic on")
+			}
+		}()
+		d.WithRoot("m", func(*ygo.Branch) {
+			sub.Load()
+			panic("fn")
+		})
+	}()
+	if len(*ev) != 1 || joined((*ev)[0].Loaded) != sub.GUID() || !sub.ShouldLoad() {
+		t.Fatalf("events %+v, ShouldLoad %v; want the Load reported", *ev, sub.ShouldLoad())
+	}
+}
+
+// A destroyed handle loses its document listeners, as yjs destroy() drops
+// them: a provider forwarding its updates stops.
+func TestSubdocLifecycle_DestroyDropsListeners(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	txn := d.WriteTxn()
+	sub := m.SetDoc(txn, "a")
+	txn.Commit()
+	updates, after, subs := 0, 0, 0
+	sub.OnUpdate(func([]byte, any) { updates++ })
+	sub.OnAfterTransaction(func(*ygo.TransactionMut) { after++ })
+	sub.OnSubdocs(func(ygo.SubdocsEvent) { subs++ })
+	text := ygo.NewText(sub, "t")
+	observed := 0
+	text.Observe(func(*ygo.TextEvent) { observed++ })
+	txn = d.WriteTxn()
+	m.Delete(txn, "a")
+	txn.Commit()
+	st := sub.WriteTxn()
+	_ = text.Insert(st, 0, "x")
+	st.Commit()
+	if updates != 0 || after != 0 || subs != 0 {
+		t.Errorf("listeners after destroy: update %d, after-transaction %d, subdocs %d; want none", updates, after, subs)
+	}
+	if observed != 1 {
+		t.Errorf("type observer calls %d, want 1 (yjs keeps type observers)", observed)
+	}
+}
+
+// Removing a subdocument does not keep its handle reachable from the
+// parent: the registry clears the slot.
+func TestSubdocLifecycle_RemovedHandleIsCollected(t *testing.T) {
+	for _, n := range []int{1, 3} {
+		d := ygo.NewDoc()
+		m := ygo.NewMap(d, "m")
+		collected := make(chan struct{})
+		func() {
+			txn := d.WriteTxn()
+			for i := 0; i < n; i++ {
+				sub := m.SetDoc(txn, "k"+string(rune('a'+i)))
+				if i == n-1 {
+					runtime.SetFinalizer(sub, func(*ygo.Doc) { close(collected) })
+				}
+			}
+			txn.Commit()
+			txn = d.WriteTxn()
+			m.Delete(txn, "k"+string(rune('a'+n-1)))
+			txn.Commit()
+		}()
+		done := false
+		for i := 0; i < 50 && !done; i++ {
+			runtime.GC()
+			select {
+			case <-collected:
+				done = true
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		if !done {
+			t.Errorf("%d subdocuments: the removed (last) handle is still reachable", n)
+		}
+		runtime.KeepAlive(d)
+	}
+}
+
+// An undefined meta is yjs's default (null): not written, so a receiver
+// writes the same bytes.
+func TestSubdocOptions_UndefinedMetaNotWritten(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	sub := ygo.NewDocWithOptions(ygo.Options{GUID: "u", Meta: ygo.Undefined{}})
+	txn := d.WriteTxn()
+	_ = m.SetSubdoc(txn, "k", sub)
+	txn.Commit()
+	if sub.Meta() != nil {
+		t.Errorf("Meta %v, want nil", sub.Meta())
+	}
+	u := ygo.EncodeStateAsUpdate(d)
+	r := ygo.NewDoc()
+	if err := ygo.ApplyUpdate(r, u); err != nil {
+		t.Fatal(err)
+	}
+	if got := ygo.EncodeStateAsUpdate(r); !bytes.Equal(got, u) {
+		t.Errorf("receiver writes %x, writer %x", got, u)
+	}
+}
+
+// Undoing the deletion of a type that held a subdocument brings the
+// reference back with a new handle, as yjs copies the type's content.
+func TestSubdocLifecycle_UndoRestoresAReferenceInsideAType(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	um := ygo.NewUndoManagerWithOptions(d, ygo.UndoManagerOptions{CaptureTimeout: -1}, m)
+	txn := d.WriteTxn()
+	inner := m.SetMap(txn, "inner")
+	sub := inner.SetDoc(txn, "child")
+	txn.Commit()
+	txn = d.WriteTxn()
+	m.Delete(txn, "inner")
+	txn.Commit()
+	ev := subdocLog(d)
+	if !um.Undo() {
+		t.Fatal("nothing to undo")
+	}
+	restored, ok := m.Get("inner").(*ygo.Map)
+	if !ok {
+		t.Fatalf("inner not restored: %v", m.Get("inner"))
+	}
+	got, ok := restored.GetDoc(d, "child")
+	if !ok || got == sub || got.GUID() != sub.GUID() {
+		t.Fatalf("restored reference %v; want a new handle with GUID %s", got, sub.GUID())
+	}
+	if len(*ev) != 1 || joined((*ev)[0].Added) != sub.GUID() || len((*ev)[0].Loaded) != 0 {
+		t.Errorf("events %+v, want it added, not loaded (no autoLoad)", *ev)
 	}
 }

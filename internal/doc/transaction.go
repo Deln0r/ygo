@@ -213,6 +213,9 @@ func (d *Doc) openLocked(undo func()) *TransactionMut {
 			if undo != nil {
 				undo()
 			}
+			// Loads queued behind this lock still run; the opening
+			// panic goes on, a handler's is dropped.
+			d.drainLateLoads()
 		}
 	}()
 	t := d.newLockedTxn()
@@ -317,12 +320,23 @@ func (t *TransactionMut) commitHeld(drain bool) (v any, ok bool) {
 		return nil, false
 	}
 	t.panics = &callbackPanics{}
+	finished := false
+	if drain {
+		defer func() {
+			// A panic from ygo itself: the Loads queued behind the lock
+			// still run; that panic goes on, a handler's is dropped.
+			if !finished {
+				t.doc.drainLateLoads()
+			}
+		}()
+	}
 	func() {
 		// On every exit, a panic from ygo itself included, the follow-up
 		// queue closes and the lock is released.
 		defer t.finishCommit()
 		t.runCommit()
 	}()
+	finished = true
 	v, ok = t.panics.v, t.panics.ok
 	if drain {
 		if dv, dok := t.doc.drainLateLoads(); dok {

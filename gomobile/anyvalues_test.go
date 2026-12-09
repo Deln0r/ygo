@@ -2,7 +2,10 @@ package gomobile_test
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -113,6 +116,60 @@ func TestJSON_XMLValuesAreNullInEvents(t *testing.T) {
 	// yjs, client 1: m.set("e", new Y.XmlElement("p")), then m.set("e", 1).
 	apply(dm, "010101002701016d016503017000", "01010101a80100017d010101010001")
 	if len(mc.got) != 2 || mc.got[1] != `{"e":{"action":"update","oldValue":null}}` {
+		t.Errorf("map events %q, want the update's oldValue null", mc.got)
+	}
+}
+
+// TestJSON_SubdocumentsAreNullInEvents: a subdocument a peer inserts into
+// an array, or replaces in a map, reads as null in the change events, as
+// GetJSON reads it (the core gives its handle since 1.70.0).
+func TestJSON_SubdocumentsAreNullInEvents(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "testdata", "subdoc-event-fixtures.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Scenarios []struct {
+			Name    string
+			Updates []struct{ V1 string }
+		}
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	updates := map[string][]string{}
+	for _, sc := range f.Scenarios {
+		for _, u := range sc.Updates {
+			updates[sc.Name] = append(updates[sc.Name], u.V1)
+		}
+	}
+	apply := func(d *gomobile.Doc, hexes ...string) {
+		t.Helper()
+		for _, h := range hexes {
+			u, err := hex.DecodeString(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.ApplyUpdate(u); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	da := gomobile.NewDoc()
+	arr := &arrayChanges{}
+	da.Array("a").ObserveChanges(arr)
+	apply(da, updates["array-references"][0]) // a.insert(0, [Doc]), a.insert(1, [Doc])
+	if len(arr.got) != 1 || arr.got[0] != `[{"insert":[null,null]}]` {
+		t.Errorf("array events %q, want [{\"insert\":[null,null]}]", arr.got)
+	}
+	if got := string(da.Array("a").GetJSON(0)); got != "null" {
+		t.Errorf("GetJSON %s, want null", got)
+	}
+	dm := gomobile.NewDoc()
+	mc := &mapChanges{}
+	dm.Map("m").ObserveChanges(mc)
+	apply(dm, updates["overwrite-a-key"]...) // m.set("k", Doc), then m.set("k", another Doc)
+	if len(mc.got) != 2 || mc.got[1] != `{"k":{"action":"update","oldValue":null}}` {
 		t.Errorf("map events %q, want the update's oldValue null", mc.got)
 	}
 }

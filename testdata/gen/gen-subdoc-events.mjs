@@ -66,6 +66,9 @@ const scenarios = [
   // Go maps have no key order, so a writer replaying this would sort the
   // keys: the order goes through the receivers (their state bytes).
   { name: "meta-key-order", local: false, steps: [txn(setDoc("k", { guid: "o1", meta: { z: 1, a: [2, { y: 3, b: 4 }], "1": { q: 0, c: 1 } } }))] },
+  // yjs allows an empty GUID; a ygo writer cannot ask for one (the
+  // option's zero value draws a random GUID), so receivers only.
+  { name: "empty-guid", local: false, undo: true, steps: [txn(setDoc("e", { guid: "" })), txn(del("e")), undo] },
   { name: "add-and-delete-in-one-transaction", local: true, steps: [txn(setDoc("a", { guid: "A", autoLoad: true }), del("a"), setDoc("b", { guid: "B", shouldLoad: false }), del("b"))] },
   { name: "deferred-add-delete-then-load", local: true, steps: [txn(setDoc("a", { guid: "A", shouldLoad: false }), del("a"), loadIn("a"))] },
   { name: "delete-a-reference", local: true, steps: [txn(setDoc("k", { guid: "s1" })), txn(del("k"))] },

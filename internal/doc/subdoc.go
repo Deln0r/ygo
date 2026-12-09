@@ -2,6 +2,7 @@ package doc
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/Deln0r/ygo/internal/block"
 )
@@ -84,6 +85,7 @@ func (d *Doc) Subdoc(guid string) *Doc {
 		return c
 	}
 	c := NewDocWithOptions(Options{GUID: guid, ClientIDBits: d.clientIDBits, DeferLoad: true})
+	c.guid = guid
 	if d.subdocCache == nil {
 		d.subdocCache = map[string]*Doc{}
 	}
@@ -205,6 +207,9 @@ func (d *Doc) newRefHandle(c block.Content, deferLoad bool) *Doc {
 	gcOff := c.DocOpts["gc"] == false
 	auto := c.DocOpts["autoLoad"] == true
 	sub := NewDocWithOptions(Options{GUID: c.DocGuid, DisableGC: gcOff, ClientIDBits: d.clientIDBits, DeferLoad: true})
+	// The reference's GUID as written, "" included (yjs allows it; the
+	// option's zero value would draw a random one).
+	sub.guid = c.DocGuid
 	sub.autoLoad = auto
 	sub.meta = c.DocOpts["meta"]
 	sub.metaOrder = c.DocMetaOrder
@@ -345,12 +350,14 @@ func (d *Doc) fireSubdocs(t *TransactionMut) {
 		}
 	}
 	for _, s := range removed {
-		for i, x := range d.subdocList {
-			if x == s {
-				d.subdocList = append(d.subdocList[:i:i], d.subdocList[i+1:]...)
-				break
-			}
+		if i := slices.Index(d.subdocList, s); i >= 0 {
+			// slices.Delete clears the vacated slot, so the backing array
+			// does not keep the removed handle (and its document) alive.
+			d.subdocList = slices.Delete(d.subdocList, i, i+1)
 		}
+	}
+	if len(d.subdocList) == 0 {
+		d.subdocList = nil
 	}
 	d.subdocsMu.Unlock()
 	id := d.clientID.Load()
@@ -394,6 +401,12 @@ func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
 	}
 	s.item, s.owner = nil, nil
 	s.subdocsMu.Unlock()
+	// yjs destroy() ends with ObservableV2.destroy, which drops every
+	// listener of the document (update, afterTransaction, subdocs, ...);
+	// observers of its shared types stay.
+	s.handlersMu.Lock()
+	s.afterTxnHandlers, s.updateHandlers, s.updateV2Handlers, s.subdocsHandlers = nil, nil, nil, nil
+	s.handlersMu.Unlock()
 	var fresh *Doc
 	if item.Content.Kind == block.KindDoc {
 		fresh = d.newRefHandle(item.Content, true)

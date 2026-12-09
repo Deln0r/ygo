@@ -470,7 +470,9 @@ func NewDocWithOptions(opts Options) *Doc {
 		guid = newGUID()
 	}
 	var meta any
-	if opts.Meta != nil {
+	// An undefined meta is yjs's default, null: the Doc constructor's
+	// default parameter replaces it, so it is not written.
+	if opts.Meta != nil && opts.Meta != (block.Undefined{}) {
 		if err := anyval.CheckWritable(opts.Meta); err != nil {
 			panic(fmt.Errorf("ygo: Options.Meta: %w", err))
 		}
@@ -563,17 +565,23 @@ func (d *Doc) Branch(name string) *block.Branch {
 // transaction on this document; TransactionMut.GetOrCreateBranch is the
 // form for that.
 func (d *Doc) WithRoot(name string, fn func(*block.Branch)) {
-	func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		b, ok := d.rootBranches[name]
-		if !ok {
-			b = &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
-			d.rootBranches[name] = b
+	d.mu.Lock()
+	returned := false
+	defer func() {
+		d.mu.Unlock()
+		// A subdocument Load fn made while it held the lock runs now; when
+		// fn panicked, that panic goes on and a handler's is dropped.
+		if v, ok := d.drainLateLoads(); ok && returned {
+			panic(v)
 		}
-		fn(b)
 	}()
-	d.releaseDrain()
+	b, ok := d.rootBranches[name]
+	if !ok {
+		b = &block.Branch{Name: name, Root: true, Map: map[string]*block.Item{}}
+		d.rootBranches[name] = b
+	}
+	fn(b)
+	returned = true
 }
 
 // newClientID returns a random client ID in [1, 2^bits-1]. With 32 bits,

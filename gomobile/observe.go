@@ -165,14 +165,15 @@ func marshalMapKeys(keys map[string]ygo.KeyChange) []byte {
 }
 
 // xmlAsNull returns values with each XML type a peer stored (an element, a
-// fragment, a text) as nil, so it renders as null in an event, as it did
-// before the core read such values as their wrappers (1.64.0). Other values
-// are kept; the caller's slice is not changed.
+// fragment, a text) and each subdocument handle as nil, so it renders as
+// null in an event, as GetJSON renders it, and as it did before the core
+// read such values as their wrappers (1.64.0) and handles (1.70.0). Other
+// values are kept; the caller's slice is not changed.
 func xmlAsNull(values []any) []any {
 	var out []any
 	for i, v := range values {
 		switch v.(type) {
-		case *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText:
+		case *ygo.XmlElement, *ygo.XmlFragment, *ygo.XmlText, *ygo.Doc:
 			if out == nil {
 				out = append([]any(nil), values...)
 			}

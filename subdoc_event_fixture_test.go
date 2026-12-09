@@ -1,6 +1,7 @@
 package ygo_test
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -8,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -334,4 +334,36 @@ func canonMeta(v any) any {
 	return v
 }
 
-var _ = strings.Join
+// The update utilities keep a subdocument meta's key order, as yjs writes
+// what it read.
+func TestSubdocEvents_MetaOrderThroughUtilities(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "subdoc-event-fixtures.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f subdocEventFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range f.Scenarios {
+		if sc.Name != "meta-key-order" {
+			continue
+		}
+		u, _ := hex.DecodeString(sc.Updates[0].V1)
+		u2, _ := hex.DecodeString(sc.Updates[0].V2)
+		diff, err := ygo.DiffUpdate(u, []byte{0})
+		if err != nil || !bytes.Equal(diff, u) {
+			t.Errorf("DiffUpdate %x, %v", diff, err)
+		}
+		merged, err := ygo.MergeUpdates([][]byte{u, u})
+		if err != nil || !bytes.Equal(merged, u) {
+			t.Errorf("MergeUpdates %x, %v", merged, err)
+		}
+		v2, err := ygo.ConvertUpdateFormatV1ToV2(u)
+		if err != nil || !bytes.Equal(v2, u2) {
+			t.Errorf("V1 to V2 %x, %v; want yjs's %x", v2, err, u2)
+		}
+		return
+	}
+	t.Fatal("scenario meta-key-order not found")
+}

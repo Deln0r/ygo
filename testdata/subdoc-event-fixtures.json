@@ -492,6 +492,75 @@
    ]
   },
   {
+   "name": "empty-guid",
+   "local": false,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "e",
+       "opts": {
+        "guid": ""
+       }
+      }
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "e"
+      }
+     ]
+    },
+    {
+     "undo": true
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016500760000",
+     "v2": "000001070000012906026d6541000001010000010100760000"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    },
+    {
+     "v1": "01010701a907000076000107010001",
+     "v2": "000002470001000001a902000000000001010176000107010000"
+    }
+   ],
+   "state_v1": "010207002901016d0165007600a907000076000107010001",
+   "state_v2": "0000024700010000032900a907026d654100400001010000010200760076000107010000",
+   "expected_local": [],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"\"] removed=[] loaded=[] guids=[\"\"]",
+    "doc [\"\",false,false,true,null,{\"$null\":true},true,false]",
+    "--",
+    "subdocs added=[] removed=[\"\"] loaded=[] guids=[]",
+    "subdocs added=[] removed=[\"\"] loaded=[] guids=[]",
+    "--",
+    "subdocs added=[\"\"] removed=[] loaded=[] guids=[\"\"]",
+    "doc [\"\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016501a907000076000107010001 0000024700010000032100a906026d65410000010100010101020076000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "--",
+    "--",
+    "subdocs added=[\"\"] removed=[] loaded=[] guids=[\"\"]",
+    "doc [\"\",false,false,true,null,{\"$null\":true},true,false]",
+    "state 010207002101016d016501a907000076000107010001 0000024700010000032100a906026d65410000010100010101020076000107010000"
+   ]
+  },
+  {
    "name": "add-and-delete-in-one-transaction",
    "local": true,
    "parent": {},
