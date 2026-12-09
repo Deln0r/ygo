@@ -73,6 +73,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	select {
 	case <-s.shutdownDone:
+		// A ctx that ended while this caller waited still comes first.
+		if ctx.Err() != nil {
+			return notFinished()
+		}
 		return s.shutdownErr
 	case <-ctx.Done():
 		return notFinished()

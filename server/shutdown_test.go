@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,13 +59,13 @@ func closeCode(ws *websocket.Conn) <-chan websocket.StatusCode {
 // it returns.
 func TestShutdown_ClosesEveryConnection(t *testing.T) {
 	var mu sync.Mutex
-	var left []string
+	left := map[string]int{}
 	srv := server.New(server.Options{
 		OnAuthenticate: func(string, string) error { return nil },
 		OnDisconnectContext: func(di server.DisconnectInfo) {
 			time.Sleep(50 * time.Millisecond) // a hook that takes a while
 			mu.Lock()
-			left = append(left, di.DocName)
+			left[di.DocName]++
 			mu.Unlock()
 		},
 	})
@@ -81,12 +82,10 @@ func TestShutdown_ClosesEveryConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	mu.Lock()
-	got := strings.Join(left, ",")
+	got := fmt.Sprint(left)
 	mu.Unlock()
-	for _, want := range []string{"ydoc", "k1", "k2"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("disconnect hooks %q, missing %s", got, want)
-		}
+	if got != "map[k1:1 k2:1 ydoc:1]" {
+		t.Errorf("disconnect hooks %s, want each connection's once", got)
 	}
 	for name, ch := range codes {
 		if code := <-ch; code != websocket.StatusGoingAway {
