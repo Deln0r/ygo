@@ -21,12 +21,15 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.71.0] - 2026-12-11
+
+One release for the mobile SDK's XML listeners and subdocuments (`gomobile/v1.71.0`), the core API they need (text attributes, `Doc.ListenerDrops`), and an undo fix the differential fuzzer found.
+
 ### Added
 
-- **gomobile: XML change listeners.** `XmlFragment.ObserveChanges` / `XmlElement.ObserveChanges` (`XmlChangeListener`) and `ObserveDeepChanges` (`XmlDeepChangeListener`) give the core's `XmlEvent` as JSON: the child delta with each inserted child as a snapshot of its subtree (an element's attributes and children, an XmlText's attributes and content as a Quill delta), the attribute `keys` with the value after the transaction, and yjs's `childListChanged` / `attributesChanged`; a deep listener gets every event under the node with its path and kind. `XmlText` gets `SetAttributeJSON` / `GetAttributeJSON` / `AttributesJSON` / `RemoveAttribute`.
+- **gomobile: XML change listeners** (`gomobile/v1.71.0`, which requires core v1.71.0). `XmlFragment.ObserveChanges` / `XmlElement.ObserveChanges` (`XmlChangeListener`) and `ObserveDeepChanges` (`XmlDeepChangeListener`) give the core's `XmlEvent` as JSON: the child delta with each inserted child as a snapshot of its subtree (an element's attributes and children, an XmlText's attributes and content as a Quill delta), the attribute `keys` with the value after the transaction, and yjs's `childListChanged` / `attributesChanged`; a deep listener gets every event under the node with its path and kind. `XmlText` gets `SetAttributeJSON` / `GetAttributeJSON` / `AttributesJSON` / `RemoveAttribute`.
 - **gomobile: subdocuments.** `NewDocWithOptionsJSON` takes yjs's Doc options as JSON (`guid`, `autoLoad`, `meta`, `collectionid`, `shouldLoad`, `gc`; an unknown key is an error); `Map.SetSubdoc` / `GetSubdoc`, `Array.InsertSubdoc` / `GetSubdoc`; `Doc.ObserveSubdocs` with a `SubdocsEvent` whose `Added(i)` / `Removed(i)` / `Loaded(i)` are the subdocuments; `GUID`, `ShouldLoad`, `AutoLoad`, `MetaJSON`, `CollectionID`, `IsDestroyed`, `Load`, `IsSameDocument`, `SubdocGUIDsJSON`. Every `Doc` the package returns for one document shares its listeners, through a registry that keeps no document alive.
 - **gomobile: the bindings are checked.** A test runs gobind and fails when it leaves out anything not listed in `gomobile/bind-skips.txt`, or when a listener or subdocument signature is missing; CI runs it in the Android bind job. It found that the methods with a uint64 (`NewDocWithClientID`, `Doc.ClientID`, `NewAwareness`, the `ClientID` of Awareness and Client) were never bound (docs/tech-debt.md).
-
 - **`Doc.ListenerDrops`:** how many times a destroy dropped a document's listeners (twice for a removed subdocument: the removal and its echo), so code that registered one can tell it must register again; gomobile uses it.
 - **Attributes of a text as a whole, as yjs YText.** `Text.GetAttribute`, `Attributes`, `SetAttribute` and `RemoveAttribute` (yjs getAttribute, getAttributes, setAttribute, removeAttribute): keyed values on the text itself, apart from its characters and their formatting, which XmlText uses for a node's attributes. A change reaches observers as `TextEvent.Keys`. 6 scenarios from yjs 13.6.33 (`testdata/text-attr-fixtures.json`) on a root text, a nested text and an XmlText, read from V1 and V2 and written through ygo's API byte for byte.
 
@@ -3262,6 +3265,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.71.0]: https://github.com/Deln0r/ygo/releases/tag/v1.71.0
 [1.70.0]: https://github.com/Deln0r/ygo/releases/tag/v1.70.0
 [1.69.0]: https://github.com/Deln0r/ygo/releases/tag/v1.69.0
 [1.68.1]: https://github.com/Deln0r/ygo/releases/tag/v1.68.1
