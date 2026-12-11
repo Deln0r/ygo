@@ -597,7 +597,13 @@ func (um *UndoManager) applyStackItem(txn *doc.TransactionMut, si *StackItem) bo
 	// Clients in the order they deleted, as yjs walks its delete set. Each
 	// deleted item is first cut at the step's range (yjs iterateStructs):
 	// a tombstone merged with a neighbour this step did not delete must
-	// bring back only what the step deleted.
+	// bring back only what the step deleted. The items are collected
+	// first and restored after, as yjs fills its itemsToRedo Set before it
+	// calls redoItem: restoring one can cut another (an item whose redone
+	// copy getItemCleanStart cuts), and the piece cut off then is not in
+	// the set, so it is not restored (seed 24219046 of the differential
+	// fuzzer: the two halves of a surrogate pair a format split).
+	var toRedo []*block.Item
 	for _, client := range si.deletionClients() {
 		for _, r := range si.Deletions.ClientRanges(client) {
 			clock := r.Start
@@ -624,13 +630,18 @@ func (um *UndoManager) applyStackItem(txn *doc.TransactionMut, si *StackItem) bo
 						break
 					}
 				}
-				if !si.Insertions.Contains(client, it.ID.Clock) && um.redoItem(txn, it, si) != nil {
-					changed = true
+				if !si.Insertions.Contains(client, it.ID.Clock) {
+					toRedo = append(toRedo, it)
 				}
 				if !advanceClock(&clock, it.ID.Clock+it.Len-1) {
 					break
 				}
 			}
+		}
+	}
+	for _, it := range toRedo {
+		if um.redoItem(txn, it, si) != nil {
+			changed = true
 		}
 	}
 

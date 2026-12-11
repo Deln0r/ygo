@@ -365,6 +365,611 @@
    }
   },
   {
+   "name": "undo-redone-split-surrogate",
+   "note": "Seed 24219046 (nightly run of 10 Dec 2026, shrunk): a format from another peer splits a surrogate pair inside text a redo restored; the split halves inherit the redone pointer. On the next restore yjs collects the step's deleted items first and restores them, so the halves its getItemCleanStart cuts off a redone copy meanwhile are not restored; ygo walked the deleted clocks while restoring and brought them back too.",
+   "scenario": {
+    "seed": 24219046,
+    "peers": [
+     {
+      "client": 9007199254740991,
+      "gc": true,
+      "undo": false
+     },
+     {
+      "client": 2,
+      "gc": true,
+      "undo": true
+     },
+     {
+      "client": 7,
+      "gc": true,
+      "undo": true
+     },
+     {
+      "client": 1,
+      "gc": true,
+      "undo": false
+     },
+     {
+      "client": 100,
+      "gc": false,
+      "undo": true
+     }
+    ],
+    "steps": [
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "t",
+        "want": "text",
+        "o": "ins",
+        "pos": 14,
+        "s": "eaaca",
+        "attrs": []
+       }
+      ]
+     },
+     {
+      "k": "deliver",
+      "from": 1,
+      "to": 2,
+      "v2": true,
+      "order": "shuf",
+      "n": 4,
+      "r": 2984270415
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "x",
+        "want": "xml",
+        "o": "instext",
+        "pos": 4
+       }
+      ]
+     },
+     {
+      "k": "stop",
+      "p": 1
+     },
+     {
+      "k": "txn",
+      "p": 1,
+      "ops": [
+       {
+        "root": "x",
+        "path": [
+         "#17"
+        ],
+        "want": "xmltext",
+        "o": "ins",
+        "pos": 14,
+        "s": "😀🎉😀🙂🎉"
+       }
+      ]
+     },
+     {
+      "k": "deliver",
+      "from": 1,
+      "to": 3,
+      "v2": true,
+      "order": "late",
+      "n": 1,
+      "r": 256675025
+     },
+     {
+      "k": "undo",
+      "p": 1
+     },
+     {
+      "k": "redo",
+      "p": 1
+     },
+     {
+      "k": "deliver",
+      "from": 2,
+      "to": 3,
+      "v2": true,
+      "order": "shuf",
+      "n": 6,
+      "r": 73964086,
+      "conv": true
+     },
+     {
+      "k": "txn",
+      "p": 3,
+      "ops": [
+       {
+        "root": "x",
+        "path": [
+         "#5"
+        ],
+        "want": "xmltext",
+        "o": "fmt",
+        "pos": 8,
+        "len": 1,
+        "attrs": [
+         {
+          "k": "bold",
+          "v": [
+           "b",
+           true
+          ]
+         },
+         {
+          "k": "italic",
+          "v": [
+           "b",
+           true
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "k": "final"
+     },
+     {
+      "k": "unwind"
+     }
+    ]
+   },
+   "trace": {
+    "schema": 1,
+    "steps": [
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010102000401017405656161636100"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000010200000104090674656161636101050101000001010000"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "61c6349423d040a0",
+        "v2": "dcffd1259b1232ca",
+        "sv": "010205",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 2,
+        "v": "1",
+        "hex": "010102000401017405656161636100"
+       },
+       {
+        "peer": 2,
+        "v": "2",
+        "hex": "0000010200000104090674656161636101050101000001010000"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 2,
+        "v1": "61c6349423d040a0",
+        "v2": "dcffd1259b1232ca",
+        "sv": "010205",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "01010205070101780600"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000001020000010703017801010101060001010500"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "537efe9397226ef2",
+        "v2": "3c928d56d36bb5ee",
+        "sv": "010206",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "537efe9397226ef2",
+        "v2": "3c928d56d36bb5ee",
+        "sv": "010206",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "010102060400020514f09f9880f09f8e89f09f9880f09f9982f09f8e8900"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000024200010a0001041614f09f9880f09f8e89f09f9880f09f9982f09f8e890a0100000001010600"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "c8dd9e521ea97808",
+        "v2": "8ccd6f10c8a2f45f",
+        "sv": "010210",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "peers": [
+       {
+        "peer": 3,
+        "v1": "84556cc9813b3d5d",
+        "v2": "5e789ab02fcdb2d5",
+        "sv": "00",
+        "pending": true,
+        "view": "{\"a\":[],\"m\":{},\"t\":[],\"x\":{\"$xml\":[]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "00010201060a"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000000000000100000000000102010609"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "72015310d0bd59fc",
+        "v2": "741492ce424be1d1",
+        "sv": "010210",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[]}]}}",
+        "canUndo": true,
+        "canRedo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "0101021044020614f09f9880f09f8e89f09f9880f09f9982f09f8e8900"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000002420000010c01441614f09f9880f09f8e89f09f9880f09f9982f09f8e890a00000001011000"
+       }
+      ],
+      "result": true,
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "43c9c036ba54317a",
+        "v2": "ea4db9b52f9ac540",
+        "sv": "01021a",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}",
+        "canUndo": true
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 3,
+        "v": "1",
+        "hex": "010302000401017405656161636107010178060400020514f09f9880f09f8e89f09f9880f09f9982f09f8e8900"
+       },
+       {
+        "peer": 3,
+        "v": "2",
+        "hex": "0000024200010a00050400070004201b74656161636178f09f9880f09f8e89f09f9880f09f9982f09f8e890105010a0301010001060001030000"
+       }
+      ],
+      "sent": "0000010200000104090674656161636101050101000001010000,",
+      "sentSV": "010205,",
+      "sentMeta": "2:0-5;,",
+      "peers": [
+       {
+        "peer": 3,
+        "v1": "c8dd9e521ea97808",
+        "v2": "8ccd6f10c8a2f45f",
+        "sv": "010210",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 3,
+        "v": "1",
+        "hex": "01040100c6020d020e04626f6c640474727565c60100020e066974616c69630474727565c6020e020f04626f6c64046e756c6cc60102020f066974616c6963046e756c6c00"
+       },
+       {
+        "peer": 3,
+        "v": "2",
+        "hex": "0003000301080142000142010102041a5a1c58041c00020001c61914626f6c646974616c6963626f6c646974616c69630406040600000001040078787e7e00"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 3,
+        "v1": "8c87ba78d5d43dd4",
+        "v2": "ee32db19c3018e35",
+        "sv": "0202100104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂\"},{\"attributes\":{\"bold\":true,\"italic\":true},\"insert\":\"�\"},{\"insert\":\"�\"}]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "01040200040101740565616163610701017806010002050a44020614f09f9880f09f8e89f09f9880f09f9982f09f8e89010201060a"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "0000024201010a010c0704000700010044201b74656161636178f09f9880f09f8e89f09f9880f09f9982f09f8e890105010a030101000106010a0104000102010609"
+       },
+       {
+        "peer": 2,
+        "v": "1",
+        "hex": "010302050701017806010002050a44020614f09f9880f09f8e89f09f9880f09f9982f09f8e89010201060a"
+       },
+       {
+        "peer": 2,
+        "v": "2",
+        "hex": "0000024201010a010c050700010044181578f09f9880f09f8e89f09f9880f09f9982f09f8e89010a030100000106010a0103050102010609"
+       },
+       {
+        "peer": 3,
+        "v": "1",
+        "hex": "0101021044020614f09f9880f09f8e89f09f9880f09f9982f09f8e89010201060a"
+       },
+       {
+        "peer": 3,
+        "v": "2",
+        "hex": "000002420000010c01441614f09f9880f09f8e89f09f9880f09f9982f09f8e890a0000000101100102010609"
+       },
+       {
+        "peer": 3,
+        "v": "1",
+        "hex": "000101010002"
+       },
+       {
+        "peer": 3,
+        "v": "2",
+        "hex": "0000000000000100000000000101010001"
+       },
+       {
+        "peer": 4,
+        "v": "1",
+        "hex": "010402000401017405656161636107010178060400020514f09f9880f09f8e89f09f9880f09f9982f09f8e8944020614f09f9880f09f8e89f09f9880f09f9982f09f8e89010201060a"
+       },
+       {
+        "peer": 4,
+        "v": "2",
+        "hex": "0000024201010a010c0704000700040044352f74656161636178f09f9880f09f8e89f09f9880f09f9982f09f8e89f09f9880f09f8e89f09f9880f09f9982f09f8e890105014a00030101000106000104000102010609"
+       },
+       {
+        "peer": 0,
+        "v": "1",
+        "hex": "01030100c1020d020e02c6020e020f04626f6c64046e756c6cc60102020f066974616c6963046e756c6c0101010002"
+       },
+       {
+        "peer": 0,
+        "v": "2",
+        "hex": "00020002050142020102031a0258031c020003c100c60d0a626f6c646974616c69630406000001020103007e7e0101010001"
+       },
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "01030100c1020d020e02c6020e020f04626f6c64046e756c6cc60102020f066974616c6963046e756c6c0101010002"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00020002050142020102031a0258031c020003c100c60d0a626f6c646974616c69630406000001020103007e7e0101010001"
+       },
+       {
+        "peer": 2,
+        "v": "1",
+        "hex": "01030100c1020d020e02c6020e020f04626f6c64046e756c6cc60102020f066974616c6963046e756c6c0101010002"
+       },
+       {
+        "peer": 2,
+        "v": "2",
+        "hex": "00020002050142020102031a0258031c020003c100c60d0a626f6c646974616c69630406000001020103007e7e0101010001"
+       },
+       {
+        "peer": 4,
+        "v": "1",
+        "hex": "01030100c1020d020e02c6020e020f04626f6c64046e756c6cc60102020f066974616c6963046e756c6c0101010002"
+       },
+       {
+        "peer": 4,
+        "v": "2",
+        "hex": "00020002050142020102031a0258031c020003c100c60d0a626f6c646974616c69630406000001020103007e7e0101010001"
+       }
+      ],
+      "peers": [
+       {
+        "peer": 0,
+        "v1": "d4d98e7cc63fe755",
+        "v2": "aeb8d037e098260b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       },
+       {
+        "peer": 1,
+        "v1": "2deef6f1fe895ad7",
+        "v2": "9dfbbdaaa4cb9c7b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}",
+        "canUndo": true
+       },
+       {
+        "peer": 2,
+        "v1": "d4d98e7cc63fe755",
+        "v2": "aeb8d037e098260b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       },
+       {
+        "peer": 3,
+        "v1": "d4d98e7cc63fe755",
+        "v2": "aeb8d037e098260b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       },
+       {
+        "peer": 4,
+        "v1": "2deef6f1fe895ad7",
+        "v2": "9dfbbdaaa4cb9c7b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       }
+      ]
+     },
+     {
+      "events": [
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "00010201100a"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "0000000000000100000000000102011009"
+       },
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "00020201000601010202"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "000000000000010000000000020201000501010201"
+       },
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "0104021a440200056561616361470205060600021f04626f6c64046e756c6c860220066974616c6963046e756c6c00"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00020002024203023e0202000a0744004700060086130f6561616361626f6c646974616c6963050406010001060001041a7e7e00"
+       },
+       {
+        "peer": 1,
+        "v": "1",
+        "hex": "0101022244022010f09f9880f09f8e89f09f9880f09f998200"
+       },
+       {
+        "peer": 1,
+        "v": "2",
+        "hex": "00000242000002800101441210f09f9880f09f8e89f09f9880f09f99820800000001012200"
+       }
+      ],
+      "depths": [
+       2,
+       2,
+       0,
+       0,
+       0,
+       0
+      ],
+      "peers": [
+       {
+        "peer": 1,
+        "v1": "cc2ac2e4130d0ff8",
+        "v2": "0148f68c8d5ed9a8",
+        "sv": "02022a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂\"}]}]}}",
+        "canUndo": true
+       },
+       {
+        "peer": 2,
+        "v1": "d4d98e7cc63fe755",
+        "v2": "aeb8d037e098260b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       },
+       {
+        "peer": 4,
+        "v1": "2deef6f1fe895ad7",
+        "v2": "9dfbbdaaa4cb9c7b",
+        "sv": "02021a0104",
+        "pending": false,
+        "view": "{\"a\":[],\"m\":{},\"t\":[{\"insert\":\"eaaca\"}],\"x\":{\"$xml\":[{\"$xt\":[{\"insert\":\"😀🎉😀🙂🎉\"}]}]}}"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "name": "undo-restores-merged-map-tombstones",
    "note": "Б20 (found by seed 18466, fixed in 1.51.0): a peer without garbage collection deletes a map key, receives another peer's newer write of the same key (whose origin is the deleted item), deletes it too in the same undo step, and undoes. The two deleted items merged at commit into one item holding both values; yjs restores that item whole (clock advances by 2) and the key reads its last value (null). ygo restored it with length 1 and read the first value.",
    "scenario": {
