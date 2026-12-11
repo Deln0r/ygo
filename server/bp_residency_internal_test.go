@@ -263,6 +263,18 @@ func TestBackplaneResidency_Reload(t *testing.T) {
 		t.Fatal("the name was not loaded again")
 	}
 	r.letGoThenDeliver(t)
+	// A self-contained update through the first subscription reaches
+	// neither the let-go copy nor the one loaded in its place.
+	stray := doc.NewDocWithOptions(doc.Options{ClientID: 8})
+	txn0 := stray.WriteTxn()
+	types.NewArray(txn0.GetOrCreateBranch("a")).Push(txn0, "stray")
+	txn0.Commit()
+	r.bp.handler(t, "doc", 0)(docMsg(encoding.EncodeStateAsUpdate(stray)))
+	for name, st := range map[string]*docState{"let-go": r.st, "reloaded": d.st} {
+		if got := types.NewArray(st.doc.Branch("a")).ToSlice(); len(got) != 0 {
+			t.Fatalf("the first subscription's update reached the %s copy: %v", name, got)
+		}
+	}
 	other := doc.NewDocWithOptions(doc.Options{ClientID: 6})
 	txn := other.WriteTxn()
 	types.NewArray(txn.GetOrCreateBranch("a")).Push(txn, "new")
@@ -321,6 +333,11 @@ func TestBackplaneResidency_CloseDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Runs before the server's Close above, also after a failed check:
+	// the Document and the held Flush would keep it waiting.
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(store.release) }) }
+	t.Cleanup(func() { release(); d.Close() })
 	st := d.st
 	h := bp.handler(t, "doc", 0)
 	push := func(client uint64, v string) {
@@ -373,7 +390,7 @@ func TestBackplaneResidency_CloseDocument(t *testing.T) {
 	if holds("during the flush") {
 		t.Error("a delivery during the final flush reached the closing copy")
 	}
-	close(store.release)
+	release()
 	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
