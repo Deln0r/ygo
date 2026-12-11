@@ -3,6 +3,7 @@ package gomobile_test
 import (
 	"bytes"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -281,5 +282,94 @@ func TestSubdocs_ListenerSetDuringTheEcho(t *testing.T) {
 	sub.Text("t").InsertAt(0, "y")
 	if c.n != 1 {
 		t.Errorf("listener calls %d after setting it again, want 1", c.n)
+	}
+}
+
+type countingSubdocs struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *countingSubdocs) OnSubdocs(e *gomobile.SubdocsEvent) {
+	c.mu.Lock()
+	c.n += e.AddedCount()
+	c.mu.Unlock()
+}
+
+// On a destroyed subdocument each ObserveUpdates / ObserveSubdocs
+// registers again; replacing the listener while another goroutine commits
+// still hands every update and every event to exactly one listener.
+func TestSubdocs_ReplaceListenersUnderLoadAfterDestroy(t *testing.T) {
+	parent := gomobile.NewDoc()
+	sub, _ := gomobile.NewDocWithOptionsJSON([]byte(`{"guid":"r"}`))
+	_ = parent.Map("m").SetSubdoc("k", sub)
+	parent.Map("m").DeleteKey("k")
+	if !sub.IsDestroyed() {
+		t.Fatal("not destroyed")
+	}
+	ua, ub := &countingListener{}, &countingListener{}
+	sa, sb := &countingSubdocs{}, &countingSubdocs{}
+	sub.ObserveUpdates(ua)
+	sub.ObserveSubdocs(sa)
+	const commits = 1000
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < commits; i++ {
+			child, _ := gomobile.NewDocWithOptionsJSON([]byte(`{}`))
+			if err := sub.Array("a").InsertSubdoc(0, child); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	for i := 0; ; i++ {
+		select {
+		case <-done:
+			ua.mu.Lock()
+			ub.mu.Lock()
+			sa.mu.Lock()
+			sb.mu.Lock()
+			updates, events := ua.n+ub.n, sa.n+sb.n
+			sb.mu.Unlock()
+			sa.mu.Unlock()
+			ub.mu.Unlock()
+			ua.mu.Unlock()
+			if updates != commits || events != commits {
+				t.Fatalf("updates %d, subdocument events %d for %d commits", updates, events, commits)
+			}
+			return
+		default:
+		}
+		if i%2 == 0 {
+			sub.ObserveUpdates(ub)
+			sub.ObserveSubdocs(sb)
+		} else {
+			sub.ObserveUpdates(ua)
+			sub.ObserveSubdocs(sa)
+		}
+	}
+}
+
+// A subdocument listener set before the handle's destroy is dropped by it;
+// set again afterwards it fires, once per event.
+func TestSubdocs_SubdocsListenerAfterDestroy(t *testing.T) {
+	parent := gomobile.NewDoc()
+	sub, _ := gomobile.NewDocWithOptionsJSON([]byte(`{"guid":"p"}`))
+	_ = parent.Map("m").SetSubdoc("k", sub)
+	c := &countingSubdocs{}
+	sub.ObserveSubdocs(c)
+	parent.Map("m").DeleteKey("k")
+	child, _ := gomobile.NewDocWithOptionsJSON([]byte(`{}`))
+	_ = sub.Map("n").SetSubdoc("a", child)
+	if c.n != 0 {
+		t.Fatalf("dropped listener called %d times", c.n)
+	}
+	sub.ObserveSubdocs(c)
+	sub.ObserveSubdocs(c)
+	child2, _ := gomobile.NewDocWithOptionsJSON([]byte(`{}`))
+	_ = sub.Map("n").SetSubdoc("b", child2)
+	if c.n != 1 {
+		t.Errorf("listener set again called %d times, want 1", c.n)
 	}
 }

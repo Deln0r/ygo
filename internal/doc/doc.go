@@ -152,6 +152,9 @@ type Doc struct {
 	// destroyed is set when the reference was removed and its handle
 	// destroyed (yjs doc.isDestroyed).
 	destroyed bool
+	// listenerDrops counts the destroys that dropped the document's
+	// listeners (ListenerDrops).
+	listenerDrops atomic.Uint64
 
 	// Load state, guarded by followMu: the write transaction whose body
 	// is open (bodyTxn), the transaction whose commit is delivering

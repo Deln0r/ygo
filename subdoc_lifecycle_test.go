@@ -738,3 +738,22 @@ func TestSubdocLifecycle_EmptyGUIDThroughUndo(t *testing.T) {
 	}
 	t.Fatal("scenario empty-guid not found")
 }
+
+// ListenerDrops counts the destroys that dropped a handle's listeners: two
+// for a removed reference (the removal and its echo).
+func TestSubdocLifecycle_ListenerDrops(t *testing.T) {
+	d := ygo.NewDoc()
+	m := ygo.NewMap(d, "m")
+	txn := d.WriteTxn()
+	sub := m.SetDoc(txn, "k")
+	txn.Commit()
+	if n := sub.ListenerDrops(); n != 0 {
+		t.Fatalf("drops %d before removal", n)
+	}
+	txn = d.WriteTxn()
+	m.Delete(txn, "k")
+	txn.Commit()
+	if n := sub.ListenerDrops(); n != 2 {
+		t.Errorf("drops %d after removal, want 2", n)
+	}
+}

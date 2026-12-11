@@ -277,13 +277,16 @@ func (d *Doc) ObserveSubdocs(l SubdocsListener) {
 	if l == nil {
 		return
 	}
-	if sh.subdocsObserved && !d.inner.IsDestroyed() {
+	// As ObserveUpdates: registered again only after a destroy dropped
+	// the document's handlers.
+	drops := d.inner.ListenerDrops()
+	if sh.subdocsObserved && sh.subdocsDrops == drops {
 		return
 	}
 	if sh.subdocsUnsub != nil {
 		sh.subdocsUnsub()
 	}
-	sh.subdocsObserved = true
+	sh.subdocsObserved, sh.subdocsDrops = true, drops
 	sh.subdocsUnsub = d.inner.OnSubdocs(func(ev ygo.SubdocsEvent) {
 		sh.mu.Lock()
 		cur := sh.subdocsListener

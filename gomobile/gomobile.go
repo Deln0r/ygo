@@ -84,17 +84,18 @@ type docShared struct {
 	mu              sync.Mutex
 	updateListener  UpdateListener
 	updatesObserved bool
-	// updatesUnsub removes the core handler ObserveUpdates registered. A
-	// subdocument's destroy (twice: the removal and its echo) drops the
-	// document's handlers, so on a destroyed document each ObserveUpdates
-	// with a listener registers a new handler after removing its own old
-	// one (a no-op once the destroy dropped it): never two, and the latest
-	// registration is the one a destroy did not drop.
+	// updatesUnsub removes the core handler ObserveUpdates registered, and
+	// updatesDrops is the document's ListenerDrops when it did: a
+	// subdocument's destroy (the removal, then its echo) drops the
+	// document's handlers, and a count that moved since means register
+	// again.
 	updatesUnsub func()
+	updatesDrops uint64
 
 	subdocsListener SubdocsListener
 	subdocsObserved bool
 	subdocsUnsub    func()
+	subdocsDrops    uint64
 }
 
 // NewDoc returns a fresh Doc with a random ClientID.
@@ -203,13 +204,17 @@ func (d *Doc) ObserveUpdates(l UpdateListener) {
 	if l == nil {
 		return
 	}
-	if sh.updatesObserved && !d.inner.IsDestroyed() {
+	// Registered once, and again only after a subdocument's destroy
+	// dropped the document's handlers (ListenerDrops moved); replacing the
+	// listener otherwise only swaps the pointer the handler reads.
+	drops := d.inner.ListenerDrops()
+	if sh.updatesObserved && sh.updatesDrops == drops {
 		return
 	}
 	if sh.updatesUnsub != nil {
-		sh.updatesUnsub()
+		sh.updatesUnsub() // a no-op when the destroy dropped it
 	}
-	sh.updatesObserved = true
+	sh.updatesObserved, sh.updatesDrops = true, drops
 	sh.updatesUnsub = d.inner.OnUpdate(func(update []byte, origin any) {
 		sh.mu.Lock()
 		cur := sh.updateListener

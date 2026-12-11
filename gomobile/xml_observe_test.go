@@ -257,12 +257,16 @@ func TestXmlListener_NullEmbed(t *testing.T) {
 	txn.Commit()
 
 	d := gomobile.NewDoc()
-	r := &xmlRecorder{}
+	r, deep := &xmlRecorder{}, &xmlRecorder{}
 	d.XmlFragment("x").ObserveChanges(r)
+	d.XmlFragment("x").ObserveDeepChanges(deep)
 	tr := &textChanges{}
 	d.Text("t").ObserveChanges(tr)
 	mustApply(t, d, updates[0])
 	wantJSON(t, r.got, `{"attributesChanged":[],"childListChanged":true,"delta":[{"insert":[{"attributes":{},"delta":[{"insert":"a"},{"insert":null},{"insert":"b"}],"nodeName":"#text"}]}],"keys":{}}`)
+	wantJSON(t, deep.got, `[{"attributesChanged":[],"childListChanged":true,"delta":[{"insert":[{"attributes":{},"delta":[{"insert":"a"},{"insert":null},{"insert":"b"}],"nodeName":"#text"}]}],"keys":{},"kind":"xml","path":[]}]`)
+	// A later edit of the XmlText reaches the deep listener as a text
+	// event whose delta keeps the null embed's place.
 	if len(tr.got) != 1 || tr.got[0] != `[{"insert":"c"},{"insert":null},{"insert":"d"}]` {
 		t.Errorf("text listener %q", tr.got)
 	}

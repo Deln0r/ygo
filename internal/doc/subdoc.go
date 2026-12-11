@@ -59,6 +59,13 @@ func (d *Doc) CollectionID() (string, bool) {
 	return d.collection, d.hasCollection
 }
 
+// ListenerDrops counts the times a destroy dropped the document's
+// listeners (OnUpdate, OnUpdateV2, OnAfterTransaction, OnSubdocs): twice
+// for a removed subdocument, by the removal and by its echo. Code that
+// registered a listener and keeps the count it saw can tell it must
+// register again.
+func (d *Doc) ListenerDrops() uint64 { return d.listenerDrops.Load() }
+
 // IsDestroyed reports whether the document was a subdocument whose
 // reference was removed (yjs isDestroyed). A destroyed handle no longer
 // reports to its parent and cannot be inserted again.
@@ -397,6 +404,7 @@ func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
 	// on the echo's destroy too; observers of its shared types stay.
 	s.handlersMu.Lock()
 	s.afterTxnHandlers, s.updateHandlers, s.updateV2Handlers, s.subdocsHandlers = nil, nil, nil, nil
+	s.listenerDrops.Add(1)
 	s.handlersMu.Unlock()
 	s.subdocsMu.Lock()
 	item := s.item
