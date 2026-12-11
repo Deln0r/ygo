@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -71,10 +73,19 @@ func TestJetStreamHandler_OneCallAtATime(t *testing.T) {
 	go func() { defer wg.Done(); h(foreign(1)) }()
 	first := <-entered
 	go func() { defer wg.Done(); h(foreign(2)) }()
-	select {
-	case second := <-entered:
-		t.Fatalf("delivery %d began while %d was still running", second, first)
-	case <-time.After(100 * time.Millisecond):
+	// The second call either enters onUpdate (overlap) or blocks on the
+	// subscription's mutex inside the handler; wait for one of the two.
+	deadline := time.Now().Add(10 * time.Second)
+	for !blockedInHandlerLock() {
+		select {
+		case second := <-entered:
+			t.Fatalf("delivery %d began while %d was still running", second, first)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the second delivery neither ran nor blocked in the handler")
+		}
+		runtime.Gosched()
 	}
 	close(release)
 	<-entered
@@ -82,6 +93,19 @@ func TestJetStreamHandler_OneCallAtATime(t *testing.T) {
 	if most.Load() != 1 {
 		t.Fatalf("%d deliveries ran at once, want 1", most.Load())
 	}
+}
+
+// blockedInHandlerLock reports whether a goroutine waits for a mutex inside
+// the JetStream message handler.
+func blockedInHandlerLock() bool {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	for _, g := range strings.Split(string(buf), "\n\n") {
+		if strings.Contains(g, "Mutex).lockSlow") && strings.Contains(g, "(*JetStream).handler.func") {
+			return true
+		}
+	}
+	return false
 }
 
 // soleSub returns the one registered subscription of j.
@@ -151,6 +175,7 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 			a := newJetStream(t, url)
 			b := newJetStream(t, url)
 			cb := newCollector()
+			var consumed jetstream.ConsumeContext
 			hook := func() {
 				_ = b.Close()
 				if err := a.Publish(context.Background(), "d", []byte{7}); err != nil {
@@ -160,8 +185,9 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 			}
 			if when == "before Consume" {
 				b.testBeforeConsume = hook
+				b.testAfterConsume = func(cc jetstream.ConsumeContext) { consumed = cc }
 			} else {
-				b.testAfterConsume = hook
+				b.testAfterConsume = func(cc jetstream.ConsumeContext) { consumed = cc; hook() }
 			}
 			unsub, err := b.Subscribe("d", cb.onUpdate)
 			if !errors.Is(err, ErrClosed) || unsub != nil {
@@ -179,6 +205,12 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 			b.mu.Unlock()
 			if left != 0 {
 				t.Fatalf("%d subscriptions left registered", left)
+			}
+			// The consumer made meanwhile is stopped, not left pulling.
+			select {
+			case <-consumed.Closed():
+			case <-time.After(5 * time.Second):
+				t.Fatal("the consumer Subscribe made stayed running after it returned ErrClosed")
 			}
 		})
 	}

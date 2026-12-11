@@ -71,7 +71,8 @@ type JetStream struct {
 	closed bool
 
 	// Test hooks around Consume in Subscribe; nil outside tests.
-	testBeforeConsume, testAfterConsume func()
+	testBeforeConsume func()
+	testAfterConsume  func(jetstream.ConsumeContext)
 }
 
 // jsSub is one subscription. nats.go can still deliver after
@@ -324,7 +325,7 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 		return nil, fmt.Errorf("nats jetstream backplane: consume: %w", err)
 	}
 	if j.testAfterConsume != nil {
-		j.testAfterConsume()
+		j.testAfterConsume(cc)
 	}
 	j.mu.Lock()
 	sub.cc = cc
