@@ -561,6 +561,9 @@ jobs:
       - name: regenerate subdocument event fixtures
         working-directory: testdata/gen
         run: node gen-subdoc-events.mjs
+      - name: regenerate text attribute fixtures
+        working-directory: testdata/gen
+        run: node gen-text-attrs.mjs
       - name: regenerate update-event fixtures
         working-directory: testdata/gen
         run: node gen-update-events.mjs
