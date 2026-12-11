@@ -84,11 +84,19 @@ type docShared struct {
 	mu              sync.Mutex
 	updateListener  UpdateListener
 	updatesObserved bool
+	// updatesAfterDestroy is set when the update handler was registered on
+	// a destroyed subdocument: the core's destroy drops a document's
+	// handlers, so one registered before it is registered again.
+	updatesAfterDestroy bool
+
+	subdocsListener     SubdocsListener
+	subdocsObserved     bool
+	subdocsAfterDestroy bool
 }
 
 // NewDoc returns a fresh Doc with a random ClientID.
 func NewDoc() *Doc {
-	return &Doc{inner: ygo.NewDoc(), shared: &docShared{}}
+	return wrap(ygo.NewDoc())
 }
 
 // WithOrigin returns a handle on the same document whose edits carry
@@ -130,7 +138,7 @@ func originValue(origin string) any {
 // document takes a new random ID (see ClientID), as yjs does. Do not
 // use it as a stable device identifier.
 func NewDocWithClientID(clientID uint64) *Doc {
-	return &Doc{inner: ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}), shared: &docShared{}}
+	return wrap(ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}))
 }
 
 // ClientID returns this replica's client identifier. It changes when an
@@ -189,10 +197,14 @@ func (d *Doc) ObserveUpdates(l UpdateListener) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.updateListener = l
-	if sh.updatesObserved || l == nil {
+	if l == nil {
 		return
 	}
-	sh.updatesObserved = true
+	destroyed := d.inner.IsDestroyed()
+	if sh.updatesObserved && (!destroyed || sh.updatesAfterDestroy) {
+		return
+	}
+	sh.updatesObserved, sh.updatesAfterDestroy = true, destroyed
 	d.inner.OnUpdate(func(update []byte, origin any) {
 		sh.mu.Lock()
 		cur := sh.updateListener

@@ -117,12 +117,16 @@
 - **Resolved by:** `Range` and `ToDelta` give the type as an embed (`ChunkEmbed`, `DeltaOp.Embed`), as yjs `toDelta`, and `Text.ObserveDeep` reports changes inside it (deep-event fixtures, scenario `text-embedded-types`).
 - **Remaining:** ygo still has no local API to embed a shared type in a text (`InsertEmbed` takes Any values), and `ApplyDelta` does not take a shared type as an embed.
 
-### No XML change listeners in the mobile SDK
+### No XML change listeners in the mobile SDK (resolved)
 
-- **Where:** `gomobile` (`observe.go`).
-- **What:** the core has `XmlFragment.Observe` / `XmlElement.Observe` and their deep forms (XmlEvent); gomobile offers change listeners for Text, Map and Array only.
-- **When to address:** when a mobile adopter needs XML change events.
+- **Resolved by:** `XmlChangeListener` / `XmlDeepChangeListener` on `XmlFragment` and `XmlElement` (the core's XmlEvent as JSON, inserted subtrees as snapshots), and subdocuments in gomobile (`NewDocWithOptionsJSON`, `SetSubdoc` / `InsertSubdoc` / `GetSubdoc`, `ObserveSubdocs`).
+- **Remaining:** no listener for a plain `Text`'s embedded shared types (`Text.ObserveDeep`); `Meta` given as JSON is written with sorted object keys.
 
+### gomobile methods with a uint64 are not bound
+
+- **Where:** `gomobile` (`NewDocWithClientID`, `Doc.ClientID`, `NewAwareness`, `Awareness.ClientID`, `Client.ClientID`; listed in gomobile/bind-skips.txt).
+- **What:** gobind cannot export a uint64 parameter or result, so Swift and Kotlin do not see these: an app cannot read the document's client ID or make a document or Awareness with a fixed one. Found by the bindings test (bind_api_test.go) in 11 Dec 2026.
+- **When to address:** with an int64 or string form of each (a client ID fits in 53 bits).
 ### XmlElement.ToString lower-cases tags without context
 
 - **Where:** `XmlElement.ToString`.

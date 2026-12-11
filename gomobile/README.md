@@ -189,6 +189,56 @@ p.InsertText(0).Text().InsertAt(0, "hello")
 // frag.String() == `<paragraph align="center">hello</paragraph><heading level="2"></heading>`
 ```
 
+An `XmlText` has attributes of its own too (`SetAttributeJSON` /
+`GetAttributeJSON` / `AttributesJSON` / `RemoveAttribute`, yjs
+`setAttribute` on a `YXmlText`).
+
+### Listening to an XML tree
+
+`XmlFragment.ObserveChanges` / `XmlElement.ObserveChanges` take an
+`XmlChangeListener`; `ObserveDeepChanges` takes an `XmlDeepChangeListener`
+and reports the node and everything under it, with paths. One listener of
+each kind per handle; a new one replaces it, nil detaches. An event is the
+core's `XmlEvent` (yjs YXmlEvent) as JSON:
+
+```json
+{"delta":[{"retain":1},{"insert":[{"nodeName":"p","attributes":{"align":"center"},
+  "children":[{"nodeName":"#text","attributes":{},"delta":[{"insert":"hello"}]}]}]}],
+ "keys":{"class":{"action":"update","oldValue":"a","value":"b"}},
+ "childListChanged":true,"attributesChanged":["class"]}
+```
+
+An inserted child comes as a snapshot of its whole subtree taken in the
+same transaction, so a native editor can build it without reading the
+document again; its descendants get no events of their own, as in yjs.
+`keys` adds `value`, the attribute's value after the transaction. A deep
+listener gets an array of events, each with `path` and `kind` (`xml`,
+`text` with a Quill `delta` and the XmlText's attribute `keys`, or `map` /
+`array` for a shared type a peer put in an attribute). Listeners run while
+the document lock is held: hand the JSON off and return.
+
+## Subdocuments
+
+A document nested in a Map or an Array is a subdocument, as in yjs: the
+parent holds a reference, and the subdocument's content syncs on its own
+(a `Client` of its own, `ObserveUpdates` on it):
+
+```go
+sub, _ := gomobile.NewDocWithOptionsJSON([]byte(`{"guid":"notes-1","autoLoad":true,"meta":{"title":"Notes"}}`))
+doc.Map("files").SetSubdoc("notes", sub)
+
+doc.ObserveSubdocs(listener) // OnSubdocs(e): e.Added(i), e.Removed(i), e.Loaded(i), e.JSON()
+same := doc.Map("files").GetSubdoc("notes") // same.IsSameDocument(sub) == true
+```
+
+The options are yjs's (`guid`, `autoLoad`, `meta`, `collectionid`,
+`shouldLoad`, `gc`); an unknown key is an error. Any `Doc` this package
+returns for a subdocument shares its listeners with every other `Doc` of it
+(compare them with `IsSameDocument`, not `===`). `Load` marks a
+subdocument to load and is safe inside a listener. A removed reference is
+reported twice (yjs destroys its handle in a transaction of its own), and
+the handle's listeners are dropped then; setting one again works.
+
 ## Collaborator presence and live cursors
 
 The sync `Client` carries an awareness (presence) channel for ephemeral

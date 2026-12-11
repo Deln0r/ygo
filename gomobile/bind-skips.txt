@@ -1,0 +1,9 @@
+# What gobind leaves out of the Java and Objective-C bindings (bind_api_test.go).
+# A uint64 parameter or result is not bindable: these methods exist in Go only.
+constructor Awareness.NewAwareness
+constructor Doc.NewDocWithClientID
+function NewAwareness
+function NewDocWithClientID
+method Awareness.ClientID
+method Client.ClientID
+method Doc.ClientID

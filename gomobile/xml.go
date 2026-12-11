@@ -12,6 +12,7 @@ import (
 type XmlFragment struct {
 	d     *Doc
 	inner *ygo.XmlFragment
+	obs   xmlObservers
 }
 
 // XmlElement is a named node with string attributes and ordered
@@ -19,6 +20,7 @@ type XmlFragment struct {
 type XmlElement struct {
 	d     *Doc
 	inner *ygo.XmlElement
+	obs   xmlObservers
 }
 
 // XmlText is a rich-text leaf in an XML tree. Use Text() for the full
@@ -269,4 +271,49 @@ func (x *XmlText) String() string {
 // rich-text surface (ApplyDelta / Format / InsertAt / ObserveChanges).
 func (x *XmlText) Text() *Text {
 	return &Text{d: x.d, inner: &x.inner.Text}
+}
+
+// SetAttributeJSON sets one of the text node's attributes (yjs
+// setAttribute on a YXmlText) to a JSON value, as XmlElement's.
+func (x *XmlText) SetAttributeJSON(name string, valueJSON []byte) error {
+	v, err := jsonToValue(valueJSON)
+	if err != nil {
+		return err
+	}
+	txn := x.d.writeTxn()
+	defer txn.Commit()
+	return setValue(func() { x.inner.SetAttribute(txn, name, v) })
+}
+
+// GetAttributeJSON returns the attribute's value as JSON, nil when it is
+// not set.
+func (x *XmlText) GetAttributeJSON(name string) []byte {
+	rtxn := x.d.inner.ReadTxn()
+	defer rtxn.Close()
+	v, ok := x.inner.GetAttribute(name)
+	if !ok {
+		return nil
+	}
+	return valueToJSON(v)
+}
+
+// AttributesJSON returns every attribute as a JSON object, as
+// XmlElement.AttributesAnyJSON.
+func (x *XmlText) AttributesJSON() []byte {
+	rtxn := x.d.inner.ReadTxn()
+	defer rtxn.Close()
+	attrs := x.inner.Attributes()
+	for k, v := range attrs {
+		if nestedValue(v) {
+			attrs[k] = nil
+		}
+	}
+	return valueToJSON(attrs)
+}
+
+// RemoveAttribute deletes the attribute.
+func (x *XmlText) RemoveAttribute(name string) {
+	txn := x.d.writeTxn()
+	defer txn.Commit()
+	x.inner.RemoveAttribute(txn, name)
 }
