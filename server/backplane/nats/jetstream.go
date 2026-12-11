@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -68,10 +69,44 @@ type JetStream struct {
 	mu     sync.Mutex
 	subs   map[*jsSub]struct{}
 	closed bool
+
+	// Test hooks around Consume in Subscribe; nil outside tests.
+	testBeforeConsume, testAfterConsume func()
 }
 
+// jsSub is one subscription. nats.go can still deliver after
+// ConsumeContext.Stop returns: a pull subscription's Stop only signals its
+// cleanup goroutine, which unsubscribes later, and an ordered consumer's
+// reset can install a new pull subscription after Stop. So admission is
+// decided here.
 type jsSub struct {
+	// mu is held across each delivery, so the calls of one subscription
+	// never overlap, also while a reset's replacement consumer delivers
+	// beside the one it replaces.
+	mu sync.Mutex
+	// stopped closes admission. unsub and Close set it under JetStream.mu.
+	stopped atomic.Bool
+	// cc is set under JetStream.mu once Consume returns.
 	cc jetstream.ConsumeContext
+}
+
+// handler returns the message handler of sub: it delivers foreign messages
+// to onUpdate one at a time and drops everything once sub is stopped.
+func (j *JetStream) handler(sub *jsSub, onUpdate func(update []byte)) jetstream.MessageHandler {
+	return func(m jetstream.Msg) {
+		sub.mu.Lock()
+		defer sub.mu.Unlock()
+		if sub.stopped.Load() {
+			return
+		}
+		// Ordered consumers do not ack; the library tracks the delivered
+		// sequence itself, so skipping our own publish here does not disturb
+		// its cursor.
+		if m.Headers().Get(originHeader) == j.origin {
+			return // our own publish echoed back
+		}
+		onUpdate(m.Data())
+	}
 }
 
 // JSOption configures a JetStream backplane.
@@ -233,15 +268,29 @@ func (j *JetStream) Publish(ctx context.Context, docName string, update []byte) 
 // pinned point even if the reset happens before the first delivery, not just
 // after; delivery is therefore not silently lost on a transient outage (bounded
 // by the stream's retention). onUpdate runs on the consumer's delivery
-// goroutine, one call at a time in order; a reset may redeliver a message (safe,
-// applies are idempotent). unsub is safe to call more than once.
+// goroutine, one call at a time, in order except that a reset can let the
+// next message in before one still on its way (docs/tech-debt.md); a reset
+// may also redeliver a message (safe, applies are idempotent and
+// commutative). After unsub or Close returns no further message is
+// admitted; a call admitted just before may still run, as unsub does not wait
+// for it (so onUpdate may itself call unsub). unsub is safe to call more than
+// once.
 func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (func(), error) {
+	// Registered before Consume, so a Close from here on stops admission for
+	// this subscription too (see the check after Consume).
+	sub := &jsSub{}
 	j.mu.Lock()
 	if j.closed {
 		j.mu.Unlock()
 		return nil, ErrClosed
 	}
+	j.subs[sub] = struct{}{}
 	j.mu.Unlock()
+	release := func() {
+		j.mu.Lock()
+		delete(j.subs, sub)
+		j.mu.Unlock()
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), streamOpTimeout)
 	defer cancel()
@@ -254,6 +303,7 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 	// on) one handle's cached info.
 	stream, err := j.js.Stream(ctx, j.streamName)
 	if err != nil {
+		release()
 		return nil, fmt.Errorf("nats jetstream backplane: stream lookup: %w", err)
 	}
 	cons, err := j.js.OrderedConsumer(ctx, j.streamName, jetstream.OrderedConsumerConfig{
@@ -262,36 +312,36 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 		OptStartSeq:    stream.CachedInfo().State.LastSeq + 1,
 	})
 	if err != nil {
+		release()
 		return nil, fmt.Errorf("nats jetstream backplane: create consumer: %w", err)
 	}
-	cc, err := cons.Consume(func(m jetstream.Msg) {
-		// Ordered consumers do not ack; the library tracks the delivered
-		// sequence itself, so skipping our own publish here does not disturb
-		// its cursor.
-		if m.Headers().Get(originHeader) == j.origin {
-			return // our own publish echoed back
-		}
-		onUpdate(m.Data())
-	})
+	if j.testBeforeConsume != nil {
+		j.testBeforeConsume()
+	}
+	cc, err := cons.Consume(j.handler(sub, onUpdate))
 	if err != nil {
+		release()
 		return nil, fmt.Errorf("nats jetstream backplane: consume: %w", err)
 	}
-
-	sub := &jsSub{cc: cc}
+	if j.testAfterConsume != nil {
+		j.testAfterConsume()
+	}
 	j.mu.Lock()
-	if j.closed {
-		// Closed between the guard above and registration; do not leak.
-		j.mu.Unlock()
+	sub.cc = cc
+	closed := sub.stopped.Load() // only Close can have stopped it yet
+	j.mu.Unlock()
+	if closed {
+		// Close ran while the consumer was being made; it stopped admission
+		// but had no consumer to stop.
 		cc.Stop()
 		return nil, ErrClosed
 	}
-	j.subs[sub] = struct{}{}
-	j.mu.Unlock()
 
 	var once sync.Once
 	unsub := func() {
 		once.Do(func() {
 			j.mu.Lock()
+			sub.stopped.Store(true)
 			delete(j.subs, sub)
 			j.mu.Unlock()
 			cc.Stop()
@@ -310,15 +360,21 @@ func (j *JetStream) Close() error {
 		return nil
 	}
 	j.closed = true
-	subs := make([]*jsSub, 0, len(j.subs))
+	// Admission closes for every subscription before the lock is released,
+	// so any Close that returns (a concurrent repeated one too) has stopped
+	// delivery. One still in Subscribe has no consumer yet; it stops its own.
+	ccs := make([]jetstream.ConsumeContext, 0, len(j.subs))
 	for s := range j.subs {
-		subs = append(subs, s)
+		s.stopped.Store(true)
+		if s.cc != nil {
+			ccs = append(ccs, s.cc)
+		}
 	}
 	j.subs = map[*jsSub]struct{}{}
 	j.mu.Unlock()
 
-	for _, s := range subs {
-		s.cc.Stop()
+	for _, cc := range ccs {
+		cc.Stop()
 	}
 	return nil
 }

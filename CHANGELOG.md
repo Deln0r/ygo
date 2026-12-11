@@ -27,6 +27,8 @@ listed in the core's entries.
 
 ### Fixed
 
+- **NATS JetStream backplane (`server/backplane/nats`): no update is admitted after unsubscribe or Close returns.** nats.go can deliver after `ConsumeContext.Stop` returns: a pull subscription unsubscribes later in its cleanup goroutine, and an ordered consumer's reset can start a new one after the stop. The adapter now closes admission itself, before it stops the consumer, also for a subscription that `Close` meets while `Subscribe` is still making its consumer. Deliveries of one subscription are serialized by the adapter, as the Backplane contract promises, also while a reset's new consumer runs beside the old one. Found when `TestJetStream_UnsubStopsDelivery` failed once under load.
+- **The Backplane contract says what unsubscribe guarantees:** once unsub returns no further update is admitted; a call admitted just before may still run, because unsub does not wait (so onUpdate may unsubscribe). What the server does with such a late call is in docs/tech-debt.md.
 - **gomobile/README.md named bindings that do not exist** (`GomobileNewDocWithClientID`, `NewDocWithClientID(long)`, `NewAwareness(long)`); it now names the int64 forms.
 
 ## [1.71.0] - 2026-12-11

@@ -594,6 +594,18 @@
   - Readers blocked in a read on a silent network outlive `Close` until the client's own timeouts end the read.
 - **When to address:** healing gaps, with a server hook that reloads a document's stored state into the resident copy when an adapter reports a gap; per-slot reads if one shard becomes the limit.
 
+### A backplane delivery can reach a document the server let go
+
+- **Where:** `server/server.go` (backplane subscription per document, eviction and Close), every `backplane.Backplane`.
+- **What:** the Backplane contract says that once unsub returns no further update is admitted, but a call admitted just before may still run (unsub does not wait, so onUpdate may itself unsubscribe; NATS core, JetStream (after the 11 Dec 2026 fix), Redis and the in-memory backplane all work this way). On eviction the server unsubscribes and drops the `docState`, but such a late call still applies to that copy (`applyBackplaneMessage`); a follow-up its commit runs (format cleanup) is stored and published as this instance's change. Queued follow-ups also outlive the unsubscribe. The window is between an adapter's admission check and its call. Before that fix the JetStream adapter kept delivering for as long as nats.go took to tear the consumer down (found when `TestJetStream_UnsubStopsDelivery` failed in the local gates, 11 Dec 2026).
+- **When to address:** a per-residency check in the server's delivery path (the document is still the resident one) that eviction can close and wait for, without waiting inside a delivery that is itself evicting.
+
+### JetStream backplane: a consumer reset can swap two deliveries
+
+- **Where:** `server/backplane/nats` (`JetStream`), nats.go v1.55.0 `jetstream/ordered.go`.
+- **What:** the ordered consumer advances its cursor and releases its lock before it calls the adapter's handler; a reset in that gap resumes after the message still on its way, so the replacement consumer's next message can reach onUpdate first. The adapter serializes the calls (one at a time) but cannot restore their order. The Backplane contract promises publish order per kind. Applying ygo updates is commutative and presence is last-writer-wins per client, so the documents still converge; an update that arrives before its dependency waits in the pending queue.
+- **When to address:** a delivery loop the adapter owns (`Messages()` / `Next`) that hands messages to onUpdate in cursor order, if an adapter user needs the order.
+
 ### Server logging: what it does not do (1.55.0)
 
 - **Where:** `server/log.go`, `docs/logging.md`.

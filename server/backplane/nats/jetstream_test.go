@@ -323,8 +323,12 @@ func TestJetStream_UnsubStopsDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
-	if n := cb.count(); n != 1 {
-		t.Fatalf("delivery after unsub: got %d, want 1", n)
+	// A reset may redeliver [1]; [2], published after unsub returned, must
+	// not arrive.
+	for i := 0; i < cb.count(); i++ {
+		if !bytes.Equal(cb.at(i), []byte{1}) {
+			t.Fatalf("delivery after unsub: %v (deliveries %d)", cb.at(i), cb.count())
+		}
 	}
 	unsub() // idempotent
 }
