@@ -21,13 +21,17 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.71.1] - 2026-12-11
+
+A patch release in three modules: client IDs reachable from Swift and Kotlin (`gomobile/v1.71.1`), a JetStream backplane that stops delivering when it unsubscribes (`server/backplane/nats/v0.2.2`), and a server that stops applying Backplane deliveries to a document it let go.
+
 ### Added
 
-- **gomobile: client IDs in Swift and Kotlin** (`gomobile`, requires core v1.71.0). gobind binds no uint64, so the client-ID methods were Go-only. `NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64` and `Client.ClientID64` take and return int64 (Kotlin `Long`, Swift `Int64`). A fixed ID must be in [1, 2^53-1] for a document (zero would draw a random ID; a JavaScript peer misreads more than 53 bits) and [0, 2^53-1] for an Awareness; another ID is an error. The getters return -1 for an ID above 2^63-1, which only the Go-only uint64 constructors can make. An app can now skip its own entry in the presence snapshot: its key is `Client.ClientID64` in decimal (for -1, which only a document made by the Go-only constructor can give, the key is `Client.ClientID`). The bindings test checks each form in its own Java class and Objective-C interface.
+- **gomobile: client IDs in Swift and Kotlin** (`gomobile/v1.71.1`, which requires core v1.71.0). gobind binds no uint64, so the client-ID methods were Go-only. `NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64` and `Client.ClientID64` take and return int64 (Kotlin `Long`, Swift `Int64`). A fixed ID must be in [1, 2^53-1] for a document (zero would draw a random ID; a JavaScript peer misreads more than 53 bits) and [0, 2^53-1] for an Awareness; another ID is an error. The getters return -1 for an ID above 2^63-1, which only the Go-only uint64 constructors can make. An app can now skip its own entry in the presence snapshot: its key is `Client.ClientID64` in decimal (for -1, which only a document made by the Go-only constructor can give, the key is `Client.ClientID`). The bindings test checks each form in its own Java class and Objective-C interface.
 
 ### Fixed
 
-- **NATS JetStream backplane (`server/backplane/nats`): no update is admitted after unsubscribe or Close returns.** nats.go can deliver after `ConsumeContext.Stop` returns: a pull subscription unsubscribes later in its cleanup goroutine, and an ordered consumer's reset can start a new one after the stop. The adapter now closes admission itself, before it stops the consumer, also for a subscription that `Close` meets while `Subscribe` is still making its consumer. Deliveries of one subscription are serialized by the adapter, as the Backplane contract promises, also while a reset's new consumer runs beside the old one. Found when `TestJetStream_UnsubStopsDelivery` failed once under load.
+- **NATS JetStream backplane (`server/backplane/nats/v0.2.2`): no update is admitted after unsubscribe or Close returns.** nats.go can deliver after `ConsumeContext.Stop` returns: a pull subscription unsubscribes later in its cleanup goroutine, and an ordered consumer's reset can start a new one after the stop. The adapter now closes admission itself, before it stops the consumer, also for a subscription that `Close` meets while `Subscribe` is still making its consumer. Deliveries of one subscription are serialized by the adapter, as the Backplane contract promises, also while a reset's new consumer runs beside the old one. Found when `TestJetStream_UnsubStopsDelivery` failed once under load.
 - **The Backplane contract says what unsubscribe guarantees:** once unsub returns no further update is admitted; a call admitted just before may still run, because unsub does not wait (so onUpdate may unsubscribe).
 - **Server: a copy the server let go takes no more Backplane deliveries.** A delivery the backplane still made after the server evicted, dropped or closed a document applied to that copy: its observers ran, and a format cleanup its commit made was stored, published and reported. Each copy now stops taking deliveries as it leaves the registry, and before every unsubscribe (CloseDocument: before its final flush, while the copy is still registered as closing). A delivery that read the copy's state just before still applies (docs/tech-debt.md).
 - **gomobile/README.md named bindings that do not exist** (`GomobileNewDocWithClientID`, `NewDocWithClientID(long)`, `NewAwareness(long)`); it now names the int64 forms.
@@ -3133,6 +3137,20 @@ The optional NATS backplane adapter is a separate Go module
 (`github.com/Deln0r/ygo/server/backplane/nats`) so the ygo core stays
 dependency-free. It is versioned independently of ygo itself.
 
+## [nats/0.2.2] - 2026-12-11
+
+### Fixed
+- The JetStream backplane admits no update after unsubscribe or `Close`
+  returns. nats.go can deliver after `ConsumeContext.Stop` returns (a pull
+  subscription unsubscribes later in its cleanup goroutine; an ordered
+  consumer's reset can start a new one after the stop), so the adapter closes
+  admission itself before it stops the consumer, also for a subscription that
+  `Close` meets while `Subscribe` is still making its consumer. The calls of
+  one subscription are serialized by the adapter, also while a reset's new
+  consumer runs beside the old one. A consumer reset can still let the next
+  message in before one on its way (docs/tech-debt.md). Requires ygo v1.30.0,
+  as before.
+
 ## [nats/0.2.1] - 2026-11-03
 
 Dependencies only; no change in the adapter.
@@ -3276,6 +3294,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.71.1]: https://github.com/Deln0r/ygo/releases/tag/v1.71.1
 [1.71.0]: https://github.com/Deln0r/ygo/releases/tag/v1.71.0
 [1.70.0]: https://github.com/Deln0r/ygo/releases/tag/v1.70.0
 [1.69.0]: https://github.com/Deln0r/ygo/releases/tag/v1.69.0
@@ -3364,6 +3383,7 @@ not tested (the compose stack runs a single homeserver).
 [0.10.0]: https://github.com/Deln0r/ygo/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Deln0r/ygo/releases/tag/v0.9.0
 [redis/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/redis/v0.1.0
+[nats/0.2.2]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.2
 [nats/0.2.1]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.1
 [nats/0.2.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.0
 [nats/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.1.0
