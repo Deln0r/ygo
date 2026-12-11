@@ -95,13 +95,12 @@ func docMsg(u []byte) []byte { return append([]byte{backplaneKindDoc}, u...) }
 // residencyRig is a server with a Store, a genBackplane and an OnChange
 // count, and the copy of "doc" holding start and boldA from the Backplane.
 type residencyRig struct {
-	s        *Server
-	bp       *genBackplane
-	store    *memstore.Store
-	changes  atomic.Int32
-	st       *docState
-	boldB    []byte
-	snapshot []byte
+	s       *Server
+	bp      *genBackplane
+	store   *memstore.Store
+	changes atomic.Int32
+	st      *docState
+	boldB   []byte
 }
 
 func newResidencyRig(t *testing.T, opts Options) *residencyRig {
