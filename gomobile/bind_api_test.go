@@ -16,8 +16,8 @@ var skippedLine = regexp.MustCompile(`// skipped (function|method|constructor|fi
 // TestBindAPI_Generated runs gobind on this package and checks what Swift
 // and Kotlin get: nothing gobind skips beyond bind-skips.txt (a signature
 // gomobile cannot export is left out with a comment, not an error), and
-// the listeners and subdocument API present with the signatures an app
-// calls. Skipped when gobind is not on PATH (CI installs it).
+// the listeners, subdocument and client-ID API present with the
+// signatures an app calls. Skipped when gobind is not on PATH (CI installs it).
 func TestBindAPI_Generated(t *testing.T) {
 	gobind, err := exec.LookPath("gobind")
 	if err != nil {
@@ -42,6 +42,7 @@ func TestBindAPI_Generated(t *testing.T) {
 		t.Fatal("gobind wrote no Java or Objective-C sources")
 	}
 	skips := map[string]bool{}
+	files := map[string]string{} // by base name: Doc.java, Gomobile.objc.h
 	var all strings.Builder
 	for _, p := range sources {
 		b, err := os.ReadFile(p)
@@ -49,6 +50,7 @@ func TestBindAPI_Generated(t *testing.T) {
 			t.Fatal(err)
 		}
 		all.Write(b)
+		files[filepath.Base(p)] = string(b)
 		for _, m := range skippedLine.FindAllStringSubmatch(string(b), -1) {
 			skips[m[1]+" "+m[2]] = true
 		}
@@ -100,6 +102,43 @@ func TestBindAPI_Generated(t *testing.T) {
 	} {
 		if !strings.Contains(text, sig) {
 			t.Errorf("binding lacks %s", sig)
+		}
+	}
+	// The client-ID forms, each looked for in its own class: one class's
+	// clientID64 must not stand in for another's.
+	objc := files["Gomobile.objc.h"]
+	objcClass := func(name string) string {
+		i := strings.Index(objc, "@interface "+name+" : ")
+		if i < 0 {
+			return ""
+		}
+		j := strings.Index(objc[i:], "\n@end")
+		if j < 0 {
+			return ""
+		}
+		return objc[i : i+j]
+	}
+	const objcInit = "- (nullable instancetype)initWithClientID64:(int64_t)clientID;"
+	const objcGetter = "- (int64_t)clientID64;"
+	const javaGetter = "public native long clientID64();"
+	for _, c := range []struct{ where, text, sig string }{
+		{"Doc.java", files["Doc.java"], "public Doc(long clientID) {"},
+		{"Doc.java", files["Doc.java"], javaGetter},
+		{"Awareness.java", files["Awareness.java"], "public Awareness(long clientID) {"},
+		{"Awareness.java", files["Awareness.java"], javaGetter},
+		{"Client.java", files["Client.java"], javaGetter},
+		{"Gomobile.java", files["Gomobile.java"], "public static native Doc newDocWithClientID64(long clientID) throws Exception;"},
+		{"Gomobile.java", files["Gomobile.java"], "public static native Awareness newAwarenessWithClientID64(long clientID) throws Exception;"},
+		{"GomobileDoc", objcClass("GomobileDoc"), objcInit},
+		{"GomobileDoc", objcClass("GomobileDoc"), objcGetter},
+		{"GomobileAwareness", objcClass("GomobileAwareness"), objcInit},
+		{"GomobileAwareness", objcClass("GomobileAwareness"), objcGetter},
+		{"GomobileClient", objcClass("GomobileClient"), objcGetter},
+		{"Gomobile.objc.h", objc, "FOUNDATION_EXPORT GomobileDoc* _Nullable GomobileNewDocWithClientID64(int64_t clientID, NSError* _Nullable* _Nullable error);"},
+		{"Gomobile.objc.h", objc, "FOUNDATION_EXPORT GomobileAwareness* _Nullable GomobileNewAwarenessWithClientID64(int64_t clientID, NSError* _Nullable* _Nullable error);"},
+	} {
+		if !strings.Contains(c.text, c.sig) {
+			t.Errorf("%s lacks %s", c.where, c.sig)
 		}
 	}
 }

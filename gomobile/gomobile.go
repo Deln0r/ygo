@@ -20,8 +20,11 @@
 // What survives:
 //
 //   - Opaque struct pointers (Doc, this package's wrapper types).
-//   - Methods that take/return `string`, `int*`/`uint*`, `bool`,
-//     `float*`, `[]byte`, and `error`.
+//   - Methods that take/return `string`, `int`, `int8` to `int64`,
+//     `uint8`, `bool`, `float*`, `[]byte`, and `error`. Wider unsigned
+//     integers do not, so a client ID (uint64 in Go) has an int64 form:
+//     NewDocWithClientID64, Doc.ClientID64, NewAwarenessWithClientID64,
+//     Awareness.ClientID64, Client.ClientID64.
 //   - Bytes-in/bytes-out wire-format operations: this package
 //     exposes those plus a tiny Doc wrapper.
 //
@@ -50,6 +53,7 @@ package gomobile
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"sync"
 
@@ -57,7 +61,7 @@ import (
 )
 
 // Doc is the gomobile-bindable opaque handle for a ygo CRDT
-// replica. Construct via NewDoc / NewDocWithClientID. All
+// replica. Construct via NewDoc / NewDocWithClientID64. All
 // shared-type operations route through wire-format bytes — push
 // updates in via ApplyUpdate, pull state out via
 // EncodeStateAsUpdate.
@@ -141,15 +145,58 @@ func originValue(origin string) any {
 // advances it, loading this device's own saved state included, the
 // document takes a new random ID (see ClientID), as yjs does. Do not
 // use it as a stable device identifier.
+//
+// Swift and Kotlin do not see it (gobind binds no uint64): they call
+// NewDocWithClientID64.
 func NewDocWithClientID(clientID uint64) *Doc {
 	return wrap(ygo.NewDocWithOptions(ygo.Options{ClientID: clientID}))
+}
+
+// NewDocWithClientID64 is NewDocWithClientID for Swift and Kotlin. The ID
+// must be in [1, 2^53-1] (ygo.MaxClientID): zero would make the document
+// draw a random ID, and a JavaScript peer misreads an ID above 2^53-1.
+// Another ID returns an error and no document.
+//
+// gobind also makes it a constructor (Kotlin Doc(id), Swift
+// GomobileDoc(clientID64:)). The Swift initializer returns nil without
+// the error's text; the function form (Gomobile.newDocWithClientID64,
+// GomobileNewDocWithClientID64) reports it.
+func NewDocWithClientID64(clientID int64) (*Doc, error) {
+	if err := checkClientID("NewDocWithClientID64", clientID, 1); err != nil {
+		return nil, err
+	}
+	return wrap(ygo.NewDocWithOptions(ygo.Options{ClientID: uint64(clientID)})), nil
 }
 
 // ClientID returns this replica's client identifier. It changes when an
 // applied update advances it: another replica uses the same ID, or this
 // document's own history was loaded into it. The document then takes a
-// new random ID, as yjs does, so its next edits cannot collide.
+// new random ID, as yjs does, so its next edits cannot collide. A
+// document inserted into another as a subdocument takes its parent's ID,
+// as in yjs. Swift and Kotlin call ClientID64.
 func (d *Doc) ClientID() uint64 { return d.inner.ClientID() }
+
+// ClientID64 is ClientID for Swift and Kotlin: the same ID as an int64,
+// or -1 for an ID above 2^63-1. Only the Go-only NewDocWithClientID can
+// give a document such an ID; random IDs have at most 53 bits.
+func (d *Doc) ClientID64() int64 { return clientID64(d.inner.ClientID()) }
+
+// clientID64 converts a client ID for Swift and Kotlin: -1 for an ID
+// above math.MaxInt64.
+func clientID64(id uint64) int64 {
+	if id > math.MaxInt64 {
+		return -1
+	}
+	return int64(id)
+}
+
+// checkClientID reports a client ID outside [lowest, ygo.MaxClientID].
+func checkClientID(fn string, id, lowest int64) error {
+	if id < lowest || uint64(id) > ygo.MaxClientID {
+		return fmt.Errorf("gomobile: %s: client ID %d is outside [%d, %d]", fn, id, lowest, ygo.MaxClientID)
+	}
+	return nil
+}
 
 // ApplyUpdate decodes raw V1 wire bytes and integrates them into
 // the doc. Items whose dependencies the local store has not yet
@@ -322,18 +369,39 @@ func (d *Doc) PendingUpdateV2() []byte {
 //
 // All state is exchanged as raw JSON bytes. Mobile UIs that need
 // typed access (cursor positions, user names) JSON-parse on the
-// caller side after pulling via States.
+// caller side after pulling via LocalState (a Client's
+// PresenceStates gives everyone's).
 type Awareness struct {
 	inner *ygo.Awareness
 }
 
-// NewAwareness returns a fresh Awareness for the given clientID.
+// NewAwareness returns a fresh Awareness for the given clientID. Swift
+// and Kotlin do not see it (gobind binds no uint64): they call
+// NewAwarenessWithClientID64.
 func NewAwareness(clientID uint64) *Awareness {
 	return &Awareness{inner: ygo.NewAwareness(clientID)}
 }
 
-// ClientID returns the local awareness clientID.
+// NewAwarenessWithClientID64 is NewAwareness for Swift and Kotlin. The
+// ID must be in [0, 2^53-1] (ygo.MaxClientID; zero is kept as given, as
+// y-protocols does). Another ID returns an error and no Awareness. As
+// with NewDocWithClientID64, the constructor gobind makes (Kotlin
+// Awareness(id), Swift GomobileAwareness(clientID64:)) returns nil in
+// Swift without the error's text; the function form reports it.
+func NewAwarenessWithClientID64(clientID int64) (*Awareness, error) {
+	if err := checkClientID("NewAwarenessWithClientID64", clientID, 0); err != nil {
+		return nil, err
+	}
+	return &Awareness{inner: ygo.NewAwareness(uint64(clientID))}, nil
+}
+
+// ClientID returns the local awareness clientID. Swift and Kotlin call
+// ClientID64.
 func (a *Awareness) ClientID() uint64 { return a.inner.ClientID() }
+
+// ClientID64 is ClientID for Swift and Kotlin: the same ID as an int64,
+// or -1 for an ID above 2^63-1 (only the Go-only NewAwareness gives one).
+func (a *Awareness) ClientID64() int64 { return clientID64(a.inner.ClientID()) }
 
 // SetLocalState replaces the local client's awareness state with
 // the given raw JSON bytes. Nil clears the state (equivalent to

@@ -74,7 +74,7 @@ func (c *Client) PresenceStates() []byte {
 // snapshot, the ID its presence was created with. Use it to skip
 // yourself when rendering peer cursors. It differs from Doc.ClientID
 // once the document has taken a new ID (Doc.ClientID); before Connect
-// it is the document's.
+// it is the document's. Swift and Kotlin call ClientID64.
 func (c *Client) ClientID() uint64 {
 	c.mu.Lock()
 	inner := c.inner
@@ -84,6 +84,12 @@ func (c *Client) ClientID() uint64 {
 	}
 	return c.d.inner.ClientID()
 }
+
+// ClientID64 is ClientID for Swift and Kotlin: the same ID as an int64,
+// or -1 for an ID above 2^63-1 (only a document made by the Go-only
+// NewDocWithClientID has one). The presence snapshot's keys are this ID
+// in decimal.
+func (c *Client) ClientID64() int64 { return clientID64(c.ClientID()) }
 
 // startPresence subscribes pl to inner's awareness change feed and
 // returns the unsubscribe func. The caller holds c.mu.

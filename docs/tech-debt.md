@@ -122,11 +122,12 @@
 - **Resolved by:** `XmlChangeListener` / `XmlDeepChangeListener` on `XmlFragment` and `XmlElement` (the core's XmlEvent as JSON, inserted subtrees as snapshots), and subdocuments in gomobile (`NewDocWithOptionsJSON`, `SetSubdoc` / `InsertSubdoc` / `GetSubdoc`, `ObserveSubdocs`).
 - **Remaining:** no listener for a plain `Text`'s embedded shared types (`Text.ObserveDeep`); `Meta` given as JSON is written with sorted object keys.
 
-### gomobile methods with a uint64 are not bound
+### gomobile methods with a uint64 are not bound (resolved)
 
-- **Where:** `gomobile` (`NewDocWithClientID`, `Doc.ClientID`, `NewAwareness`, `Awareness.ClientID`, `Client.ClientID`; listed in gomobile/bind-skips.txt).
-- **What:** gobind cannot export a uint64 parameter or result, so Swift and Kotlin do not see these: an app cannot read the document's client ID or make a document or Awareness with a fixed one. Found by the bindings test (bind_api_test.go) in 11 Dec 2026.
-- **When to address:** with an int64 or string form of each (a client ID fits in 53 bits).
+- **Was:** gobind cannot export a uint64 parameter or result, so Swift and Kotlin did not see `NewDocWithClientID`, `Doc.ClientID`, `NewAwareness`, `Awareness.ClientID` and `Client.ClientID`: an app could not read the document's client ID or make a document or Awareness with a fixed one. Found by the bindings test (bind_api_test.go) on 11 Dec 2026.
+- **Resolved by:** int64 forms of each (`NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64`, `Client.ClientID64`); a client ID a JavaScript peer reads has at most 53 bits.
+- **Remaining:** the uint64 forms stay Go-only (gomobile/bind-skips.txt). The getters give -1 for an ID above 2^63-1, which only those Go-only constructors make. The Swift initializers gobind makes from the constructors return nil without the error's text; the function forms report it.
+
 ### XmlElement.ToString lower-cases tags without context
 
 - **Where:** `XmlElement.ToString`.

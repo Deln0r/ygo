@@ -269,8 +269,9 @@ client.ObservePresence(listener) // listener.OnPresenceChange([]byte)
 
 For each peer, base64-decode its `cursor` and call `Text.ResolveCursor`
 to map it to a local index — the position stays correct even after
-concurrent edits shift the text. Skip your own entry with
-`Client.ClientID()`; call `Client.PresenceStates()` for the initial
+concurrent edits shift the text. Skip your own entry: its key is
+`Client.ClientID64()` in decimal (Kotlin `clientID64()`, a `Long`;
+Swift `clientID64()`, an `Int64`). Call `Client.PresenceStates()` for the initial
 paint before the first change arrives. A peer that disconnects or calls
 `RemoveAwarenessState` drops out of the next snapshot.
 
@@ -302,7 +303,7 @@ Produces a `.xcframework` containing:
 Drag the `.xcframework` into Xcode under "Frameworks, Libraries,
 and Embedded Content"; the auto-generated Swift bridging header
 exposes `GomobileDoc`, `GomobileAwareness` and helpers like
-`GomobileNewDoc`, `GomobileNewDocWithClientID`. Last built on
+`GomobileNewDoc`, `GomobileNewDocWithClientID64`. Last built on
 Xcode 26.5, Go 1.26.3, macOS 26 (Apple Silicon, 10 Nov 2026).
 
 ## Android AAR build
@@ -345,7 +346,8 @@ Plus `classes.jar` exposing the Java surface:
   with the client IDs as decimal strings, and as bytes)
 - `gomobile.Awareness` — the presence layer
 - `gomobile.Gomobile` — package-level static helpers
-  (`NewDoc()`, `NewDocWithClientID(long)`, `NewAwareness(long)`)
+  (`newDoc()`, `newDocWithClientID64(long)`,
+  `newAwarenessWithClientID64(long)`)
 - `go.Seq` + supporting runtime classes
 
 Drop the `.aar` into your Android Studio project's
