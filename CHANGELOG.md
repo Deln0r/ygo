@@ -23,7 +23,7 @@ listed in the core's entries.
 
 ### Added
 
-- **gomobile: client IDs in Swift and Kotlin** (`gomobile`, requires core v1.71.0). gobind binds no uint64, so the client-ID methods were Go-only. `NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64` and `Client.ClientID64` take and return int64 (Kotlin `Long`, Swift `Int64`). A fixed ID must be in [1, 2^53-1] for a document (zero would draw a random ID; a JavaScript peer misreads more than 53 bits) and [0, 2^53-1] for an Awareness; another ID is an error. The getters return -1 for an ID above 2^63-1, which only the Go-only uint64 constructors can make. An app can now skip its own entry in the presence snapshot (`Client.ClientID64`, the snapshot's keys in decimal). The bindings test checks each form in its own Java class and Objective-C interface.
+- **gomobile: client IDs in Swift and Kotlin** (`gomobile`, requires core v1.71.0). gobind binds no uint64, so the client-ID methods were Go-only. `NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64` and `Client.ClientID64` take and return int64 (Kotlin `Long`, Swift `Int64`). A fixed ID must be in [1, 2^53-1] for a document (zero would draw a random ID; a JavaScript peer misreads more than 53 bits) and [0, 2^53-1] for an Awareness; another ID is an error. The getters return -1 for an ID above 2^63-1, which only the Go-only uint64 constructors can make. An app can now skip its own entry in the presence snapshot: its key is `Client.ClientID64` in decimal. The bindings test checks each form in its own Java class and Objective-C interface.
 
 ### Fixed
 

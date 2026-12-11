@@ -17,8 +17,8 @@ import (
 //	{"42":{"name":"ian","cursor":"BASE64..."},"77":{"name":"sam"}}
 //
 // Render every collaborator's cursor and identity from it. Your own
-// entry is included; filter it with Client.ClientID() if you only want
-// peers. Called from a background goroutine; dispatch to the main
+// entry is included; filter it with Client.ClientID64() (Go:
+// ClientID) if you only want peers. Called from a background goroutine; dispatch to the main
 // thread before touching UI and do not call back into the client
 // synchronously.
 type PresenceListener interface {
@@ -87,8 +87,8 @@ func (c *Client) ClientID() uint64 {
 
 // ClientID64 is ClientID for Swift and Kotlin: the same ID as an int64,
 // or -1 for an ID above 2^63-1 (only a document made by the Go-only
-// NewDocWithClientID has one). The presence snapshot's keys are this ID
-// in decimal.
+// NewDocWithClientID has one). The client's own key in the presence
+// snapshot is this ID in decimal; for -1 it is ClientID in decimal.
 func (c *Client) ClientID64() int64 { return clientID64(c.ClientID()) }
 
 // startPresence subscribes pl to inner's awareness change feed and

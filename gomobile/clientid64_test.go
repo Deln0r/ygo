@@ -145,6 +145,17 @@ func TestClientID64_SubdocTakesTheParentsID(t *testing.T) {
 			t.Errorf("%s handle: ClientID64 = %d, want the parent's 300", name, h.ClientID64())
 		}
 	}
+	// The handle GetSubdoc gives shares the update listener of the one
+	// NewDocWithClientID64 made: setting one there replaces the first.
+	first, second := &updateCount{}, &updateCount{}
+	sub.ObserveUpdates(first)
+	got.ObserveUpdates(second)
+	if err := sub.Text("t").InsertAt(0, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if first.get() != 0 || second.get() != 1 {
+		t.Fatalf("updates: first listener %d, second %d; want the GetSubdoc handle's to replace the first (0, 1)", first.get(), second.get())
+	}
 }
 
 func TestClientID64_Awareness(t *testing.T) {
@@ -174,6 +185,23 @@ func TestClientID64_Awareness(t *testing.T) {
 		if !strings.Contains(err.Error(), strconv.FormatInt(id, 10)) {
 			t.Errorf("error %q does not name the ID %d", err, id)
 		}
+	}
+}
+
+// A connected client whose document has an ID above 2^63-1 (Go-only
+// constructor) gives -1 too, as before Connect.
+func TestClientID64_ConnectedClientOverflow(t *testing.T) {
+	url := startServer(t)
+	c := gomobile.NewClient(url, "room", gomobile.NewDocWithClientID(1<<63))
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if c.ClientID() != 1<<63 {
+		t.Fatalf("connected: ClientID = %d, want 2^63", c.ClientID())
+	}
+	if got := c.ClientID64(); got != -1 {
+		t.Fatalf("connected: ClientID64 = %d, want -1", got)
 	}
 }
 
