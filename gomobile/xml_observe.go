@@ -167,12 +167,14 @@ func textDeltaValue(delta []ygo.DeltaOp) []any {
 		switch {
 		case op.Insert != "":
 			m["insert"] = op.Insert
-		case op.Embed != nil:
-			m["insert"] = jsonValue(op.Embed)
 		case op.Retain > 0:
 			m["retain"] = op.Retain
 		case op.Delete > 0:
 			m["delete"] = op.Delete
+		default:
+			// An embed: a null one too (the core's op then has nothing
+			// set), which yjs gives as {"insert":null}.
+			m["insert"] = jsonValue(op.Embed)
 		}
 		if len(op.Attributes) > 0 {
 			m["attributes"] = jsonValue(map[string]any(op.Attributes))
@@ -209,12 +211,16 @@ func keysValue(keys map[string]ygo.KeyChange, current func(string) (any, bool)) 
 	out := make(map[string]any, len(keys))
 	for k, c := range keys {
 		entry := map[string]any{"action": c.Action}
-		if c.Action != "add" {
+		// An undefined old or new value leaves its key out, as
+		// JSON.stringify does with yjs's event; a stored null is null.
+		if _, undef := c.OldValue.(ygo.Undefined); c.Action != "add" && !undef {
 			entry["oldValue"] = jsonValue(c.OldValue)
 		}
 		if c.Action != "delete" {
 			if v, ok := current(k); ok {
-				entry["value"] = jsonValue(v)
+				if _, undef := v.(ygo.Undefined); !undef {
+					entry["value"] = jsonValue(v)
+				}
 			}
 		}
 		out[k] = entry

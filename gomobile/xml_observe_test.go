@@ -239,3 +239,64 @@ func TestXmlListener_ReplaceFromInsideAListener(t *testing.T) {
 type listenerFunc func([]byte)
 
 func (f listenerFunc) OnXmlChange(b []byte) { f(b) }
+
+// A null embed (yjs insertEmbed(i, null)) is {"insert":null}, in an XML
+// snapshot and in a Text listener, not a lost item.
+func TestXmlListener_NullEmbed(t *testing.T) {
+	w := ygo.NewDocWithOptions(ygo.Options{ClientID: 4})
+	frag := ygo.NewXmlFragment(w, "x")
+	plain := ygo.NewText(w, "t")
+	var updates [][]byte
+	w.OnUpdate(func(u []byte, _ any) { updates = append(updates, append([]byte(nil), u...)) })
+	txn := w.WriteTxn()
+	xt := frag.InsertXmlText(txn, 0)
+	_ = xt.Insert(txn, 0, "ab")
+	_ = xt.InsertEmbed(txn, 1, nil)
+	_ = plain.Insert(txn, 0, "cd")
+	_ = plain.InsertEmbed(txn, 1, nil)
+	txn.Commit()
+
+	d := gomobile.NewDoc()
+	r := &xmlRecorder{}
+	d.XmlFragment("x").ObserveChanges(r)
+	tr := &textChanges{}
+	d.Text("t").ObserveChanges(tr)
+	mustApply(t, d, updates[0])
+	wantJSON(t, r.got, `{"attributesChanged":[],"childListChanged":true,"delta":[{"insert":[{"attributes":{},"delta":[{"insert":"a"},{"insert":null},{"insert":"b"}],"nodeName":"#text"}]}],"keys":{}}`)
+	if len(tr.got) != 1 || tr.got[0] != `[{"insert":"c"},{"insert":null},{"insert":"d"}]` {
+		t.Errorf("text listener %q", tr.got)
+	}
+}
+
+type textChanges struct{ got []string }
+
+func (c *textChanges) OnTextChange(b []byte) { c.got = append(c.got, string(b)) }
+
+// An undefined attribute value leaves oldValue / value out, as
+// JSON.stringify drops undefined; a stored null is null.
+func TestXmlListener_UndefinedAttributeValues(t *testing.T) {
+	w := ygo.NewDocWithOptions(ygo.Options{ClientID: 6})
+	frag := ygo.NewXmlFragment(w, "x")
+	var updates [][]byte
+	w.OnUpdate(func(u []byte, _ any) { updates = append(updates, append([]byte(nil), u...)) })
+	txn := w.WriteTxn()
+	p := frag.InsertXmlElement(txn, 0, "p")
+	txn.Commit()
+	for _, v := range []any{ygo.Undefined{}, "v", nil} {
+		txn = w.WriteTxn()
+		p.SetAttributeAny(txn, "a", v)
+		txn.Commit()
+	}
+	d := gomobile.NewDoc()
+	mustApply(t, d, updates[0])
+	r := &xmlRecorder{}
+	d.XmlFragment("x").GetElement(0).ObserveChanges(r)
+	for _, u := range updates[1:] {
+		mustApply(t, d, u)
+	}
+	wantJSON(t, r.got,
+		`{"attributesChanged":["a"],"childListChanged":false,"delta":[],"keys":{"a":{"action":"add"}}}`,
+		`{"attributesChanged":["a"],"childListChanged":false,"delta":[],"keys":{"a":{"action":"update","value":"v"}}}`,
+		`{"attributesChanged":["a"],"childListChanged":false,"delta":[],"keys":{"a":{"action":"update","oldValue":"v","value":null}}}`,
+	)
+}

@@ -31,6 +31,7 @@ listed in the core's entries.
 
 ### Fixed
 
+- **gomobile: a null embed in a text change event is `{"insert":null}`.** `Text.ObserveChanges` wrote `{}` for an embed whose value is null (yjs `insertEmbed(i, null)`), so an editor applying the delta lost an item and its positions drifted.
 - **Undo no longer restores pieces cut off while it restores.** A step's deleted items are now collected before any is restored, as yjs fills its `itemsToRedo` set first. Restoring one item can cut another: an item whose earlier restored copy `getItemCleanStart` cuts. ygo walked the deleted clocks while restoring and also brought back the piece cut off that way, so the update differed from yjs's. The differential fuzzer found it (seed 24219046): a format from another peer split a surrogate pair in text a redo had restored, and the next restore wrote the two U+FFFD halves yjs leaves out. The shrunk scenario is in the fuzzer's corpus. 1.69.0 and 1.70.0 have it too.
 
 ## [1.70.0] - 2026-12-10

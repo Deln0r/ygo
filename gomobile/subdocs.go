@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/Deln0r/ygo"
@@ -34,7 +35,7 @@ func NewDocWithOptionsJSON(optionsJSON []byte) (*Doc, error) {
 	if err := dec.Decode(&raw); err != nil || raw == nil {
 		return nil, fmt.Errorf("gomobile: options: want one JSON object: %v", err)
 	}
-	if dec.More() {
+	if _, err := dec.Token(); err != io.EOF {
 		return nil, errors.New("gomobile: options: trailing data after the JSON object")
 	}
 	opts := ygo.Options{}
@@ -276,12 +277,14 @@ func (d *Doc) ObserveSubdocs(l SubdocsListener) {
 	if l == nil {
 		return
 	}
-	destroyed := d.inner.IsDestroyed()
-	if sh.subdocsObserved && (!destroyed || sh.subdocsAfterDestroy) {
+	if sh.subdocsObserved && !d.inner.IsDestroyed() {
 		return
 	}
-	sh.subdocsObserved, sh.subdocsAfterDestroy = true, destroyed
-	d.inner.OnSubdocs(func(ev ygo.SubdocsEvent) {
+	if sh.subdocsUnsub != nil {
+		sh.subdocsUnsub()
+	}
+	sh.subdocsObserved = true
+	sh.subdocsUnsub = d.inner.OnSubdocs(func(ev ygo.SubdocsEvent) {
 		sh.mu.Lock()
 		cur := sh.subdocsListener
 		sh.mu.Unlock()

@@ -133,12 +133,14 @@ func marshalTextDelta(delta []ygo.DeltaOp) []byte {
 		switch {
 		case op.Insert != "":
 			m["insert"] = op.Insert
-		case op.Embed != nil:
-			m["insert"] = op.Embed
 		case op.Retain > 0:
 			m["retain"] = op.Retain
 		case op.Delete > 0:
 			m["delete"] = op.Delete
+		default:
+			// An embed: a null one too (the core's op then has nothing
+			// set), which yjs gives as {"insert":null}; it wrote {}.
+			m["insert"] = op.Embed
 		}
 		if len(op.Attributes) > 0 {
 			m["attributes"] = op.Attributes

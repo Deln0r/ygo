@@ -1,6 +1,7 @@
 package gomobile_test
 
 import (
+	"bytes"
 	"runtime"
 	"testing"
 	"time"
@@ -221,5 +222,64 @@ func TestSubdocs_NewWrapperReachesEarlierListener(t *testing.T) {
 	d.Map("m").GetSubdoc("k").Text("t").InsertAt(0, "x")
 	if c.n != 1 {
 		t.Errorf("listener calls %d, want 1", c.n)
+	}
+}
+
+// gc:false keeps deleted content in the subdocument's state; the default
+// collects it.
+func TestSubdocOptions_GC(t *testing.T) {
+	for _, tc := range []struct {
+		opts string
+		kept bool
+	}{{`{"gc":false}`, true}, {`{}`, false}} {
+		sub, err := gomobile.NewDocWithOptionsJSON([]byte(tc.opts))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := sub.Text("t")
+		x.InsertAt(0, "hello")
+		_ = x.DeleteAt(0, 5)
+		if kept := bytes.Contains(sub.EncodeStateAsUpdate(), []byte("hello")); kept != tc.kept {
+			t.Errorf("%s: deleted content kept %v, want %v", tc.opts, kept, tc.kept)
+		}
+	}
+}
+
+// Options text with a stray closing delimiter is refused.
+func TestSubdocOptions_TrailingDelimiters(t *testing.T) {
+	for _, bad := range []string{`{}]`, `{}}`, `{} x`} {
+		if _, err := gomobile.NewDocWithOptionsJSON([]byte(bad)); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}
+
+// A listener set on a removed subdocument while its removal is reported
+// the second time (the echo) is dropped by the echo's destroy, as in yjs;
+// setting it again afterwards works, and never twice.
+func TestSubdocs_ListenerSetDuringTheEcho(t *testing.T) {
+	d := gomobile.NewDoc()
+	sub, _ := gomobile.NewDocWithOptionsJSON([]byte(`{"guid":"e"}`))
+	_ = d.Map("m").SetSubdoc("k", sub)
+	c := &updateCounter{}
+	seen := 0
+	d.ObserveSubdocs(&subdocsRecorder{onEach: func(e *gomobile.SubdocsEvent) {
+		if e.RemovedCount() > 0 {
+			seen++
+			if seen == 2 {
+				e.Removed(0).ObserveUpdates(c)
+			}
+		}
+	}})
+	d.Map("m").DeleteKey("k")
+	sub.Text("t").InsertAt(0, "x")
+	if seen != 2 || c.n != 0 {
+		t.Fatalf("removal reports %d, listener calls %d; want 2, 0", seen, c.n)
+	}
+	sub.ObserveUpdates(c)
+	sub.ObserveUpdates(c)
+	sub.Text("t").InsertAt(0, "y")
+	if c.n != 1 {
+		t.Errorf("listener calls %d after setting it again, want 1", c.n)
 	}
 }

@@ -3,6 +3,7 @@ package ygo_test
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -215,5 +216,25 @@ func TestTextAttrs_GetAttribute(t *testing.T) {
 	}
 	if _, ok := x.GetAttribute("missing"); ok {
 		t.Error("missing attribute reads as set")
+	}
+}
+
+// A value lib0 cannot write panics before the text changes.
+func TestTextAttrs_UnsupportedValuePanics(t *testing.T) {
+	d := ygo.NewDoc()
+	x := ygo.NewText(d, "t")
+	txn := d.WriteTxn()
+	func() {
+		defer func() {
+			err, _ := recover().(error)
+			if !errors.Is(err, ygo.ErrUnsupportedValue) {
+				t.Errorf("recovered %v, want ErrUnsupportedValue", err)
+			}
+		}()
+		x.SetAttribute(txn, "bad", struct{ A int }{1})
+	}()
+	txn.Commit()
+	if len(x.Attributes()) != 0 {
+		t.Errorf("attributes %v after a refused value", x.Attributes())
 	}
 }
