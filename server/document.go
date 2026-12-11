@@ -208,7 +208,7 @@ func (s *Server) unpinRead(st *docState) {
 		switch {
 		case n > 0:
 		case st.readOnlyLoad && !st.retain && st.idleSince.IsZero() && empty:
-			delete(s.docs, st.name)
+			s.retireLocked(st)
 			drop = true
 		case !st.idleSince.IsZero() && s.opts.MaxIdleDocs > 0:
 			victim = s.evictOldestIdleLocked(s.opts.MaxIdleDocs)
@@ -217,9 +217,7 @@ func (s *Server) unpinRead(st *docState) {
 	s.docsMu.Unlock()
 	switch {
 	case drop:
-		if st.backplaneUnsub != nil {
-			st.backplaneUnsub()
-		}
+		st.stopBackplane()
 	case victim != nil:
 		s.finishEviction(context.Background(), victim)
 	default:
@@ -573,7 +571,7 @@ func (s *Server) closeDocument(st *docState) {
 	s.finishEviction(context.Background(), st)
 	s.docsMu.Lock()
 	if s.docs[st.name] == st {
-		delete(s.docs, st.name)
+		s.retireLocked(st)
 	}
 	ch := st.closing
 	st.closing = nil

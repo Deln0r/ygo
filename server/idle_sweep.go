@@ -74,13 +74,13 @@ func (s *Server) sweepIdle(ctx context.Context) {
 	cutoff := time.Now().Add(-s.opts.DocIdleTimeout)
 	var expired []*docState
 	s.docsMu.Lock()
-	for name, st := range s.docs {
+	for _, st := range s.docs {
 		if st.idleSince.IsZero() || st.idleSince.After(cutoff) || st.closing != nil || st.pins > 0 {
 			continue
 		}
 		st.connsMu.Lock()
 		if len(st.conns) == 0 {
-			delete(s.docs, name)
+			s.retireLocked(st)
 			expired = append(expired, st)
 		}
 		st.connsMu.Unlock()
@@ -111,7 +111,7 @@ func (s *Server) evictOldestIdleLocked(limit int) *docState {
 	if idle <= limit || oldest == nil {
 		return nil
 	}
-	delete(s.docs, oldest.name)
+	s.retireLocked(oldest)
 	return oldest
 }
 
@@ -121,9 +121,7 @@ func (s *Server) evictOldestIdleLocked(limit int) *docState {
 // Flush is best-effort, exactly as in releaseConn's eviction: the update log
 // is intact in the Store either way.
 func (s *Server) finishEviction(ctx context.Context, st *docState) {
-	if st.backplaneUnsub != nil {
-		st.backplaneUnsub()
-	}
+	st.stopBackplane()
 	if s.opts.Store != nil {
 		if err := s.flushDoc(ctx, st.name); err != nil {
 			s.logFlushFailed(st.name, "unload", err)

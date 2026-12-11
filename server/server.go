@@ -1038,7 +1038,7 @@ func (s *Server) Close(ctx context.Context) error {
 		if (!st.idleSince.IsZero() || st.retain) && st.pins == 0 && st.closing == nil {
 			st.connsMu.Lock()
 			if len(st.conns) == 0 {
-				delete(s.docs, name)
+				s.retireLocked(st)
 				parked = append(parked, st)
 			}
 			st.connsMu.Unlock()
@@ -1046,9 +1046,7 @@ func (s *Server) Close(ctx context.Context) error {
 	}
 	s.docsMu.Unlock()
 	for _, st := range parked {
-		if st.backplaneUnsub != nil {
-			st.backplaneUnsub()
-		}
+		st.stopBackplane()
 		// The final flush for these names happens in the walk below.
 	}
 
@@ -1096,6 +1094,36 @@ func (s *Server) closeBackplane() (err error) {
 
 // backplaneDelivery applies one Backplane delivery unless Close sealed
 // them, counted while it runs.
+// retireLocked removes st from the registry and stops its Backplane
+// deliveries (bpStopped), so a handler the backplane still calls after
+// the copy is let go does not apply to it, also before its unsubscribe
+// runs off-lock. The caller holds docsMu.
+func (s *Server) retireLocked(st *docState) {
+	delete(s.docs, st.name)
+	st.bpStopped.Store(true)
+}
+
+// stopBackplane stops st's Backplane deliveries and its subscription.
+func (st *docState) stopBackplane() {
+	st.bpStopped.Store(true)
+	if st.backplaneUnsub != nil {
+		st.backplaneUnsub()
+	}
+}
+
+// deliverBackplane applies a Backplane message to state unless the server
+// let state go (bpStopped). A call that read the flag before it was set
+// still applies: the server does not wait for deliveries in flight, as an
+// eviction can run inside one (a hook or observer closing the document).
+func (s *Server) deliverBackplane(state *docState, update []byte, logf logFunc) {
+	s.backplaneDelivery(func() {
+		if state.bpStopped.Load() {
+			return
+		}
+		s.applyBackplaneMessage(state, update, logf)
+	})
+}
+
 func (s *Server) backplaneDelivery(apply func()) {
 	if !s.bpCallbacks.tryAdd() {
 		return
@@ -1515,8 +1543,15 @@ type docState struct {
 
 	// backplaneUnsub stops this document's backplane subscription; nil when
 	// no Backplane is configured. Set under docsMu when the document
-	// becomes resident, called once when it is evicted.
+	// becomes resident, called once when it is evicted (stopBackplane).
 	backplaneUnsub func()
+	// bpStopped is set when the server lets this copy go: under docsMu as
+	// it leaves the registry (retireLocked), and before the unsubscribe
+	// (stopBackplane; CloseDocument unsubscribes while the copy is still
+	// registered as closing). A Backplane delivery to a stopped copy is
+	// dropped (deliverBackplane): the backplane may still call a handler
+	// it admitted before the unsubscribe.
+	bpStopped atomic.Bool
 
 	// idleSince is the instant the last connection departed while
 	// DocIdleTimeout keeps the document resident; the zero value means the
@@ -1770,12 +1805,8 @@ func (s *Server) getOrCreateDocLocked(ctx context.Context, docName string) (*doc
 		// Both paths are counted (bpCallbacks), so Close can stop and
 		// join deliveries before it waits for the outboxes.
 		buf.activate(
-			func(update []byte) {
-				s.backplaneDelivery(func() { s.applyBackplaneMessage(state, update, s.logLimited) })
-			},
-			func(update []byte) {
-				s.backplaneDelivery(func() { s.applyBackplaneMessage(state, update, s.logLater) })
-			})
+			func(update []byte) { s.deliverBackplane(state, update, s.logLimited) },
+			func(update []byte) { s.deliverBackplane(state, update, s.logLater) })
 	}
 
 	s.docs[docName] = state
@@ -2087,7 +2118,7 @@ func (s *Server) settle(ctx context.Context, state *docState) {
 					parked = true
 				}
 			} else {
-				delete(s.docs, state.name)
+				s.retireLocked(state)
 				evicted = true
 			}
 		}

@@ -131,7 +131,9 @@ func (b *capturingBackplane) Close() error { return nil }
 // waited for.
 func TestClose_SealsBackplaneDeliveries(t *testing.T) {
 	bp := &capturingBackplane{}
-	s := New(Options{Backplane: bp})
+	// DocIdleTimeout parks the copy when the Document closes: it stays
+	// resident and takes deliveries until Close.
+	s := New(Options{Backplane: bp, DocIdleTimeout: time.Hour})
 	d, err := s.OpenDocument(context.Background(), "doc")
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +172,9 @@ func TestClose_SealsBackplaneDeliveries(t *testing.T) {
 	if err := s.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	// Close let the parked copy go, which stops its deliveries too
+	// (bpStopped); cleared here, so the seal alone is tested.
+	st.bpStopped.Store(false)
 	deliver(11, "after")
 	if holds("after") {
 		t.Error("a delivery after Close was applied")
