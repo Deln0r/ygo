@@ -3172,6 +3172,17 @@ The Matrix transport is a separate Go module
 pull mautrix and its transitive tree into a build that only wants the CRDT. It
 is versioned independently of ygo itself.
 
+## [matrix/0.1.3] - 2026-12-11
+
+Security: dependencies only; no change in the transport.
+
+### Changed
+- golang.org/x/net v0.62.0 to v0.64.0, with golang.org/x/sys v0.50.0 and
+  golang.org/x/text v0.44.0. That clears GO-2026-7051 (excessive CPU in IDNA
+  processing), which govulncheck found reachable from this module:
+  `Transport.Publish` calls mautrix's `SendMessageEvent`, which reaches
+  `idna.Profile.ToASCII`.
+
 ## [matrix/0.1.2] - 2026-11-03
 
 Dependencies only; no change in the transport.
@@ -3331,6 +3342,7 @@ not tested (the compose stack runs a single homeserver).
 [nats/0.2.1]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.1
 [nats/0.2.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.0
 [nats/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.1.0
+[matrix/0.1.3]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.3
 [matrix/0.1.2]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.2
 [matrix/0.1.1]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.1
 [matrix/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.0
