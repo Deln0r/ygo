@@ -29,6 +29,11 @@ final class TextListener: NSObject, GomobileTextChangeListenerProtocol {
     func onTextChange(_ deltaJSON: Data?) { rec.add(deltaJSON) }
 }
 
+final class MapListener: NSObject, GomobileMapChangeListenerProtocol {
+    let rec = Recorder()
+    func onMapChange(_ keysJSON: Data?) { rec.add(keysJSON) }
+}
+
 final class XmlListener: NSObject, GomobileXmlChangeListenerProtocol {
     let rec = Recorder()
     func onXmlChange(_ eventJSON: Data?) { rec.add(eventJSON) }
@@ -109,14 +114,13 @@ final class YgoSwiftTests: XCTestCase {
 
     func testListenerReplacedAndKeptAlive() throws {
         let d = try XCTUnwrap(GomobileNewDoc())
+        let t = try XCTUnwrap(d.text("t"))
+        let first = TextListener()
         let second = TextListener()
-        do {
-            // Set in a scope that ends: the document keeps the listener.
-            let first = TextListener()
-            d.text("t")?.observeChanges(first)
-        }
-        d.text("t")?.observeChanges(second)
-        try d.text("t")?.insert(at: 0, s: "x")
+        t.observeChanges(first)
+        t.observeChanges(second) // replaces first on this handle
+        try t.insert(at: 0, s: "x")
+        XCTAssertEqual(first.rec.all, [])
         XCTAssertEqual(second.rec.all, [#"[{"insert":"x"}]"#])
         let kept = try XCTUnwrap(GomobileNewDoc())
         let rec: Recorder
@@ -135,11 +139,32 @@ final class YgoSwiftTests: XCTestCase {
         let text = try XCTUnwrap(d.text("t"))
         text.observeChanges(l)
         let n = 64
-        DispatchQueue.concurrentPerform(iterations: n) { _ in
-            try? text.insert(at: 0, s: "a")
+        let errors = Recorder()
+        DispatchQueue.concurrentPerform(iterations: n) { i in
+            do {
+                try text.insert(at: 0, s: "a")
+            } catch {
+                errors.add(Data("\(i): \(error)".utf8))
+            }
         }
-        XCTAssertEqual(text.string().count, n)
-        XCTAssertEqual(l.rec.all.count, n)
+        XCTAssertEqual(errors.all, [])
+        XCTAssertEqual(text.string(), String(repeating: "a", count: n))
+        let events = l.rec.all
+        XCTAssertEqual(events.count, n)
+        // Each event is the delta of one insert at the front.
+        for e in events {
+            XCTAssertEqual(e, #"[{"insert":"a"}]"#)
+        }
+    }
+
+    func testMapListener() throws {
+        let d = try XCTUnwrap(GomobileNewDoc())
+        let m = try XCTUnwrap(d.map("m"))
+        let l = MapListener()
+        m.observeChanges(l)
+        m.setString("k", value: "v")
+        m.setString("k", value: "w")
+        XCTAssertEqual(l.rec.all, [#"{"k":{"action":"add"}}"#, #"{"k":{"action":"update","oldValue":"v"}}"#])
     }
 
     func testMapStrings() throws {

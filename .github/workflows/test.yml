@@ -433,6 +433,9 @@ jobs:
       # and runs them on a simulator of its own, and fails unless every test
       # in gomobile/swift ran and passed.
       - name: bind for iOS and run the Swift tests
+        # Below the job's limit, so a stuck step still leaves time to keep
+        # its logs.
+        timeout-minutes: 34
         env:
           MOBILE: v0.0.0-20261011034528-197770444867
           WORK: ${{ runner.temp }}/ios
@@ -445,7 +448,7 @@ jobs:
           export DEVELOPER_DIR
           gomobile/swift/check.sh
       - name: keep the logs of a failure
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: gomobile-ios

@@ -18,12 +18,28 @@ mkdir -p "$work"
 sim=""
 log() { printf '%s check.sh: %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
-# within SECONDS CMD...: runs CMD and kills it after SECONDS (macOS has no
-# timeout command).
+# within SECONDS CMD...: runs CMD in a process group of its own and, after
+# SECONDS, ends the whole group (TERM, then KILL after 10 s) and returns 124.
+# macOS has no timeout command, and a Go program ignores SIGALRM, so the
+# command is supervised rather than given an alarm.
 within() {
-	local secs=$1
-	shift
-	perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$secs" "$@"
+	perl -e '
+		my $secs = shift;
+		my $pid = fork() // die "fork: $!";
+		if ($pid == 0) { setpgrp(0, 0); exec @ARGV or die "exec $ARGV[0]: $!"; }
+		setpgrp($pid, $pid);
+		$SIG{ALRM} = sub {
+			print STDERR "check.sh: timed out after ${secs}s: @ARGV\n";
+			kill "TERM", -$pid;
+			sleep 10;
+			kill "KILL", -$pid;
+			waitpid($pid, 0);
+			exit 124;
+		};
+		alarm $secs;
+		waitpid($pid, 0);
+		exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+	' "$@"
 }
 
 cleanup() {
@@ -132,26 +148,43 @@ xcrun xcresulttool get test-results tests --path "$work/result.xcresult" >"$work
 	echo "no readable result bundle (xcodebuild status $status)" >&2
 	exit 1
 }
-grep -ho 'func test[A-Za-z0-9_]*' "$here"/Tests/YgoSwiftTests/*.swift | sed 's/^func //' | sort -u >"$work/want.txt"
-python3 - "$work/tests.json" "$work/want.txt" <<'PY'
-import json, sys
-tree = json.load(open(sys.argv[1]))
-want = [l.strip() for l in open(sys.argv[2]) if l.strip()]
-got = {}
-def walk(n):
+python3 - "$work/tests.json" "$here"/Tests/YgoSwiftTests/*.swift <<'PY'
+import json, re, sys
+from collections import Counter
+# Expected: Class/testName for each test method in the sources.
+want = []
+for path in sys.argv[2:]:
+    cls = None
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase\b", line)
+        if m:
+            cls = m.group(1)
+            continue
+        m = re.match(r"\s*func\s+(test\w*)\s*\(", line)
+        if m and cls:
+            want.append(f"{cls}/{m.group(1)}")
+# Got: Class/testName and result of each test case in the result bundle.
+got = []
+def walk(n, suite):
+    if n.get("nodeType") == "Test Suite":
+        suite = n.get("name")
     if n.get("nodeType") == "Test Case":
-        got[n["name"].split("(")[0]] = n.get("result")
+        got.append((f"{suite}/{n['name'].split('(')[0]}", n.get("result")))
     for c in n.get("children", []):
-        walk(c)
-for n in tree.get("testNodes", []):
-    walk(n)
-bad = [f"{t}: {got.get(t, 'missing')}" for t in want if got.get(t) != "Passed"]
-extra = sorted(set(got) - set(want))
-print(f"{len(want)} tests expected, {sum(1 for t in want if got.get(t) == 'Passed')} passed")
-if extra:
-    print("ran but not expected:", ", ".join(extra))
-if bad or not want:
-    print("not passed:", "; ".join(bad) or "no tests found in the sources")
+        walk(c, suite)
+for n in json.load(open(sys.argv[1])).get("testNodes", []):
+    walk(n, None)
+ran = Counter(name for name, _ in got)
+passed = Counter(name for name, r in got if r == "Passed")
+print(f"{len(want)} tests expected, {len(got)} ran, {sum(passed.values())} passed")
+problems = []
+if not want:
+    problems.append("no tests found in the sources")
+if ran != Counter(want):
+    problems.append(f"ran {sorted(ran.elements())}, want {sorted(want)}")
+problems += [f"{name}: {r}" for name, r in got if r != "Passed"]
+if problems:
+    print("not passed:", "; ".join(problems))
     sys.exit(1)
 PY
 if [ "$status" -ne 0 ]; then
