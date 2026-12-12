@@ -15,6 +15,7 @@ repo=$(cd "$here/../.." && pwd)
 MOBILE=${MOBILE:-v0.0.0-20261011034528-197770444867}
 work=${WORK:-$(mktemp -d)}
 mkdir -p "$work"
+work=$(cd "$work" && pwd) # the steps below change directory
 sim=""
 log() { printf '%s check.sh: %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
