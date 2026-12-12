@@ -128,6 +128,12 @@
 - **Resolved by:** int64 forms of each (`NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64`, `Client.ClientID64`); a client ID a JavaScript peer reads has at most 53 bits.
 - **Remaining:** the uint64 forms stay Go-only (gomobile/bind-skips.txt). The getters give -1 for an ID above 2^63-1, which only those Go-only constructors make. The Swift initializers gobind makes from the constructors return nil without the error's text; the function forms report it.
 
+### iOS CI: what it does not cover
+
+- **Where:** CI job `gomobile-ios`, `gomobile/swift/check.sh`.
+- **What:** the Swift tests run on an iOS simulator; for a device the tests are only built and linked (no device on the runner). Listener calls that start on Go's own goroutines (what `Client` receives over the network) are not exercised from Swift: that needs a server the simulator can reach. A new simulator's first boot takes about 6 minutes on the runner (10 are allowed), most of the job's 11.
+- **When to address:** a device farm if a device-only failure shows up; a local `yserve` started by the job for the `Client` path.
+
 ### XmlElement.ToString lower-cases tags without context
 
 - **Where:** `XmlElement.ToString`.
