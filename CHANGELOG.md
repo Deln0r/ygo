@@ -21,6 +21,14 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Infrastructure
+
+- **gomobile: iOS in CI.** A job on macOS 26 binds the package for device and simulator, links the Swift tests in `gomobile/swift` for a device and runs them on an iOS simulator: text, map, XML and subdocument listeners, client IDs, errors thrown to Swift, edits from several threads. It fails unless every test in the Swift sources ran and passed (read from the result bundle). `gomobile/swift/check.sh` runs the same by hand without changing the checkout.
+
+### Documentation
+
+- **gomobile: a listener's bytes in Swift are valid only during the call.** gobind hands Go's memory to Objective-C without copying, so a Swift app must decode or copy them before the callback returns (README, package doc). Kotlin and Java get a copy.
+
 ## [1.71.1] - 2026-12-11
 
 A patch release in three modules: client IDs reachable from Swift and Kotlin (`gomobile/v1.71.1`), a JetStream backplane that stops delivering when it unsubscribes (`server/backplane/nats/v0.2.2`), and a server that stops applying Backplane deliveries to a document it let go.

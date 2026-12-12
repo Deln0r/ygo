@@ -73,8 +73,15 @@ text.ObserveChanges(listener) // listener.OnTextChange([]byte)
 ```
 
 Implement `TextChangeListener` / `MapChangeListener` in Swift or Kotlin.
-Callbacks run on a background goroutine while the document lock is held;
-dispatch to the main thread before touching UI.
+Callbacks run while the document lock is held: on the thread that made
+the change, or on a background goroutine for what the Client receives.
+Dispatch to the main thread before touching UI.
+
+In Swift and Objective-C the bytes a listener receives are valid only
+during the call: gobind hands Go's memory over without copying. Decode
+them (`JSONSerialization`, `String(data:encoding:)`) or copy them
+(`Data([UInt8](bytes))`) before the callback returns; a `Data` kept as
+it arrived may read memory Go has reused. Kotlin and Java get a copy.
 
 ## Undo and origins
 
@@ -303,8 +310,17 @@ Produces a `.xcframework` containing:
 Drag the `.xcframework` into Xcode under "Frameworks, Libraries,
 and Embedded Content"; the auto-generated Swift bridging header
 exposes `GomobileDoc`, `GomobileAwareness` and helpers like
-`GomobileNewDoc`, `GomobileNewDocWithClientID64`. Last built on
-Xcode 26.5, Go 1.26.3, macOS 26 (Apple Silicon, 10 Nov 2026).
+`GomobileNewDoc`, `GomobileNewDocWithClientID64`.
+
+CI builds it on every push to `main` and every pull request (job
+`gomobile-ios`, macOS 26 with the image's Xcode), links the Swift tests
+in [`swift/`](swift/) for a device, and runs them on an iOS simulator:
+text, map, XML and subdocument listeners, client IDs, errors thrown to
+Swift, and edits from several threads. `swift/check.sh` does the same by
+hand, in a temporary directory, without changing the checkout. In Swift,
+a gobind listener protocol carries a `Protocol` suffix
+(`GomobileTextChangeListenerProtocol`), since the class that wraps a Go
+listener has the same name.
 
 ## Android AAR build
 

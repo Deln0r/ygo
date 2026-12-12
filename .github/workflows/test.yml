@@ -417,6 +417,43 @@ jobs:
           # bind-skips.txt, and the listener and subdocument signatures.
           PATH="$(go env GOPATH)/bin:$PATH" go test -count=1 -run '^TestBindAPI_Generated$' .
 
+  gomobile-ios:
+    name: gomobile bind (iOS) and Swift tests
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      # gobind's headers are checked as text on Linux (TestBindAPI_Generated);
+      # only Swift shows what an app can call: the names the Swift importer
+      # makes, the Go runtime on iOS and listeners calling into Swift. The
+      # script binds for device and simulator, links the tests for a device
+      # and runs them on a simulator of its own, and fails unless every test
+      # in gomobile/swift ran and passed.
+      - name: bind for iOS and run the Swift tests
+        env:
+          MOBILE: v0.0.0-20261011034528-197770444867
+          WORK: ${{ runner.temp }}/ios
+        run: |
+          go install "golang.org/x/mobile/cmd/gomobile@$MOBILE"
+          go install "golang.org/x/mobile/cmd/gobind@$MOBILE"
+          gopath=$(go env GOPATH)
+          export PATH="$gopath/bin:$PATH"
+          DEVELOPER_DIR=$(xcode-select -p)
+          export DEVELOPER_DIR
+          gomobile/swift/check.sh
+      - name: keep the logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gomobile-ios
+          path: |
+            ${{ runner.temp }}/ios/*.log
+            ${{ runner.temp }}/ios/result.xcresult
+          if-no-files-found: ignore
+
   matrix-transport:
     name: matrix transport (real Dendrite)
     runs-on: ubuntu-latest

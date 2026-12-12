@@ -45,9 +45,14 @@
 //     through ObserveUpdates, bring your own transport.
 //
 // gomobile bind verification: CI runs `gomobile bind -target=android`
-// on every push to main and every pull request. `-target=ios` needs
-// Xcode and is run by hand. The package also compiles as pure Go, to
+// and `-target=ios,iossimulator` on every push to main and every pull
+// request, and runs the Swift tests in gomobile/swift on an iOS
+// simulator (swift/check.sh). The package also compiles as pure Go, to
 // guarantee no inadvertent CGO leak via dependencies.
+//
+// In Swift and Objective-C, the bytes a listener receives are valid only
+// during the call: gobind passes Go's memory without copying. Decode or
+// copy them before the callback returns. Kotlin and Java get a copy.
 package gomobile
 
 import (
