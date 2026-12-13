@@ -32,6 +32,7 @@ listed in the core's entries.
 
 ### Infrastructure
 
+- **The mobile CI jobs tidy the binding module before they bind it.** They point gomobile at the checkout's core and persist/sqlite; when the checkout's persist/sqlite needs newer modules than gomobile/go.sum lists (modernc.org/sqlite 1.64.0 here), the Android job's bindings test failed on a missing go.sum entry. Both jobs (and `gomobile/swift/check.sh`) run `go mod tidy` after the replace directives.
 - **Dependabot leaves ygo's own modules alone in the released modules.** The release process moves a nested module's requirement of the core (a library keeps the lowest core it works with; gomobile and the commands pin the core they are released with), so the weekly pull requests bumping it, which went stale, stop. The examples still follow the latest release.
 
 - **gomobile: iOS in CI.** A job on macOS 26 binds the package for device and simulator, links the Swift tests in `gomobile/swift` for a device and runs them on an iOS simulator: text, map, XML and subdocument listeners, client IDs, errors thrown to Swift, edits from several threads. It fails unless every test in the Swift sources ran and passed (read from the result bundle). `gomobile/swift/check.sh` runs the same by hand without changing the checkout.

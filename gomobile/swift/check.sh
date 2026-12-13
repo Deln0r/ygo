@@ -68,6 +68,9 @@ find "$repo/gomobile" -maxdepth 1 -type f -exec cp {} "$work/mod/" \;
 	cd "$work/mod"
 	export GOWORK=off
 	go mod edit -replace "github.com/Deln0r/ygo=$repo" -replace "github.com/Deln0r/ygo/persist/sqlite=$repo/persist/sqlite"
+	# The checkout's persist/sqlite may need newer modules than gomobile's
+	# go.sum lists (it pins the published one).
+	go mod tidy
 	go get "golang.org/x/mobile/bind@$MOBILE" >/dev/null
 	core=$(go list -m -f '{{.Dir}}' github.com/Deln0r/ygo)
 	if [ "$core" != "$repo" ]; then
