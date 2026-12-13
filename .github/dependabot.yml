@@ -7,7 +7,6 @@ updates:
     # minimum stays as low as it works; gomobile and the commands pin the
     # core they are released with), so Dependabot leaves it alone.
     directories:
-      - "/"
       - "/persist/sqlite"
       - "/gomobile"
       - "/cmd/yserve"
@@ -17,6 +16,26 @@ updates:
     ignore:
       - dependency-name: "github.com/Deln0r/ygo"
       - dependency-name: "github.com/Deln0r/ygo/*"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+      include: scope
+    labels:
+      - dependencies
+      - go
+
+  - package-ecosystem: gomod
+    # The core module, which builds with Go 1.23 (go.mod; CI's Go 1.23 leg
+    # runs with GOTOOLCHAIN=local). coder/websocket 1.8.16 needs Go 1.26, so
+    # the core stays on 1.8.15 until its Go floor is raised; the modules that
+    # already need Go 1.26 take the newer version.
+    directory: "/"
+    ignore:
+      - dependency-name: "github.com/coder/websocket"
+        versions: [">= 1.8.16"]
     schedule:
       interval: weekly
       day: monday

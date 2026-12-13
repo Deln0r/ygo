@@ -23,6 +23,7 @@ listed in the core's entries.
 
 ### Changed
 
+- **coder/websocket 1.8.16 in the modules that need Go 1.26** (yserve and gomobile; Dependabot #36, #37), **modernc.org/sqlite 1.64.0** in persist/sqlite (#38), **prosemirror-view 1.44.3** in the fixture generators (#39; fixtures unchanged). The core stays on coder/websocket 1.8.15 (#35 not taken): 1.8.16 declares Go 1.26 and the core builds with Go 1.23 (docs/tech-debt.md). The core's server, client and protocol tests pass against 1.8.16, which the Go 1.26 modules now build it with.
 - **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators and the differential fuzzer's oracle take lib0 0.2.120 (the fixtures' bytes are unchanged; their generator labels name the new version). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
 
 ### Tests

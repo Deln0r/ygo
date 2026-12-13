@@ -128,6 +128,12 @@
 - **Resolved by:** int64 forms of each (`NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64`, `Client.ClientID64`); a client ID a JavaScript peer reads has at most 53 bits.
 - **Remaining:** the uint64 forms stay Go-only (gomobile/bind-skips.txt). The getters give -1 for an ID above 2^63-1, which only those Go-only constructors make. The Swift initializers gobind makes from the constructors return nil without the error's text; the function forms report it.
 
+### The core's Go 1.23 floor holds coder/websocket at 1.8.15
+
+- **Where:** `go.mod` (core), `.github/dependabot.yml`.
+- **What:** coder/websocket 1.8.16 (December 2026) declares Go 1.26; taking it would raise the core's documented floor of Go 1.23 (CI's Go 1.23 leg runs with `GOTOOLCHAIN=local` and would refuse it). The core stays on 1.8.15, and Dependabot ignores 1.8.16 and later for it. The modules that already need Go 1.26 (yserve, gomobile, through persist/sqlite) take 1.8.16, so the server and client run on it there; their tests and the core's server, client and protocol tests pass against it (checked with a temporary modfile, 13 Dec 2026). 1.8.16 cuts a close reason to 123 bytes and sends a code outside 1000-1003, 1007-1014 and 3000-4999 as an internal error; the server already fits reasons to 123 bytes and uses standard codes only.
+- **When to address:** when the core's Go floor goes up (Ian decides), or when a 1.8.x security fix needs Go 1.26: then the floor is raised, the ignore removed and the README's Go line changed.
+
 ### iOS CI: what it does not cover
 
 - **Where:** CI job `gomobile-ios`, `gomobile/swift/check.sh`.
