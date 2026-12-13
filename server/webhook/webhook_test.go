@@ -80,6 +80,27 @@ func (c *fakeClock) pending() int {
 	return n
 }
 
+// lastSeq is the number of the newest timer set.
+func (c *fakeClock) lastSeq() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.seq
+}
+
+// pendingAfter is the number of timers set after the one numbered seq and
+// not fired or stopped.
+func (c *fakeClock) pendingAfter(seq int) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, t := range c.timers {
+		if !t.stopped && t.seq > seq {
+			n++
+		}
+	}
+	return n
+}
+
 // advance moves the clock to to, firing the timers due on the way in
 // order, each at its own time.
 func (c *fakeClock) advance(to time.Time) {
@@ -744,11 +765,14 @@ func TestRetries(t *testing.T) {
 		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("first")))
 		rcv.wait(t, "change", 1)
 		waitPending(t, clk, 1) // waiting to retry
+		retry := clk.lastSeq()
 		c.send(t, syncpkg.EncodeSyncUpdate(e.paragraph("second")))
 		// The newer change ends the wait and makes the first moot; the
-		// lane backs off once before sending it.
-		waitPending(t, clk, 1)
-		waitFor(t, func() bool { return w.queued("doc", Change) == 1 })
+		// lane backs off once before sending it. Wait for that backoff's
+		// timer, not the retry's, which stays set until the lane stops it:
+		// moving the clock before the backoff's timer is set would leave it
+		// due a second after the moved clock, never reached.
+		waitFor(t, func() bool { return clk.pending() == 1 && clk.pendingAfter(retry) == 1 })
 		clk.add(time.Second)
 		got := rcv.wait(t, "change", 2)
 		if !strings.Contains(documentOf(t, got[1].body), "second") {
