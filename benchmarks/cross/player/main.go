@@ -237,9 +237,27 @@ type result struct {
 // cost (Go's GC during the batch, yrs's allocator).
 func settle() { runtime.GC() }
 
+// batchSizes overrides the tape's batch sizes with YGO_CROSS_K
+// ("apply,encode,parse"), which run.py sets after calibrating both engines.
+func batchSizes(t *tape.Tape) error {
+	v := os.Getenv("YGO_CROSS_K")
+	if v == "" {
+		return nil
+	}
+	var a, e, p int
+	if n, err := fmt.Sscanf(v, "%d,%d,%d", &a, &e, &p); err != nil || n != 3 || a < 1 || e < 1 || p < 1 {
+		return fmt.Errorf("YGO_CROSS_K=%q: want apply,encode,parse", v)
+	}
+	t.KApply, t.KEncode, t.KParse = a, e, p
+	return nil
+}
+
 func run(path string) error {
 	t, sum, err := tape.Load(path)
 	if err != nil {
+		return err
+	}
+	if err := batchSizes(t); err != nil {
 		return err
 	}
 	p := prepare(t)
@@ -275,7 +293,9 @@ func run(path string) error {
 	batches = nil
 	settle()
 
-	// encode: KEncode encodings cycling through the replayed documents.
+	// encode: KEncode encodings cycling through the replayed documents:
+	// mostly repeated encodings of a document (neither engine caches a
+	// full-state encoding), reported as such.
 	enc := func(f func(*ygo.Doc) []byte) (float64, []byte) {
 		out := make([][]byte, t.KEncode)
 		start := time.Now()

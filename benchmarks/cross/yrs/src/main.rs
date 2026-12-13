@@ -331,8 +331,21 @@ fn per(start: Instant, k: usize) -> f64 {
 /// the clock stops, as the ygo player collects its garbage outside the
 /// clock (runtime.GC), so neither engine's later batch pays for an earlier
 /// one. What a batch allocates itself stays its cost.
+/// YGO_CROSS_K ("apply,encode,parse") overrides the tape's batch sizes;
+/// run.py sets it after calibrating both engines.
+fn batch_sizes(t: &mut Tape) {
+    if let Ok(v) = std::env::var("YGO_CROSS_K") {
+        let k: Vec<usize> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if k.len() != 3 || k.iter().any(|&x| x < 1) {
+            die(&format!("YGO_CROSS_K={v:?}: want apply,encode,parse"));
+        }
+        (t.k_apply, t.k_encode, t.k_parse) = (k[0], k[1], k[2]);
+    }
+}
+
 fn run(path: &str) {
-    let (t, sum) = load(path);
+    let (mut t, sum) = load(path);
+    batch_sizes(&mut t);
     let vals = prepare(&t);
     // Warm-up: one replay, encoding and parse of each kind, unmeasured.
     {

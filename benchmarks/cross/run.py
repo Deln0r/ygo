@@ -173,17 +173,47 @@ def environment():
     }
 
 
+MIN_BATCH_NS = 10e6
+KINDS = (("k_apply", ["apply_ns"]), ("k_encode", ["encode_v1_ns", "encode_v2_ns"]), ("k_parse", ["parse_v1_ns", "parse_v2_ns"]))
+
+
+def run_player(engine, tape, ks):
+    env = dict(os.environ, YGO_CROSS_K=",".join(str(k) for k in ks))
+    return json.loads(sh([YGO if engine == "ygo" else YRS, "run", tape], env=env))
+
+
+def calibrate(tape):
+    """Batch sizes, the same for both engines, under which every timed
+    batch of either engine takes at least MIN_BATCH_NS: start from the
+    tape's and grow each kind until both engines' batches are long enough."""
+    t = load(tape)
+    ks = [t["k_apply"], t["k_encode"], t["k_parse"]]
+    for _ in range(4):
+        runs = [run_player(e, tape, ks) for e in ("ygo", "yrs")]
+        grown = False
+        for i, (_, metrics) in enumerate(KINDS):
+            shortest = min(r[m] * ks[i] for r in runs for m in metrics)
+            if shortest < MIN_BATCH_NS:
+                ks[i] = int(ks[i] * MIN_BATCH_NS / max(shortest, 1) * 1.2) + 1
+                grown = True
+        if not grown:
+            return ks
+    return ks
+
+
 def bench(ids, pairs):
     rows = []
     for tid in ids:
         tape = os.path.join(TAPES, tid + ".json")
+        ks = calibrate(tape)
         for p in range(pairs):
             order = ("ygo", "yrs") if p % 2 == 0 else ("yrs", "ygo")
             for e in order:
-                r = json.loads(sh([YGO if e == "ygo" else YRS, "run", tape]))
+                r = run_player(e, tape, ks)
                 r["pair"], r["first"] = p, order[0]
                 rows.append(r)
-        print(f"{tid}: {pairs} pairs", flush=True)
+        short = [m for r in rows if r["id"] == tid for kind, ms_ in KINDS for m in ms_ if r[m] * r[kind] < MIN_BATCH_NS]
+        print(f"{tid}: {pairs} pairs, k = {ks}" + (f", {len(short)} batches under 10 ms" if short else ""), flush=True)
     with open(os.path.join(OUT, "samples.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["id", "impl", "pair", "first", "k_apply", "k_encode", "k_parse"] + METRICS +
                            ["v1_bytes", "v2_bytes", "update_events", "update_bytes", "version", "tape"],
@@ -195,14 +225,17 @@ def bench(ids, pairs):
 
 def ms(ns):
     v = ns / 1e6
-    return f"{v:,.3f}" if v < 10 else f"{v:,.1f}"
+    return f"{v:,.1f}" if v >= 10 else f"{v:.3g}"
 
 
 def report(rows, env, same):
     lines = ["# ygo against yrs, same machine", ""]
     lines += [f"- {k}: {v}" for k, v in env.items()]
     lines += ["", "Median of the paired runs in ms; ratio = ygo / yrs, the median of the per-pair ratios with a "
-              "bootstrap 95% interval. A row marked `~` had a spread (IQR / median) over 10% for an engine.", ""]
+              "bootstrap 95% interval. A row marked `~` had a spread (IQR / median) over 10% for an engine. "
+              "Each value is the mean over a timed batch of at least 10 ms (sizes calibrated on both engines, "
+              "the same for both). `encode` encodes the replayed documents again and again (neither engine "
+              "caches a full-state encoding): a repeated encode, not the first one after the edits.", ""]
     ids = [i for i in ORDER if any(r["id"] == i for r in rows)]
     for m in METRICS:
         lines += [f"## {m[:-3]}", "", "| ID | ygo | yrs | ygo / yrs | 95% |", "|---|---:|---:|---:|---|"]
