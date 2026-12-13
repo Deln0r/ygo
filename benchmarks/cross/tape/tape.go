@@ -14,7 +14,7 @@ import (
 )
 
 // Schema is the tape format's version; a player refuses another.
-const Schema = 1
+const Schema = 2
 
 // Root is a shared type every document of the tape opens, typed, before
 // it reads or writes: text, array or map.
@@ -55,13 +55,20 @@ type Tape struct {
 	Schema int    `json:"schema"`
 	ID     string `json:"id"`
 	Title  string `json:"title"`
-	// K is how many fresh replays (and encodes and parses) one measured
-	// span covers; the span reports their mean. The same for both
-	// engines.
-	K       int      `json:"k"`
+	// KApply, KEncode and KParse are how many replays, encodings and
+	// parses one timed batch covers (the batch is timed as a whole and
+	// reports the mean), chosen so a batch takes about 10 ms or more on
+	// the machine the table was made on; the same for both engines.
+	// Encodings cycle through the KApply replayed documents (neither
+	// engine caches a full-state encoding).
+	KApply  int      `json:"k_apply"`
+	KEncode int      `json:"k_encode"`
+	KParse  int      `json:"k_parse"`
 	Roots   []Root   `json:"roots"`
 	Clients []uint64 `json:"clients"`
-	// Check lists the documents validated at the end; Result is the one
+	// Check lists the documents validated at the end, which must all hold
+	// the same state (B2's two peers after their exchanges); Result is the
+	// one
 	// the encode and parse spans use.
 	Check  []int `json:"check"`
 	Result int   `json:"result"`
@@ -87,7 +94,7 @@ func Load(path string) (*Tape, string, error) {
 	if t.Schema != Schema {
 		return nil, "", fmt.Errorf("%s: schema %d, this player reads %d", path, t.Schema, Schema)
 	}
-	if t.K < 1 || len(t.Clients) == 0 || t.Result < 0 || t.Result >= len(t.Clients) {
+	if t.KApply < 1 || t.KEncode < 1 || t.KParse < 1 || len(t.Clients) == 0 || t.Result < 0 || t.Result >= len(t.Clients) {
 		return nil, "", fmt.Errorf("%s: malformed header", path)
 	}
 	sum := sha256.Sum256(b)

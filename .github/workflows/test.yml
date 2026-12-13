@@ -420,6 +420,31 @@ jobs:
           # bind-skips.txt, and the listener and subdocument signatures.
           PATH="$(go env GOPATH)/bin:$PATH" go test -count=1 -run '^TestBindAPI_Generated$' .
 
+  cross-yrs:
+    name: ygo and yrs reach the same documents
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # benchmarks/cross replays the crdt-benchmarks workloads (B1-B4, the
+      # tapes the Go benchmarks build) in ygo and in yrs 0.28.2 (the runner
+      # image ships Rust). No timing here: both engines must reach the same
+      # canonical documents, and each must reach it from the other's V1, V2
+      # and emitted updates. The timed comparison is in BENCHMARKS.md.
+      - name: fetch the B4 trace
+        run: node testdata/gen/fetch-b4-trace.mjs
+      - name: replay every workload in both engines
+        working-directory: benchmarks/cross
+        env:
+          YGO_CROSS_REQUIRE_TRACE: "1"
+        run: python3 run.py check
+
   gomobile-ios:
     name: gomobile bind (iOS) and Swift tests
     runs-on: macos-26

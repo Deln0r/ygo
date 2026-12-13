@@ -11,7 +11,8 @@ usage: run.py check [IDS...]            correctness only (CI): both engines
                                         out/samples.csv and out/report.md
 
 Needs Go, a Rust toolchain (cargo) and, for B4/B4x, testdata/b4-trace.json
-(node testdata/gen/fetch-b4-trace.mjs).
+(node testdata/gen/fetch-b4-trace.mjs). With YGO_CROSS_REQUIRE_TRACE=1 (CI) a
+missing trace is an error rather than B4 and B4x left out.
 """
 import csv
 import json
@@ -32,7 +33,9 @@ YGO = os.path.join(OUT, "player-ygo")
 YRS = os.path.join(HERE, "yrs", "target", "release", "yrs-player")
 METRICS = ["apply_ns", "encode_v1_ns", "encode_v2_ns", "parse_v1_ns", "parse_v2_ns"]
 ORDER = ["B1.1", "B1.2", "B1.3", "B1.4", "B1.5", "B1.6", "B1.7", "B1.8", "B1.9", "B1.10", "B1.11",
-         "B2.1", "B2.2", "B2.3", "B2.4", "B3.1", "B3.2", "B3.3", "B3.4", "B4", "B4x"]
+         "B2.1", "B2.2", "B2.3", "B2.4", "B3.1", "B3.2", "B3.3", "B3.4", "B4", "B4x", "U.1"]
+# Checked, never timed: U.1 exercises UTF-16 offsets the ASCII workloads do not.
+CHECK_ONLY = {"U.1"}
 
 
 def sh(cmd, cwd=None, env=None):
@@ -53,12 +56,36 @@ def build():
     args = [os.path.join(OUT, "gen"), TAPES]
     if os.path.exists(TRACE):
         args.append(TRACE)
+    elif os.environ.get("YGO_CROSS_REQUIRE_TRACE") == "1":
+        sys.exit(f"run.py: {TRACE} is missing (node testdata/gen/fetch-b4-trace.mjs)")
     return sh(args).split()
 
 
 def load(path):
     with open(path) as f:
         return json.load(f)
+
+
+def typed(v):
+    """v with every value tagged by its JSON type, so comparisons do not
+    take Python's False == 0 or 1 == 1.0 for equality."""
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, int):
+        return ("int", v)
+    if isinstance(v, float):
+        return ("float", v)
+    if isinstance(v, str):
+        return ("str", v)
+    if v is None:
+        return ("null",)
+    if isinstance(v, list):
+        return ("list", tuple(typed(x) for x in v))
+    return ("object", tuple(sorted((k, typed(x)) for k, x in v.items())))
+
+
+def same(a, b):
+    return typed(a) == typed(b)
 
 
 def check(tid):
@@ -78,25 +105,31 @@ def check(tid):
     problems = []
     if eng["ygo"]["tape"] != eng["yrs"]["tape"]:
         problems.append("the engines read different tapes")
-    if eng["ygo"]["docs"] != eng["yrs"]["docs"]:
+    if not same(eng["ygo"]["docs"], eng["yrs"]["docs"]):
         for d in eng["ygo"]["docs"]:
             a, b = eng["ygo"]["docs"][d], eng["yrs"]["docs"].get(d)
             for part in ("content", "sv", "ds"):
-                if b is None or a[part] != b[part]:
+                if b is None or not same(a[part], b[part]):
                     problems.append(f"document {d}: {part} differs")
     for e, r in eng.items():
+        docs = list(r["docs"].values())
+        # The checked documents are peers that must have converged (B2).
+        for d in docs[1:]:
+            if not same(d, docs[0]):
+                problems.append(f"{e}: the checked documents did not converge")
+                break
         for d, c in r["docs"].items():
             for root, want in (t.get("expect") or {}).items():
-                if c["content"].get(root) != want:
+                if not same(c["content"].get(root), want):
                     problems.append(f"{e} document {d}: {root} is not the expected content")
     for dst, src in (("ygo", "yrs"), ("yrs", "ygo")):
         got = load(os.path.join(work, f"{dst}-from-{src}.json"))
         want = eng[src]["docs"][eng[src]["result"]]
         for form in ("v1", "v2"):
-            if got[form] != want:
+            if not same(got[form], want):
                 problems.append(f"{dst} applying {src}'s {form} reaches another state")
         if t.get("observe"):
-            if got.get("updates") != want:
+            if not same(got.get("updates"), want):
                 problems.append(f"{dst} replaying {src}'s updates reaches another state")
             if got.get("update_events") != eng[src]["update_events"] or got.get("update_bytes") != eng[src]["update_bytes"]:
                 problems.append(f"{dst} read {got.get('update_events')} updates of {src}'s {eng[src]['update_events']}")
@@ -152,7 +185,7 @@ def bench(ids, pairs):
                 rows.append(r)
         print(f"{tid}: {pairs} pairs", flush=True)
     with open(os.path.join(OUT, "samples.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["id", "impl", "pair", "first", "k"] + METRICS +
+        w = csv.DictWriter(f, fieldnames=["id", "impl", "pair", "first", "k_apply", "k_encode", "k_parse"] + METRICS +
                            ["v1_bytes", "v2_bytes", "update_events", "update_bytes", "version", "tape"],
                            extrasaction="ignore")
         w.writeheader()
@@ -207,9 +240,14 @@ def main():
     if args[:1] == ["--pairs"]:
         pairs, args = int(args[1]), args[2:]
     built = build()
+    missing = [i for i in args if i not in built]
+    if missing:
+        sys.exit(f"run.py: no tape for {', '.join(missing)} (B4 and B4x need {TRACE})")
     ids = [i for i in ORDER if i in built and (not args or i in args)]
     if not ids:
         sys.exit("run.py: no tapes to run")
+    if "B4" not in built:
+        print(f"run.py: {TRACE} is missing: B4 and B4x are left out", flush=True)
     same, failed = {}, False
     for tid in ids:
         problems, same[tid] = check(tid)
@@ -221,7 +259,8 @@ def main():
         sys.exit("run.py: the engines disagree")
     if mode == "bench":
         env = environment()
-        report(bench(ids, pairs), env, same)
+        timed = [i for i in ids if i not in CHECK_ONLY]
+        report(bench(timed, pairs), env, same)
 
 
 if __name__ == "__main__":

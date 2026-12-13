@@ -13,11 +13,11 @@
 use serde::Deserialize;
 use serde_json::{json, Map as JsonMap, Value};
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::rc::Rc;
+use std::time::Instant;
 use yrs::types::ToJson;
 use yrs::updates::decoder::Decode;
 use yrs::{
@@ -25,7 +25,7 @@ use yrs::{
     ReadTxn, StateVector, Text, TextRef, Transact, TransactionMut, Update,
 };
 
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
 
 #[derive(Deserialize)]
 struct Root {
@@ -60,7 +60,9 @@ struct Step {
 struct Tape {
     schema: i64,
     id: String,
-    k: usize,
+    k_apply: usize,
+    k_encode: usize,
+    k_parse: usize,
     roots: Vec<Root>,
     clients: Vec<u64>,
     check: Vec<usize>,
@@ -147,12 +149,14 @@ struct Replica {
     roots: HashMap<String, RootRef>,
 }
 
+/// Adds up the updates a document emits; plain (not atomic) counters, as
+/// the ygo player's: yrs is built without its `sync` feature.
 #[derive(Default)]
 struct Counter {
-    events: AtomicUsize,
-    bytes: AtomicUsize,
+    events: usize,
+    bytes: usize,
     capture: bool,
-    updates: Mutex<Vec<Vec<u8>>>,
+    updates: Vec<Vec<u8>>,
 }
 
 fn op(txn: &mut TransactionMut, r: &Replica, s: &Step, v: &Option<Any>) {
@@ -178,7 +182,7 @@ fn op(txn: &mut TransactionMut, r: &Replica, s: &Step, v: &Option<Any>) {
     }
 }
 
-fn replay(t: &Tape, vals: &[Option<Any>], counter: Option<Arc<Counter>>) -> Vec<Replica> {
+fn replay(t: &Tape, vals: &[Option<Any>], counter: Option<Rc<RefCell<Counter>>>) -> Vec<Replica> {
     let mut docs: Vec<Option<Replica>> = (0..t.clients.len()).map(|_| None).collect();
     let mut i = 0;
     while i < t.steps.len() {
@@ -190,10 +194,11 @@ fn replay(t: &Tape, vals: &[Option<Any>], counter: Option<Arc<Counter>>) -> Vec<
                     if let Some(c) = &counter {
                         let c = c.clone();
                         doc.observe_update_v1("bench", move |_, e| {
-                            c.events.fetch_add(1, Ordering::Relaxed);
-                            c.bytes.fetch_add(e.update.len(), Ordering::Relaxed);
+                            let mut c = c.borrow_mut();
+                            c.events += 1;
+                            c.bytes += e.update.len();
                             if c.capture {
-                                c.updates.lock().unwrap().push(e.update.clone());
+                                c.updates.push(e.update.clone());
                             }
                         })
                         .unwrap();
@@ -318,71 +323,66 @@ fn apply_v2(doc: &Doc, b: &[u8]) {
     doc.transact_mut().apply_update(u).unwrap_or_else(|e| die(&format!("{e}")));
 }
 
-fn ns(d: Duration, k: usize) -> f64 {
-    d.as_nanos() as f64 / k as f64
+fn per(start: Instant, k: usize) -> f64 {
+    start.elapsed().as_nanos() as f64 / k as f64
 }
 
+/// Each timed batch keeps what it makes until it ends; it is dropped after
+/// the clock stops, as the ygo player collects its garbage outside the
+/// clock (runtime.GC), so neither engine's later batch pays for an earlier
+/// one. What a batch allocates itself stays its cost.
 fn run(path: &str) {
     let (t, sum) = load(path);
     let vals = prepare(&t);
-    // One unmeasured replay.
-    replay(&t, &vals, Some(Arc::new(Counter::default())));
-    let k = t.k;
-    let mut results = Vec::with_capacity(k);
-    let mut span = Duration::ZERO;
-    let mut counter = Arc::new(Counter::default());
-    for _ in 0..k {
-        counter = Arc::new(Counter::default());
-        let start = Instant::now();
-        let mut docs = replay(&t, &vals, Some(counter.clone()));
-        span += start.elapsed();
-        results.push(docs.swap_remove(t.result).doc);
+    // Warm-up: one replay, encoding and parse of each kind, unmeasured.
+    {
+        let warm = replay(&t, &vals, Some(Rc::new(RefCell::new(Counter::default()))));
+        apply_v1(&Doc::with_options(options(None)), &encode_v1(&warm[t.result].doc));
+        apply_v2(&Doc::with_options(options(None)), &encode_v2(&warm[t.result].doc));
     }
-    let apply_ns = ns(span, k);
-    let (mut v1, mut v2) = (Vec::new(), Vec::new());
-    span = Duration::ZERO;
-    for (i, d) in results.iter().enumerate() {
+    let counters: Vec<_> = (0..t.k_apply).map(|_| Rc::new(RefCell::new(Counter::default()))).collect();
+    let mut batches = Vec::with_capacity(t.k_apply);
+    let start = Instant::now();
+    for c in &counters {
+        batches.push(replay(&t, &vals, Some(c.clone())));
+    }
+    let apply_ns = per(start, t.k_apply);
+    let (update_events, update_bytes) = {
+        let c = counters[0].borrow();
+        (c.events, c.bytes)
+    };
+    let results: Vec<Doc> = batches.into_iter().map(|mut docs| docs.swap_remove(t.result).doc).collect();
+    let encode = |f: fn(&Doc) -> Vec<u8>| -> (f64, Vec<u8>) {
+        let mut out = Vec::with_capacity(t.k_encode);
         let start = Instant::now();
-        let b = encode_v1(d);
-        span += start.elapsed();
-        if i == 0 {
-            v1 = b;
+        for i in 0..t.k_encode {
+            out.push(f(&results[i % results.len()]));
         }
-    }
-    let encode_v1_ns = ns(span, k);
-    span = Duration::ZERO;
-    for (i, d) in results.iter().enumerate() {
+        let ns = per(start, t.k_encode);
+        (ns, out.swap_remove(0))
+    };
+    let (encode_v1_ns, v1) = encode(encode_v1);
+    let (encode_v2_ns, v2) = encode(encode_v2);
+    drop(results);
+    let parse = |f: fn(&Doc, &[u8]), b: &[u8]| -> f64 {
+        let mut docs = Vec::with_capacity(t.k_parse);
         let start = Instant::now();
-        let b = encode_v2(d);
-        span += start.elapsed();
-        if i == 0 {
-            v2 = b;
+        for _ in 0..t.k_parse {
+            let d = Doc::with_options(options(None));
+            f(&d, b);
+            docs.push(d);
         }
-    }
-    let encode_v2_ns = ns(span, k);
-    span = Duration::ZERO;
-    for _ in 0..k {
-        let start = Instant::now();
-        let d = Doc::with_options(options(None));
-        apply_v1(&d, &v1);
-        span += start.elapsed();
-    }
-    let parse_v1_ns = ns(span, k);
-    span = Duration::ZERO;
-    for _ in 0..k {
-        let start = Instant::now();
-        let d = Doc::with_options(options(None));
-        apply_v2(&d, &v2);
-        span += start.elapsed();
-    }
-    let parse_v2_ns = ns(span, k);
+        per(start, t.k_parse)
+    };
+    let parse_v1_ns = parse(apply_v1, &v1);
+    let parse_v2_ns = parse(apply_v2, &v2);
     let out = json!({
-        "impl": "yrs", "version": "0.28.2", "id": t.id, "tape": sum, "k": k,
+        "impl": "yrs", "version": "0.28.2", "id": t.id, "tape": sum,
+        "k_apply": t.k_apply, "k_encode": t.k_encode, "k_parse": t.k_parse,
         "apply_ns": apply_ns, "encode_v1_ns": encode_v1_ns, "encode_v2_ns": encode_v2_ns,
         "parse_v1_ns": parse_v1_ns, "parse_v2_ns": parse_v2_ns,
         "v1_bytes": v1.len(), "v2_bytes": v2.len(),
-        "update_events": counter.events.load(Ordering::Relaxed),
-        "update_bytes": counter.bytes.load(Ordering::Relaxed),
+        "update_events": update_events, "update_bytes": update_bytes,
     });
     println!("{out}");
 }
@@ -390,8 +390,9 @@ fn run(path: &str) {
 fn check(path: &str, out: &str) {
     let (t, sum) = load(path);
     let vals = prepare(&t);
-    let counter = Arc::new(Counter { capture: true, ..Default::default() });
+    let counter = Rc::new(RefCell::new(Counter { capture: true, ..Default::default() }));
     let docs = replay(&t, &vals, Some(counter.clone()));
+    let counter = counter.borrow();
     let mut checked = JsonMap::new();
     for &i in &t.check {
         checked.insert(i.to_string(), canonical(&docs[i].doc, &t.roots));
@@ -403,7 +404,7 @@ fn check(path: &str, out: &str) {
     std::fs::write(dir.join("yrs.v2"), encode_v2(d)).unwrap();
     if t.observe {
         let mut buf = Vec::new();
-        for u in counter.updates.lock().unwrap().iter() {
+        for u in counter.updates.iter() {
             buf.extend_from_slice(&(u.len() as u32).to_le_bytes());
             buf.extend_from_slice(u);
         }
@@ -412,8 +413,8 @@ fn check(path: &str, out: &str) {
     let report = json!({
         "impl": "yrs", "tape": sum, "docs": checked, "result": t.result.to_string(),
         "v1_sha256": hex(&Sha256::digest(&v1)),
-        "update_events": counter.events.load(Ordering::Relaxed),
-        "update_bytes": counter.bytes.load(Ordering::Relaxed),
+        "update_events": counter.events,
+        "update_bytes": counter.bytes,
     });
     std::fs::write(dir.join("yrs.check.json"), report.to_string()).unwrap();
 }

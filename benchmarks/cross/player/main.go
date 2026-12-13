@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -216,7 +217,9 @@ type result struct {
 	Version     string  `json:"version"`
 	ID          string  `json:"id"`
 	Tape        string  `json:"tape"`
-	K           int     `json:"k"`
+	KApply      int     `json:"k_apply"`
+	KEncode     int     `json:"k_encode"`
+	KParse      int     `json:"k_parse"`
 	ApplyNs     float64 `json:"apply_ns"`
 	EncodeV1Ns  float64 `json:"encode_v1_ns"`
 	EncodeV2Ns  float64 `json:"encode_v2_ns"`
@@ -228,79 +231,91 @@ type result struct {
 	UpdateBytes int     `json:"update_bytes"`
 }
 
+// settle collects what earlier batches left, outside every timed batch:
+// the yrs player drops it there too, so neither engine's later batch pays
+// for an earlier one's garbage. What a batch allocates itself stays its
+// cost (Go's GC during the batch, yrs's allocator).
+func settle() { runtime.GC() }
+
 func run(path string) error {
 	t, sum, err := tape.Load(path)
 	if err != nil {
 		return err
 	}
 	p := prepare(t)
-	// One unmeasured replay.
-	if _, err := replay(p, &counter{}); err != nil {
+	res := result{Impl: "ygo", Version: ygo.Version, ID: t.ID, Tape: sum,
+		KApply: t.KApply, KEncode: t.KEncode, KParse: t.KParse}
+	// Warm-up: one replay, encoding and parse of each kind, unmeasured.
+	warm, err := replay(p, &counter{})
+	if err != nil {
 		return err
 	}
-	res := result{Impl: "ygo", Version: ygo.Version, ID: t.ID, Tape: sum, K: t.K}
-	k := t.K
-	// apply: k fresh replays; each result document is kept for the
-	// encode spans (its first post-replay encoding).
-	results := make([]*ygo.Doc, k)
-	var c counter
-	var span time.Duration
-	for i := 0; i < k; i++ {
-		c = counter{}
-		start := time.Now()
-		docs, err := replay(p, &c)
-		span += time.Since(start)
+	_ = ygo.ApplyUpdate(ygo.NewDoc(), ygo.EncodeStateAsUpdate(warm[t.Result].doc))
+	_ = ygo.ApplyUpdateV2(ygo.NewDoc(), ygo.EncodeStateAsUpdateV2(warm[t.Result].doc))
+	warm = nil
+	settle()
+
+	// apply: KApply replays, every replica kept until the batch ends.
+	batches := make([][]*replica, t.KApply)
+	counters := make([]counter, t.KApply)
+	start := time.Now()
+	for i := range batches {
+		docs, err := replay(p, &counters[i])
 		if err != nil {
 			return err
 		}
+		batches[i] = docs
+	}
+	res.ApplyNs = float64(time.Since(start).Nanoseconds()) / float64(t.KApply)
+	res.UpdateCount, res.UpdateBytes = counters[0].events, counters[0].bytes
+	results := make([]*ygo.Doc, t.KApply)
+	for i, docs := range batches {
 		results[i] = docs[t.Result].doc
 	}
-	res.ApplyNs = float64(span.Nanoseconds()) / float64(k)
-	res.UpdateCount, res.UpdateBytes = c.events, c.bytes
+	batches = nil
+	settle()
+
+	// encode: KEncode encodings cycling through the replayed documents.
+	enc := func(f func(*ygo.Doc) []byte) (float64, []byte) {
+		out := make([][]byte, t.KEncode)
+		start := time.Now()
+		for i := range out {
+			out[i] = f(results[i%len(results)])
+		}
+		ns := float64(time.Since(start).Nanoseconds()) / float64(t.KEncode)
+		first := out[0]
+		out = nil
+		settle()
+		return ns, first
+	}
 	var v1, v2 []byte
-	span = 0
-	for i := 0; i < k; i++ {
-		start := time.Now()
-		b := ygo.EncodeStateAsUpdate(results[i])
-		span += time.Since(start)
-		if i == 0 {
-			v1 = b
-		}
-	}
-	res.EncodeV1Ns = float64(span.Nanoseconds()) / float64(k)
-	span = 0
-	for i := 0; i < k; i++ {
-		start := time.Now()
-		b := ygo.EncodeStateAsUpdateV2(results[i])
-		span += time.Since(start)
-		if i == 0 {
-			v2 = b
-		}
-	}
-	res.EncodeV2Ns = float64(span.Nanoseconds()) / float64(k)
+	res.EncodeV1Ns, v1 = enc(ygo.EncodeStateAsUpdate)
+	res.EncodeV2Ns, v2 = enc(ygo.EncodeStateAsUpdateV2)
 	res.V1Bytes, res.V2Bytes = len(v1), len(v2)
-	span = 0
-	for i := 0; i < k; i++ {
+	results = nil
+	settle()
+
+	// parse: KParse fresh documents, each applying the bytes.
+	parse := func(f func(*ygo.Doc, []byte) error, b []byte) (float64, error) {
+		docs := make([]*ygo.Doc, t.KParse)
 		start := time.Now()
-		d := ygo.NewDoc()
-		err := ygo.ApplyUpdate(d, v1)
-		span += time.Since(start)
-		if err != nil {
-			return err
+		for i := range docs {
+			docs[i] = ygo.NewDoc()
+			if err := f(docs[i], b); err != nil {
+				return 0, err
+			}
 		}
+		ns := float64(time.Since(start).Nanoseconds()) / float64(t.KParse)
+		docs = nil
+		settle()
+		return ns, nil
 	}
-	res.ParseV1Ns = float64(span.Nanoseconds()) / float64(k)
-	span = 0
-	for i := 0; i < k; i++ {
-		start := time.Now()
-		d := ygo.NewDoc()
-		err := ygo.ApplyUpdateV2(d, v2)
-		span += time.Since(start)
-		if err != nil {
-			return err
-		}
+	if res.ParseV1Ns, err = parse(ygo.ApplyUpdate, v1); err != nil {
+		return err
 	}
-	res.ParseV2Ns = float64(span.Nanoseconds()) / float64(k)
+	if res.ParseV2Ns, err = parse(ygo.ApplyUpdateV2, v2); err != nil {
+		return err
+	}
 	out, _ := json.Marshal(res)
 	fmt.Println(string(out))
 	return nil

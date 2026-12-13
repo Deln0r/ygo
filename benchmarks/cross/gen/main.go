@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"unicode/utf16"
 
 	"github.com/Deln0r/ygo/benchmarks/cross/tape"
 )
@@ -31,8 +32,14 @@ type builder struct {
 	t tape.Tape
 }
 
-func newTape(id, title string, k int, roots ...tape.Root) *builder {
-	return &builder{t: tape.Tape{Schema: tape.Schema, ID: id, Title: title, K: k, Roots: roots}}
+// sizes are the batch sizes of a tape: replays, encodings, parses (see
+// tape.Tape.KApply). From the Go benchmarks' times in BENCHMARKS.md, for a
+// batch of about 10 ms or more.
+type sizes struct{ apply, encode, parse int }
+
+func newTape(id, title string, k sizes, roots ...tape.Root) *builder {
+	return &builder{t: tape.Tape{Schema: tape.Schema, ID: id, Title: title,
+		KApply: k.apply, KEncode: k.encode, KParse: k.parse, Roots: roots}}
 }
 
 func text(name string) tape.Root  { return tape.Root{Name: name, Kind: "text"} }
@@ -161,7 +168,7 @@ func insertDelete(b *builder, d, count int, seed int64, ch string) {
 }
 
 // single is one document, client 1, one transaction.
-func single(id, title string, k int, root tape.Root, body func(b *builder, d int)) *tape.Tape {
+func single(id, title string, k sizes, root tape.Root, body func(b *builder, d int)) *tape.Tape {
 	b := newTape(id, title, k, root)
 	d := b.doc(1)
 	b.begin(d)
@@ -174,7 +181,7 @@ func single(id, title string, k int, root tape.Root, body func(b *builder, d int
 // twoPeers is ../../b2_test.go's buildTwoPeerMerged: A (client 1) and B
 // (client 2) edit in a transaction each, then B's full state goes to A and
 // the merged A's full state goes to B. Both peers are checked.
-func twoPeers(id, title string, k int, mutA, mutB func(b *builder, d int)) *tape.Tape {
+func twoPeers(id, title string, k sizes, mutA, mutB func(b *builder, d int)) *tape.Tape {
 	b := newTape(id, title, k, text("doc"))
 	a := b.doc(1)
 	p := b.doc(2)
@@ -191,7 +198,7 @@ func twoPeers(id, title string, k int, mutA, mutB func(b *builder, d int)) *tape
 }
 
 // manyClientsMap is ../../b3_test.go's buildManyClientsMap.
-func manyClientsMap(id, title string, k int, value func(i int) any) *tape.Tape {
+func manyClientsMap(id, title string, k sizes, value func(i int) any) *tape.Tape {
 	b := newTape(id, title, k, mapr("m"))
 	m := b.doc(1)
 	for i := 0; i < n3; i++ {
@@ -206,7 +213,7 @@ func manyClientsMap(id, title string, k int, value func(i int) any) *tape.Tape {
 }
 
 func b34() *tape.Tape {
-	b := newTape("B3.4", "489 clients insert into a shared Array", 1, array("a"))
+	b := newTape("B3.4", "489 clients insert into a shared Array", sizes{1, 300, 35}, array("a"))
 	r := rand.New(rand.NewSource(34))
 	m := b.doc(1)
 	for i := 0; i < n3; i++ {
@@ -228,6 +235,41 @@ func b34() *tape.Tape {
 	return &b.t
 }
 
+// unicodeOffsets is a check-only tape (not timed): inserts and deletes
+// around characters outside ASCII and outside the BMP, at UTF-16 indexes,
+// so a player that counts another unit (bytes, code points) fails the
+// check. The crdt-benchmarks workloads are ASCII. The expected text is
+// computed here on UTF-16 units.
+func unicodeOffsets() *tape.Tape {
+	b := newTape("U.1", "Unicode offsets (check only)", sizes{1, 1, 1}, text("doc"))
+	d := b.doc(7)
+	var units []uint16
+	ins := func(i int, s string) {
+		b.ins(d, "doc", uint64(i), s)
+		units = append(units[:i], append(utf16.Encode([]rune(s)), units[i:]...)...)
+	}
+	del := func(i, n int) {
+		b.del(d, "doc", uint64(i), uint64(n))
+		units = append(units[:i], units[i+n:]...)
+	}
+	b.begin(d)
+	ins(0, "héllo wörld")
+	ins(6, "👋🏽 ")
+	ins(0, "∑ ")
+	del(8, 2) // the 👋, a surrogate pair
+	ins(len(utf16.Encode([]rune("∑ héllo "))), "𝄞")
+	del(2, 1) // the h
+	ins(3, "ß")
+	b.commit(d)
+	b.begin(d)
+	del(0, 2)
+	ins(1, "日本")
+	b.commit(d)
+	b.t.Check, b.t.Result = []int{d}, d
+	b.t.Expect = map[string]any{"doc": string(utf16.Decode(units))}
+	return &b.t
+}
+
 type trace struct {
 	Edits     [][3]any `json:"edits"`
 	FinalText string   `json:"finalText"`
@@ -243,7 +285,11 @@ func b4(tr *trace, perEdit bool) *tape.Tape {
 		r := rand.New(rand.NewSource(4))
 		id, title, client = "B4x", "Real-world editing trace, a transaction per edit", uint64(r.Uint32()|1)
 	}
-	b := newTape(id, title, 1, text("text"))
+	k := sizes{1, 20, 3}
+	if perEdit {
+		k = sizes{1, 10, 2}
+	}
+	b := newTape(id, title, k, text("text"))
 	d := b.doc(client)
 	if !perEdit {
 		b.begin(d)
@@ -287,32 +333,32 @@ func main() {
 		return v
 	}
 	tapes := []*tape.Tape{
-		single("B1.1", "Append N chars", 5, text("doc"), func(b *builder, d int) { appendChars(b, d, n) }),
-		single("B1.2", "Insert an N-char string", 200, text("doc"), func(b *builder, d int) {
+		single("B1.1", "Append N chars", sizes{2, 2000, 1000}, text("doc"), func(b *builder, d int) { appendChars(b, d, n) }),
+		single("B1.2", "Insert an N-char string", sizes{1000, 10000, 1000}, text("doc"), func(b *builder, d int) {
 			b.ins(d, "doc", 0, randString(12, n))
 		}),
-		single("B1.3", "Prepend N chars", 20, text("doc"), func(b *builder, d int) { prependChars(b, d, n, "a") }),
-		single("B1.4", "Insert N chars at random positions", 5, text("doc"), func(b *builder, d int) { randomChars(b, d, n, 14, "a") }),
-		single("B1.5", "Insert N words at random positions", 2, text("doc"), func(b *builder, d int) { randomWords(b, d, n, 15) }),
-		single("B1.6", "Insert N chars, then delete all", 5, text("doc"), func(b *builder, d int) {
+		single("B1.3", "Prepend N chars", sizes{20, 100, 10}, text("doc"), func(b *builder, d int) { prependChars(b, d, n, "a") }),
+		single("B1.4", "Insert N chars at random positions", sizes{3, 80, 4}, text("doc"), func(b *builder, d int) { randomChars(b, d, n, 14, "a") }),
+		single("B1.5", "Insert N words at random positions", sizes{1, 30, 3}, text("doc"), func(b *builder, d int) { randomWords(b, d, n, 15) }),
+		single("B1.6", "Insert N chars, then delete all", sizes{3, 10000, 2000}, text("doc"), func(b *builder, d int) {
 			appendChars(b, d, n)
 			b.del(d, "doc", 0, n)
 		}),
-		single("B1.7", "Insert and delete at random", 5, text("doc"), func(b *builder, d int) { insertDelete(b, d, n, 17, "a") }),
-		single("B1.8", "Append N numbers", 10, array("doc"), func(b *builder, d int) {
+		single("B1.7", "Insert and delete at random", sizes{3, 80, 5}, text("doc"), func(b *builder, d int) { insertDelete(b, d, n, 17, "a") }),
+		single("B1.8", "Append N numbers", sizes{4, 300, 100}, array("doc"), func(b *builder, d int) {
 			for j := 0; j < n; j++ {
 				b.push(d, "doc", j)
 			}
 		}),
-		single("B1.9", "Insert an array of N numbers", 200, array("doc"), func(b *builder, d int) {
+		single("B1.9", "Insert an array of N numbers", sizes{250, 300, 150}, array("doc"), func(b *builder, d int) {
 			b.ains(d, "doc", 0, nums(n)...)
 		}),
-		single("B1.10", "Prepend N numbers", 20, array("doc"), func(b *builder, d int) {
+		single("B1.10", "Prepend N numbers", sizes{12, 70, 10}, array("doc"), func(b *builder, d int) {
 			for j := 0; j < n; j++ {
 				b.ains(d, "doc", 0, j)
 			}
 		}),
-		single("B1.11", "Insert N numbers at random positions", 5, array("doc"), func(b *builder, d int) {
+		single("B1.11", "Insert N numbers at random positions", sizes{3, 70, 4}, array("doc"), func(b *builder, d int) {
 			r := rand.New(rand.NewSource(111))
 			for j := 0; j < n; j++ {
 				idx := uint64(0)
@@ -322,22 +368,23 @@ func main() {
 				b.ains(d, "doc", idx, j)
 			}
 		}),
-		twoPeers("B2.1", "Concurrently insert at index 0", 1,
+		twoPeers("B2.1", "Concurrently insert at index 0", sizes{1, 50, 10},
 			func(b *builder, d int) { prependChars(b, d, n2, "a") },
 			func(b *builder, d int) { prependChars(b, d, n2, "b") }),
-		twoPeers("B2.2", "Concurrently insert at random positions", 2,
+		twoPeers("B2.2", "Concurrently insert at random positions", sizes{1, 50, 4},
 			func(b *builder, d int) { randomChars(b, d, n2, 221, "a") },
 			func(b *builder, d int) { randomChars(b, d, n2, 222, "b") }),
-		twoPeers("B2.3", "Concurrently insert words at random positions", 2,
+		twoPeers("B2.3", "Concurrently insert words at random positions", sizes{1, 30, 3},
 			func(b *builder, d int) { randomWords(b, d, n2, 231) },
 			func(b *builder, d int) { randomWords(b, d, n2, 232) }),
-		twoPeers("B2.4", "Concurrently insert and delete", 5,
+		twoPeers("B2.4", "Concurrently insert and delete", sizes{2, 80, 6},
 			func(b *builder, d int) { insertDelete(b, d, n2, 241, "a") },
 			func(b *builder, d int) { insertDelete(b, d, n2, 242, "b") }),
-		manyClientsMap("B3.1", "489 clients set a number in a shared Map", 5, func(i int) any { return i }),
-		manyClientsMap("B3.2", "489 clients set an object in a shared Map", 5, func(int) any { return map[string]any{"a": 1, "b": "x"} }),
-		manyClientsMap("B3.3", "489 clients set a string in a shared Map", 5, func(i int) any { return "val-" + strconv.Itoa(i) }),
+		manyClientsMap("B3.1", "489 clients set a number in a shared Map", sizes{2, 300, 30}, func(i int) any { return i }),
+		manyClientsMap("B3.2", "489 clients set an object in a shared Map", sizes{2, 300, 20}, func(int) any { return map[string]any{"a": 1, "b": "x"} }),
+		manyClientsMap("B3.3", "489 clients set a string in a shared Map", sizes{2, 300, 30}, func(i int) any { return "val-" + strconv.Itoa(i) }),
 		b34(),
+		unicodeOffsets(),
 	}
 	if len(os.Args) > 2 {
 		raw, err := os.ReadFile(os.Args[2])
