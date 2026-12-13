@@ -1,18 +1,39 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    # Every module: the core, the SQLite store and its users (nested since
-    # 1.47.0), the NATS and Matrix adapters.
+    # The core and the released nested modules: the SQLite store, the mobile
+    # binding, the commands, the NATS and Matrix adapters. Their requirement
+    # of ygo itself is moved by the release process (a nested module's
+    # minimum stays as low as it works; gomobile and the commands pin the
+    # core they are released with), so Dependabot leaves it alone.
     directories:
       - "/"
       - "/persist/sqlite"
       - "/gomobile"
       - "/cmd/yserve"
       - "/cmd/ygo-server"
-      - "/examples/collab-server"
-      - "/examples/offline-first"
       - "/server/backplane/nats"
       - "/integration/matrix"
+    ignore:
+      - dependency-name: "github.com/Deln0r/ygo"
+      - dependency-name: "github.com/Deln0r/ygo/*"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+      include: scope
+    labels:
+      - dependencies
+      - go
+
+  - package-ecosystem: gomod
+    # The examples follow the latest release of ygo, so a new release opens
+    # a pull request here.
+    directories:
+      - "/examples/collab-server"
+      - "/examples/offline-first"
     schedule:
       interval: weekly
       day: monday

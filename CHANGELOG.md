@@ -21,7 +21,13 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators take lib0 0.2.120 (fixtures unchanged). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
+
 ### Infrastructure
+
+- **Dependabot leaves ygo's own modules alone in the released modules.** The release process moves a nested module's requirement of the core (a library keeps the lowest core it works with; gomobile and the commands pin the core they are released with), so the weekly pull requests bumping it, which went stale, stop. The examples still follow the latest release.
 
 - **gomobile: iOS in CI.** A job on macOS 26 binds the package for device and simulator, links the Swift tests in `gomobile/swift` for a device and runs them on an iOS simulator: text, map, XML and subdocument listeners, client IDs, errors thrown to Swift, edits from several threads. It fails unless every test in the Swift sources ran and passed (read from the result bundle). `gomobile/swift/check.sh` runs the same by hand without changing the checkout.
 
