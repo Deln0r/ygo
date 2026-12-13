@@ -1,5 +1,5 @@
 {
- "generator": "gen-attribution.mjs (yjs 14.0.0-16, lib0 0.2.119)",
+ "generator": "gen-attribution.mjs (yjs 14.0.0-16, lib0 0.2.120)",
  "scripts": [
   {
    "name": "IdSet: out of order, overlapping, touching, zero-length add",

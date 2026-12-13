@@ -23,7 +23,7 @@ listed in the core's entries.
 
 ### Changed
 
-- **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators take lib0 0.2.120 (fixtures unchanged). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
+- **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators and the differential fuzzer's oracle take lib0 0.2.120 (the fixtures' bytes are unchanged; their generator labels name the new version). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
 
 ### Infrastructure
 

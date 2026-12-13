@@ -1,6 +1,6 @@
 // Generates testdata/invalid-utf8-fixtures.json - wire bytes that hold a
 // string with invalid UTF-8 at each place a string can sit, and the fact that
-// yjs@13.6.33 / lib0@0.2.119 / y-protocols@1.0.7 reject them.
+// yjs@13.6.33 / lib0@0.2.120 / y-protocols@1.0.7 reject them.
 //
 // lib0 reads every string with TextDecoder('utf-8', {fatal: true}), so one
 // invalid byte makes the whole update (or awareness message, or relative
@@ -156,6 +156,6 @@ for (const [site, build] of Object.entries(sites)) {
 
 writeFileSync(
   outPath,
-  JSON.stringify({ generator: "gen-invalid-utf8.mjs (yjs@13.6.33, lib0@0.2.119, y-protocols@1.0.7)", cases }, null, 2) + "\n",
+  JSON.stringify({ generator: "gen-invalid-utf8.mjs (yjs@13.6.33, lib0@0.2.120, y-protocols@1.0.7)", cases }, null, 2) + "\n",
 );
 console.log(`wrote ${cases.length} cases to ${outPath}`);
