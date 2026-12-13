@@ -11,14 +11,19 @@
 // Run: node fetch-b4-trace.mjs
 
 import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outPath = resolve(here, "..", "b4-trace.json");
 
-const url =
-  "https://raw.githubusercontent.com/dmonad/crdt-benchmarks/master/js-lib/b4-editing-trace.js";
+// Pinned: the last commit that changed the trace (29 Sep 2021) and the
+// file's SHA-256, so every run (the Go benchmark, the yrs comparison in
+// benchmarks/cross) reads the same edits.
+const commit = "79fae67265aa1b9f4e79ad88ff9548d69d03e326";
+const sha256 = "48d4cd40ad8788a60a6c63f7a0337504958b753bd0fe1ef5a254715960c37c50";
+const url = `https://raw.githubusercontent.com/dmonad/crdt-benchmarks/${commit}/js-lib/b4-editing-trace.js`;
 
 console.error(`fetching ${url} ...`);
 const res = await fetch(url);
@@ -27,6 +32,11 @@ if (!res.ok) {
   process.exit(1);
 }
 const src = await res.text();
+const got = createHash("sha256").update(src).digest("hex");
+if (got !== sha256) {
+  console.error(`trace SHA-256 ${got}, want ${sha256}`);
+  process.exit(1);
+}
 
 // The upstream file is a small ES module with two named exports:
 //   export const edits = [[position, deleteCount, insertContent], ...]

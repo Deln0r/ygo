@@ -23,6 +23,9 @@ package benchmarks
 
 import (
 	"math/rand"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -53,7 +56,26 @@ func reportSize(b *testing.B, d *ygo.Doc) {
 	v2 := ygo.EncodeStateAsUpdateV2(d)
 	b.ReportMetric(float64(len(v1)), "docBytesV1")
 	b.ReportMetric(float64(len(v2)), "docBytesV2")
+	// YGO_BENCH_DUMP=dir writes the built document's V1 as dir/<ID>.v1
+	// (B1.4.v1, ...): cross/run.py's control compares it with what the
+	// tape of the same ID replays to.
+	if dir := os.Getenv("YGO_BENCH_DUMP"); dir != "" {
+		if m := benchID.FindStringSubmatch(b.Name()); m != nil {
+			id := m[1]
+			if m[2] != "" {
+				id += "." + m[2]
+			}
+			if err := os.WriteFile(filepath.Join(dir, id+".v1"), v1, 0o644); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
 }
+
+// benchID reads the workload ID from a benchmark's name:
+// BenchmarkB1_4_InsertRandomText/ops is B1.4, BenchmarkB4_RealWorldTrace
+// is B4.
+var benchID = regexp.MustCompile(`^Benchmark(B\d)(?:_(\d+))?_[A-Z][A-Za-z0-9]*/ops$`)
 
 // benchEncodeV1 / benchEncodeV2 / benchParseV1 / benchParseV2 are
 // the four canonical wire-format sub-benchmarks. Each takes a

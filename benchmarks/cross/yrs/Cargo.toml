@@ -1,0 +1,16 @@
+# The yrs player of the cross-implementation benchmark (BENCHMARKS.md,
+# "Same-machine comparison with yrs"); ../player is the ygo one.
+[package]
+name = "yrs-player"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+yrs = "=0.28.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+# Cargo's release defaults; nothing tuned for the benchmark.

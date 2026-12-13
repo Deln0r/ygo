@@ -52,3 +52,7 @@ testdata/b4-trace.json
 # go build ./cmd/... at the repo root drops binaries here
 /gen-go-fixtures
 testdata/e2e/node_modules/
+
+# benchmarks/cross: tapes, players and results are built by run.py.
+benchmarks/cross/out/
+benchmarks/cross/yrs/target/
