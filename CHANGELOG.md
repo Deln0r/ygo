@@ -21,7 +21,13 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **ygo against native yrs on the same machine** ([`benchmarks/cross`](benchmarks/cross)): the crdt-benchmarks workloads B1-B4, written as tapes of the operations the Go benchmarks make (same seeds, client IDs and exchanges; byte-identical documents), replayed by a ygo player and a yrs 0.28.2 player. `run.py check` requires both to reach the same canonical documents and each to reach them from the other's V1, V2 and emitted updates (a Unicode tape covers UTF-16 offsets); `run.py bench` times 20 alternating pairs per workload in calibrated batches of at least 10 ms. Results in BENCHMARKS.md: ygo is faster where a transaction carries many edits (B4 in one transaction 0.91 s against 52 s; per edit 0.61 s against 3.66 s) and slower on B1.9, B3, V2 encoding and parsing (1 to 8 times); the gaps are in docs/tech-debt.md.
+
 ### Changed
+
+- **The B4 trace is pinned**: `testdata/gen/fetch-b4-trace.mjs` downloads crdt-benchmarks at commit 79fae67 and checks the file's SHA-256 (it read the mutable default branch).
 
 - **coder/websocket 1.8.16 in the modules that need Go 1.26** (yserve and gomobile; Dependabot #36, #37), **modernc.org/sqlite 1.64.0** in persist/sqlite (#38), **prosemirror-view 1.44.3** in the fixture generators (#39; fixtures unchanged). The core stays on coder/websocket 1.8.15 (#35 not taken): 1.8.16 declares Go 1.26 and the core builds with Go 1.23 (docs/tech-debt.md). The core's server, client and protocol tests pass against 1.8.16, which the Go 1.26 modules now build it with.
 - **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators and the differential fuzzer's oracle take lib0 0.2.120 (the fixtures' bytes are unchanged; their generator labels name the new version). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
@@ -32,6 +38,7 @@ listed in the core's entries.
 
 ### Infrastructure
 
+- **CI checks ygo against yrs** (job `cross-yrs`): every workload replayed in both engines must reach the same documents. No timing in CI.
 - **The mobile CI jobs tidy the binding module before they bind it.** They point gomobile at the checkout's core and persist/sqlite; when the checkout's persist/sqlite needs newer modules than gomobile/go.sum lists (modernc.org/sqlite 1.64.0 here), the Android job's bindings test failed on a missing go.sum entry. Both jobs (and `gomobile/swift/check.sh`) run `go mod tidy` after the replace directives.
 - **Dependabot leaves ygo's own modules alone in the released modules.** The release process moves a nested module's requirement of the core (a library keeps the lowest core it works with; gomobile and the commands pin the core they are released with), so the weekly pull requests bumping it, which went stale, stop. The examples still follow the latest release.
 

@@ -872,12 +872,21 @@
 - **Why deferred:** Any TLV was scoped to scalars in the MVP — see "Any type is a placeholder" entry above. Closing this unblocks B3.2 (and unlocks objects-as-values for adopters using Map for JSON-shaped configuration).
 - **When to address:** with the broader Any TLV variant work. Implementation: extend `internal/encoding/any_codec.go` to handle the upstream lib0 Any tag set (tags 116-127 covering array / object / undefined / float32 / bigint / buffer).
 
-### Cross-implementation benchmark harness (vs yrs / yjs, automated)
+### Cross-implementation benchmark harness (vs yrs) (resolved)
 
-- **Where:** missing; tracked here so DESIGN.md's "within 2× of yrs" target stays explicit.
-- **What:** [BENCHMARKS.md](/BENCHMARKS.md) "Comparison with yjs / ywasm" section now informally compares ygo's measured numbers against `dmonad/crdt-benchmarks` published yjs/ywasm numbers, with explicit hardware/runtime caveats. That gets us to "qualitatively comparable" but not "definitively prove within 2× under identical conditions". A proper harness would run ygo + native yrs (not ywasm) + yjs through a single comparison runner on the same hardware and produce a comparison table.
-- **Why deferred:** upstream `dmonad/crdt-benchmarks` JS runner shells out to native modules; integrating ygo would need a Go-side adapter producing the same JSON output the JS aggregator consumes. Native yrs needs the rust toolchain present; CI overhead non-trivial. Marginal value over the informal comparison.
-- **When to address:** opportunistic; current absolute numbers + qualitative comparison are sufficient for grant applications and project positioning. Re-prioritise if a reviewer / adopter specifically asks "show me side-by-side on identical hardware".
+- **Resolved by:** [`benchmarks/cross`](/benchmarks/cross): the B1-B4 workloads as tapes both engines replay (ygo and yrs 0.28.2), a correctness check in CI (job `cross-yrs`: the same canonical documents, each engine reaching them from the other's V1, V2 and updates) and a timed run (`run.py bench`); results in BENCHMARKS.md, "Same-machine comparison with yrs".
+- **Remaining:** yjs is not a player of the harness (its B4 numbers are measured separately, above that section). Results are from one machine.
+
+### Slower than yrs: where (13 Dec 2026)
+
+- **Where:** BENCHMARKS.md, "Same-machine comparison with yrs" (ygo 8daf4c2, yrs 0.28.2, Apple M3).
+- **What:** against DESIGN.md's goal of 2x:
+  - B1.9, one insertion of 6,000 numbers into an array: 7.7 times (0.12 ms against 0.015 ms);
+  - B3.1-B3.3, 489 documents each setting a key and sending their state to one: about 8 times (8 ms against 1 ms); B3.4: 2.5 times; encoding those documents: about 5 times;
+  - V2 encoding: up to 3.1 times (B1.3, B2.1), over 2 on about half the workloads;
+  - parsing: 1.0 to 3.1 times, over 2 on about half the workloads;
+  - prepends (B1.3, B1.10, B2.1): 1.4 to 1.7 times.
+- **When to address:** as performance work; the harness measures any change (`python3 benchmarks/cross/run.py bench B3.1`). Not profiled yet.
 
 ## Client / mobile / server layers (added 2026-06-12 sprint)
 

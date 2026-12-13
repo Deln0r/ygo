@@ -231,7 +231,8 @@ type result struct {
 	UpdateBytes int     `json:"update_bytes"`
 }
 
-// settle collects what earlier batches left, outside every timed batch:
+// settle collects what earlier batches left (dead once their last use
+// is past), outside every timed batch:
 // the yrs player drops it there too, so neither engine's later batch pays
 // for an earlier one's garbage. What a batch allocates itself stays its
 // cost (Go's GC during the batch, yrs's allocator).
@@ -270,7 +271,6 @@ func run(path string) error {
 	}
 	_ = ygo.ApplyUpdate(ygo.NewDoc(), ygo.EncodeStateAsUpdate(warm[t.Result].doc))
 	_ = ygo.ApplyUpdateV2(ygo.NewDoc(), ygo.EncodeStateAsUpdateV2(warm[t.Result].doc))
-	warm = nil
 	settle()
 
 	// apply: KApply replays, every replica kept until the batch ends.
@@ -290,7 +290,6 @@ func run(path string) error {
 	for i, docs := range batches {
 		results[i] = docs[t.Result].doc
 	}
-	batches = nil
 	settle()
 
 	// encode: KEncode encodings cycling through the replayed documents:
@@ -304,7 +303,6 @@ func run(path string) error {
 		}
 		ns := float64(time.Since(start).Nanoseconds()) / float64(t.KEncode)
 		first := out[0]
-		out = nil
 		settle()
 		return ns, first
 	}
@@ -326,7 +324,6 @@ func run(path string) error {
 			}
 		}
 		ns := float64(time.Since(start).Nanoseconds()) / float64(t.KParse)
-		docs = nil
 		settle()
 		return ns, nil
 	}

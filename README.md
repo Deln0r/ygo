@@ -260,7 +260,7 @@ defer unsub()
 2. **Idiomatic Go API.** Callbacks for events, explicit transactions, `error` returns.
 3. **Pure Go.** No CGO. `gomobile bind` works for iOS and Android.
 4. **Pluggable persistence** with `modernc.org/sqlite` reference implementation.
-5. **Performance within 2× of [yrs](https://github.com/y-crdt/y-crdt)** on `dmonad/crdt-benchmarks` B1-B4. Not verified: no run against native yrs exists. On B4, ygo takes 0.7 times yjs's time with all edits in one transaction and with a transaction per edit, on the same machine. See [Benchmarks](#benchmarks).
+5. **Performance within 2× of [yrs](https://github.com/y-crdt/y-crdt)** on `dmonad/crdt-benchmarks` B1-B4. Measured against yrs 0.28.2 on one machine, both engines replaying the same operations: editing is within 2× except B1.9 (one insertion of 6,000 numbers, 7.7 times) and B3 (489 documents each sending their change to another, 2.5 to 8 times), and on the B4 trace ygo is 57 times faster in one transaction and 6 times with a transaction per edit; encoding and parsing take 1 to 3 times yrs's time (encoding B3's documents, about 5), over 2 on about half the workloads. On B4, ygo takes 0.7 times yjs's time. See [Benchmarks](#benchmarks).
 
 ## Non-goals
 
@@ -316,7 +316,7 @@ See [BENCHMARKS.md](BENCHMARKS.md) for the full table and a same-machine compari
 - **All edits in one transaction** take 0.7 times yjs's time. **A transaction per edit** with a random client ID and an update handler, which is closer to real use, takes 0.70-0.73 s against 1.02-1.09 s (since 1.49.0; it took 2.1 s).
 - **Document sizes match yjs**, with a random client ID too: both draw 32-bit IDs, and the V1 document takes 311 KB and the V2 160 KB in both.
 
-No head-to-head run against native yrs exists.
+Against native yrs 0.28.2 on the same machine, both replaying the same operations and reaching the same documents (checked in CI): B4 in one transaction takes ygo 0.91 s against yrs's 52 s, and with a transaction per edit 0.61 s against 3.66 s; the per-workload table, including where ygo is slower, is in [BENCHMARKS.md](BENCHMARKS.md#same-machine-comparison-with-yrs).
 
 ## Roadmap
 
