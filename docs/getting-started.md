@@ -199,7 +199,8 @@ A **state vector** lists, for every client that wrote to a document, the
 clock up to which the replica has its insertions (each insertion moves
 its writer's clock on by its length). A replica that was away sends its
 state vector; `EncodeDiff` answers with the insertions written after
-those clocks, plus the document's deletions, which carry no clock:
+those clocks, plus all of the document's deletions (a deletion does not
+move the state vector, so the whole delete set goes along):
 
 ```go
 package main

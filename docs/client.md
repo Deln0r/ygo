@@ -158,10 +158,12 @@ drops a peer it has not heard from for `PeerTimeout`.
 
 The client reconnects after a jittered wait (half the current backoff
 plus a random part of the other half) that grows from `MinBackoff` to
-`MaxBackoff` (250 ms and 10 s by default). After a denied token or a
-failing `TokenFunc` it waits at least 30 seconds (or `MaxBackoff`, if
-longer), so it does not run the server's `onAuthenticate` at the
-reconnect rate. A connection that died without
+`MaxBackoff` (250 ms and 10 s by default). After a denied token, or a
+`TokenFunc` that fails when a new connection authenticates, it waits at
+least 30 seconds (or `MaxBackoff`, if longer), so it does not run the
+server's `onAuthenticate` at the reconnect rate; a refresh the server
+asks for that fails is reported (`OnError`, or the logger) and the
+connection stays. A connection that died without
 closing (a phone that changed networks, a NAT that dropped the mapping, a
 server that hangs) is noticed by the liveness check: after
 `LivenessTimeout` (30 seconds by default, as y-websocket) with nothing

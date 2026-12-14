@@ -19,9 +19,11 @@ ClearDocument(ctx, docName)         remove docName's log
 Close()                             release the store
 ```
 
-The bytes are opaque to the store: what goes in through `StoreUpdate`
-comes out of `GetUpdates` unchanged, and the store never decodes them
-(V1 updates today). `Flush` is atomic: a reader sees the old log or the
+The bytes are opaque to the store's log: what goes in through
+`StoreUpdate` comes out of `GetUpdates` unchanged, and appending and
+reading never decode them (V1 updates today). Compaction does: `Flush`
+replays the log into one update (the SQLite store through
+`persist.MergeUpdates`). `Flush` is atomic: a reader sees the old log or the
 compacted update, never a mix, and nothing is lost. A store must be safe
 for concurrent use. The full method contracts are in the package
 documentation.
