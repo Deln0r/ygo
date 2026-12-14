@@ -1,6 +1,8 @@
 package types
 
 import (
+	"unicode/utf8"
+
 	"github.com/Deln0r/ygo/internal/anyval"
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
@@ -60,7 +62,7 @@ func (a *Array) Push(txn *doc.TransactionMut, values ...any) {
 	if len(values) == 0 {
 		return
 	}
-	mustWritableValues("Array.Push", values)
+	shape := checkValues("Array.Push", values)
 	last, _ := startFromMarker(a.branch, a.Len())
 	if last == nil {
 		last = a.branch.Start
@@ -68,7 +70,7 @@ func (a *Array) Push(txn *doc.TransactionMut, values ...any) {
 	for last != nil && last.Right != nil {
 		last = last.Right
 	}
-	a.insertBetween(txn, a.Len(), last, nil, values)
+	a.insertBetween(txn, a.Len(), last, nil, values, shape)
 }
 
 // InsertRange inserts every value at idx in order, as yjs
@@ -87,10 +89,10 @@ func (a *Array) InsertRange(txn *doc.TransactionMut, idx uint64, values []any) {
 	if len(values) == 0 {
 		return
 	}
-	mustWritableValues("Array.InsertRange", values)
+	shape := checkValues("Array.InsertRange", values)
 
 	left, right := findInsertPosition(a.branch, txn, idx)
-	a.insertBetween(txn, idx, left, right, values)
+	a.insertBetween(txn, idx, left, right, values, shape)
 }
 
 // validValues returns values with anyval.Valid applied to each, copying the
@@ -111,44 +113,77 @@ func validValues(values []any) []any {
 	return out
 }
 
-// mustWritableValues is mustWritable for each of values, all of them
-// checked before the caller changes anything.
-func mustWritableValues(op string, values []any) {
+// valuesShape is what checkValues found in the values to insert.
+type valuesShape struct {
+	bytes bool // some value is a []byte, packed in a ContentBinary item of its own
+	fix   bool // anyval.Valid changes some value
+}
+
+// checkValues is mustWritable for each of values, in order, all of them
+// checked before the caller changes anything, and in the same pass notes
+// what the insert needs to know, so it does not walk the values again.
+// A scalar the Any encoder writes as it is takes the switch alone: it can
+// neither fail the check nor need a fix, except a string that is not
+// valid UTF-8 (TestCheckValuesScalars keeps the list in step with
+// anyval.CheckWritable and anyval.NeedsFix).
+func checkValues(op string, values []any) (shape valuesShape) {
 	for _, v := range values {
+		switch x := v.(type) {
+		case nil, bool, int, int32, int64, float32, float64, block.Undefined, block.BigInt:
+			continue
+		case string:
+			if !utf8.ValidString(x) {
+				shape.fix = true
+			}
+			continue
+		case []byte:
+			shape.bytes = true
+			continue
+		}
 		mustWritable(op, v)
+		if !shape.fix && anyval.NeedsFix(v) {
+			shape.fix = true
+		}
 	}
+	return shape
 }
 
 // insertBetween integrates values between left and right, at user index
 // idx (for the search markers), as yjs typeListInsertGenericsAfter does:
 // each run of values that are not []byte in one ContentAny item, each
 // []byte in a ContentBinary item, every item after the one before it. An
-// idx past the end is recorded as Len, where the items land.
-func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *block.Item, values []any) {
+// idx past the end is recorded as Len, where the items land. shape is
+// checkValues' report on values.
+func (a *Array) insertBetween(txn *doc.TransactionMut, idx uint64, left, right *block.Item, values []any, shape valuesShape) {
 	idx = min(idx, a.Len())
 	start := 0
-	for i, v := range values {
-		b, ok := v.([]byte)
-		if !ok {
-			continue
+	if shape.bytes {
+		for i, v := range values {
+			b, ok := v.([]byte)
+			if !ok {
+				continue
+			}
+			if start < i {
+				left = a.insertItem(txn, idx, left, right, anyContent(values[start:i], shape.fix))
+				idx += uint64(i - start)
+			}
+			left = a.insertItem(txn, idx, left, right, valueContent(b))
+			idx++
+			start = i + 1
 		}
-		if start < i {
-			left = a.insertItem(txn, idx, left, right, anyContent(values[start:i]))
-			idx += uint64(i - start)
-		}
-		left = a.insertItem(txn, idx, left, right, valueContent(b))
-		idx++
-		start = i + 1
 	}
 	if start < len(values) {
-		a.insertItem(txn, idx, left, right, anyContent(values[start:]))
+		a.insertItem(txn, idx, left, right, anyContent(values[start:], shape.fix))
 	}
 }
 
 // anyContent packs values into one ContentAny, anyval.Valid applied to
-// each (the caller's slice is not modified).
-func anyContent(values []any) block.Content {
-	values = validValues(values)
+// each when fix says some value needs it (the caller's slice is not
+// modified).
+func anyContent(values []any, fix bool) block.Content {
+	if fix {
+		values = validValues(values)
+	}
 	anys := make([]block.Any, len(values))
 	copy(anys, values)
 	return block.Content{Kind: block.KindAny, Anys: anys}

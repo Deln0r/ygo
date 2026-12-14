@@ -20,42 +20,45 @@ var ErrUnsupported = errors.New("unsupported value")
 // would not read back; a value that refers back to itself fails here
 // too). The error names the first value that is not.
 func CheckWritable(v any) error {
-	bad, deep := firstUnwritable(v, 0)
+	bad, found, deep := firstUnwritable(v, 0)
 	switch {
 	case deep:
 		return fmt.Errorf("%w: a container nested %d levels deep, or one referring back to itself", ErrUnsupported, MaxNesting)
-	case bad != nil:
-		return fmt.Errorf("%w: %T (supported: nil, Undefined, BigInt, bool, string, int, int32, int64, float32, float64, []byte, []any, map[string]any)", ErrUnsupported, *bad)
+	case found:
+		return fmt.Errorf("%w: %T (supported: nil, Undefined, BigInt, bool, string, int, int32, int64, float32, float64, []byte, []any, map[string]any)", ErrUnsupported, bad)
 	}
 	return nil
 }
 
 // firstUnwritable returns the first value under v the Any encoder cannot
-// write, or deep when the walk passes MaxNesting levels.
-func firstUnwritable(v any, depth int) (bad *any, deep bool) {
+// write (found), or deep when the walk passes MaxNesting levels. It returns
+// the value itself, not a pointer to its parameter: a pointer would move
+// the parameter to the heap on every call, an allocation per checked
+// value (6000 for one InsertRange of 6000 numbers).
+func firstUnwritable(v any, depth int) (bad any, found, deep bool) {
 	switch x := v.(type) {
 	case nil, bool, string, []byte, int, int32, int64, float32, float64, block.Undefined, block.BigInt:
-		return nil, false
+		return nil, false, false
 	case []any:
 		if depth >= MaxNesting {
-			return nil, true
+			return nil, false, true
 		}
 		for _, el := range x {
-			if bad, deep := firstUnwritable(el, depth+1); bad != nil || deep {
-				return bad, deep
+			if bad, found, deep := firstUnwritable(el, depth+1); found || deep {
+				return bad, found, deep
 			}
 		}
-		return nil, false
+		return nil, false, false
 	case map[string]any:
 		if depth >= MaxNesting {
-			return nil, true
+			return nil, false, true
 		}
 		for _, el := range x {
-			if bad, deep := firstUnwritable(el, depth+1); bad != nil || deep {
-				return bad, deep
+			if bad, found, deep := firstUnwritable(el, depth+1); found || deep {
+				return bad, found, deep
 			}
 		}
-		return nil, false
+		return nil, false, false
 	}
-	return &v, false
+	return v, true, false
 }
