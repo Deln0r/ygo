@@ -863,6 +863,12 @@
   2. Root `Makefile` exposes `make check` (gofmt + vet + test + lint) and `make lint-install` (`go install ...@v1.64.8`) for the matching local linter.
 - **Remaining:** add a `pre-push` hook installer once collaborators arrive. Tracked separately if needed.
 
+### TestClient_SlowUploadNotCut has a thin margin on a loaded runner (14 Dec 2026)
+
+- **Where:** `client/liveness_test.go` `TestClient_SlowUploadNotCut`.
+- **What:** the test uploads 8 MiB through a proxy at 2 MiB/s with a 3-second `LivenessTimeout`. Once the client has handed the last piece to the kernel, nothing counts as progress until the socket's buffer has drained through the proxy and a pong comes back; on Linux that buffer can hold a few MiB, so the drain alone can take most of the 3 seconds. On 14 Dec it dropped the connection once in CI (the Go 1.23 leg, `-race`, the whole module's tests running beside it; 10.1 s) and passed on the rerun. It passed 8 of 8 in a Linux container limited to 2 CPUs with `-race`, at the commit and at the one before (6.0-6.2 s each), and 6 of 6 on macOS under load: a timing margin, not a change in the client. The default timeout, 30 seconds, leaves the same drain plenty of room.
+- **When to address:** if it fails again: count the kernel's send buffer as pending progress, or give the test a timeout above the drain time of a full buffer at the proxy's rate.
+
 ## Benchmarks
 
 ### B3.2 (Many clients set Object in shared Map) currently skipped
