@@ -122,7 +122,7 @@ Reference impl: `pkg/store/sqlite` using `modernc.org/sqlite`.
 - No `interface{}`/`any` in hot paths. Tagged-union struct with `Kind` field.
 - Varint encode/decode: `[]byte` only, no `io.Reader`/`io.Writer`.
 - Single `sync.RWMutex` per Doc.
-- Goal: within 2x of yrs on `dmonad/crdt-benchmarks` B1-B4 by v1.0. Measured (BENCHMARKS.md, "Same-machine comparison with yrs", 13 Dec 2026): met for editing except B1.9 and B3; V2 encoding and parsing over 2x on about half the workloads.
+- Goal: within 2x of yrs on `dmonad/crdt-benchmarks` B1-B4 by v1.0. Measured (BENCHMARKS.md, "Same-machine comparison with yrs", 14 Dec 2026): met for editing except B3 (about 2.1x) and for V1 encoding except B3.2; V2 encoding and parsing over 2x on about half the workloads.
 
 ## Module layout
 

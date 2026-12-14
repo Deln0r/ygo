@@ -203,8 +203,8 @@ For native yrs, see the next section.
 ## Same-machine comparison with yrs
 
 ygo against [yrs](https://github.com/y-crdt/y-crdt) 0.28.2, the Rust
-implementation of Yjs, on one Apple M3, 13 Dec 2026: Go 1.26.3,
-rustc 1.95.0 with Cargo's release defaults, ygo at 8daf4c2.
+implementation of Yjs, on one Apple M3, 14 Dec 2026: Go 1.26.3,
+rustc 1.95.0 with Cargo's release defaults, ygo at 540d821.
 
 [`benchmarks/cross`](benchmarks/cross) replays the same operations in
 both engines. A generator writes each workload as the Go benchmarks above
@@ -224,51 +224,53 @@ at going first. A value is the mean over a timed batch of at least 10 ms
 The ratio is ygo's time over yrs's, the median of the per-pair ratios:
 below 1, ygo is faster. `encode` repeats a full-state encoding of the
 replayed documents; neither engine caches one. A `~` marks a spread
-(IQR / median) over 10% for one engine. A first run, at a higher load
-average, gave every ratio within 10% of these. The reports with 95%
-intervals and every sample are in
-[benchmarks/cross/results](benchmarks/cross/results/).
+(IQR / median) over 10% for one engine. The reports with 95% intervals
+and every sample are in
+[benchmarks/cross/results](benchmarks/cross/results/), with those of 13
+Dec (ygo 8daf4c2), before the B1.9 and B3 changes.
 
 | ID    | apply ygo (ms) | apply yrs (ms) | apply | enc V1 | enc V2 | parse V1 | parse V2 |
 |-------|---------------:|---------------:|------:|-------:|-------:|---------:|---------:|
-| B1.1  |           5.18 |           39.1 |  0.13 |   0.24 |   0.78 |     1.34 |     1.04 |
-| B1.2  |         0.0047 |         0.0043 |  1.10 |   0.28 |   0.77 |     1.33 |     1.04 |
-| B1.3  |           0.85 |           0.58 |  1.47 |   1.82 |   3.08 |     2.19 |     2.42 |
-| B1.4~ |           4.84 |           47.1 |  0.10 |   1.55 |   2.65 |     1.87 |     1.97 |
-| B1.5~ |           14.2 |          100.6 |  0.14 |   1.21 |   2.11 |     1.75 |     1.83 |
-| B1.6  |           4.42 |           39.8 |  0.11 |   1.88 |   1.57 |     2.63 |     3.14 |
-| B1.7  |           4.26 |           31.5 |  0.13 |   1.68 |   1.96 |     2.31 |     2.43 |
-| B1.8  |           3.37 |           86.7 |  0.04 |   0.97 |   1.02 |     2.85 |     3.02 |
-| B1.9  |           0.12 |          0.015 |  7.71 |   0.89 |   0.95 |     2.70 |     3.01 |
-| B1.10 |           1.10 |           0.66 |  1.68 |   2.05 |   2.09 |     2.15 |     2.34 |
-| B1.11~|           5.01 |           42.7 |  0.12 |   1.70 |   1.99 |     1.87 |     1.95 |
-| B2.1  |          675.0 |          472.9 |  1.43 |   1.73 |   3.02 |     2.02 |     2.11 |
-| B2.2  |           14.4 |           24.1 |  0.60 |   1.48 |   2.68 |     1.73 |     1.77 |
-| B2.3~ |           21.0 |           55.1 |  0.38 |   1.18 |   2.18 |     1.77 |     1.89 |
-| B2.4  |           6.74 |           10.1 |  0.67 |   1.67 |   1.83 |     2.44 |     2.55 |
-| B3.1  |           7.97 |           0.97 |  8.15 |   5.24 |   5.05 |     1.80 |     1.83 |
-| B3.2  |           7.93 |           1.02 |  7.76 |   5.00 |   5.07 |     1.63 |     1.71 |
-| B3.3  |           8.17 |           0.98 |  8.29 |   5.06 |   4.85 |     1.75 |     1.82 |
-| B3.4  |          195.7 |           78.3 |  2.51 |   4.58 |   4.58 |     2.18 |     2.29 |
-| B4    |          910.8 |       51,825.9 |  0.02 |   1.33 |   1.88 |     1.81 |     1.80 |
-| B4x   |          605.2 |        3,657.2 |  0.17 |   1.36 |   1.96 |     1.60 |     1.66 |
+| B1.1  |            5.1 |           39.4 |  0.13 |   0.20 |   0.77 |     1.34 |     1.04 |
+| B1.2  |        0.00462 |        0.00429 |  1.08 |   0.24 |   0.75 |     1.34 |     1.04 |
+| B1.3  |          0.881 |          0.585 |  1.51 |   1.82 |   3.04 |     2.19 |     2.38 |
+| B1.4~ |           4.86 |           47.0 |  0.10 |   1.54 |   2.67 |     1.89 |     1.97 |
+| B1.5~ |           14.2 |          107.8 |  0.13 |   1.23 |   2.15 |     1.73 |     1.83 |
+| B1.6  |           4.39 |           40.6 |  0.11 |   1.25 |   1.26 |     2.65 |     3.15 |
+| B1.7  |           4.33 |           31.9 |  0.14 |   1.72 |   1.96 |     2.29 |     2.44 |
+| B1.8  |           3.35 |           89.5 |  0.04 |   0.94 |   1.04 |     2.62 |     2.77 |
+| B1.9~ |         0.0235 |         0.0156 |  1.52 |   0.97 |   0.95 |     2.51 |     2.71 |
+| B1.10 |           1.01 |          0.662 |  1.53 |   1.99 |   2.04 |     2.14 |     2.34 |
+| B1.11 |           4.94 |           45.4 |  0.11 |   1.71 |   1.98 |     1.85 |     1.89 |
+| B2.1  |          692.8 |          474.8 |  1.46 |   1.73 |   2.99 |     2.00 |     2.13 |
+| B2.2  |           14.9 |           25.8 |  0.58 |   1.50 |   2.67 |     1.75 |     1.79 |
+| B2.3  |           20.9 |           53.0 |  0.40 |   1.20 |   2.17 |     1.77 |     1.86 |
+| B2.4  |           6.62 |           10.2 |  0.65 |   1.70 |   1.83 |     2.40 |     2.51 |
+| B3.1  |           2.00 |          0.978 |  2.05 |   1.89 |   2.38 |     1.67 |     1.72 |
+| B3.2  |           2.19 |           1.05 |  2.09 |   2.85 |   3.21 |     1.53 |     1.62 |
+| B3.3  |           2.02 |          0.974 |  2.07 |   1.70 |   2.22 |     1.62 |     1.70 |
+| B3.4  |          160.8 |           79.1 |  2.05 |   1.73 |   1.68 |     2.03 |     2.20 |
+| B4    |          909.2 |       51,839.6 |  0.02 |   1.32 |   1.88 |     1.82 |     1.81 |
+| B4x   |          546.8 |        3,735.2 |  0.15 |   1.31 |   1.90 |     1.59 |     1.67 |
 
 - **Editing.** ygo is faster where a transaction carries many edits to
-  one text or array: 7 to 10 times on B1.1, B1.4-B1.7 and B1.11, 26
-  times on B1.8, 1.5 to 2.6 times on B2.2-B2.4, about 57 times on B4 in
-  one transaction (0.91 s against 52 s) and 6 times on B4x (0.61 s
-  against 3.66 s). It is slower when
-  each edit prepends (B1.3, B1.10, B2.1: 1.4 to 1.7 times), on one
-  insertion of 6,000 numbers (B1.9: 7.7 times, 0.12 ms against
-  0.015 ms), and where 489 documents each make one change and send their
-  state to another (B3.1-B3.3: about 8 times; B3.4: 2.5 times).
-- **Encoding** takes ygo 0.2 to 2.1 times yrs's time for V1 and up to 3.1
-  times for V2 on the text and array workloads, and about 5 times on
-  B3's documents of 489 clients.
-- **Parsing** takes ygo 1.0 to 3.1 times yrs's time.
+  one text or array: 7 to 10 times on B1.1, B1.4-B1.7 and B1.11, 27
+  times on B1.8, 1.5 to 2.5 times on B2.2-B2.4, about 57 times on B4 in
+  one transaction (0.91 s against 52 s) and 7 times on B4x (0.55 s
+  against 3.74 s). It is slower when each edit prepends (B1.3, B1.10,
+  B2.1: about 1.5 times), on one insertion of 6,000 numbers (B1.9: 1.5
+  times; 7.7 on 13 Dec), and where 489 documents each make one change
+  and send their state to another (B3.1-B3.3: 2.05 to 2.09 times, B3.4:
+  2.05; about 8 and 2.5 on 13 Dec).
+- **Encoding** takes ygo 0.2 to 2 times yrs's time for V1 and up to 3.2
+  times for V2. B3.2, whose 489 values are objects, takes 2.9 times (V1)
+  and 3.2 times (V2): ygo puts each object's keys in JavaScript's order
+  on every encoding. B3's other documents take 1.7 to 1.9 times for V1
+  (about 5 on 13 Dec).
+- **Parsing** takes ygo 1.0 to 3.2 times yrs's time.
 - DESIGN.md's goal of staying within 2× of yrs holds for editing except
-  B1.9 and B3, for V1 encoding except B1.10 (2.05) and B3, and for V2
-  encoding and parsing on about half the workloads. The gaps are on the
+  B3 (2.05 to 2.09), for V1 encoding except B3.2, and for V2 encoding
+  and parsing on about half the workloads. The gaps are on the
   [tech-debt list](docs/tech-debt.md).
 
 Reproduce (Go, a Rust toolchain, Node for the trace):

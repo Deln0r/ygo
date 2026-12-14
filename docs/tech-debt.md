@@ -877,16 +877,23 @@
 - **Resolved by:** [`benchmarks/cross`](/benchmarks/cross): the B1-B4 workloads as tapes both engines replay (ygo and yrs 0.28.2), a correctness check in CI (job `cross-yrs`: the same canonical documents, each engine reaching them from the other's V1, V2 and updates) and a timed run (`run.py bench`); results in BENCHMARKS.md, "Same-machine comparison with yrs".
 - **Remaining:** yjs is not a player of the harness (its B4 numbers are measured separately, above that section). Results are from one machine.
 
-### Slower than yrs: where (13 Dec 2026)
+### Slower than yrs: where (13 Dec 2026, updated 14 Dec)
 
-- **Where:** BENCHMARKS.md, "Same-machine comparison with yrs" (ygo 8daf4c2, yrs 0.28.2, Apple M3).
+- **Where:** BENCHMARKS.md, "Same-machine comparison with yrs" (ygo 540d821, yrs 0.28.2, Apple M3).
 - **What:** against DESIGN.md's goal of 2x:
-  - B1.9, one insertion of 6,000 numbers into an array: 7.7 times (0.12 ms against 0.015 ms);
-  - B3.1-B3.3, 489 documents each setting a key and sending their state to one: about 8 times (8 ms against 1 ms); B3.4: 2.5 times; encoding those documents: about 5 times;
-  - V2 encoding: up to 3.1 times (B1.3, B2.1), over 2 on about half the workloads;
-  - parsing: 1.0 to 3.1 times, over 2 on about half the workloads;
-  - prepends (B1.3, B1.10, B2.1): 1.4 to 1.7 times.
-- **When to address:** as performance work; the harness measures any change (`python3 benchmarks/cross/run.py bench B3.1`). Not profiled yet.
+  - B3.1-B3.3, 489 documents each setting a key and sending their state to one: 2.05 to 2.09 times (about 8 before 14 Dec). What is left is the per-document and per-transaction allocation and the collection it drives: the transaction struct, `AddChangedType`'s maps, a new `IdSet` and `Pending` per applied update, `NewDocWithOptions` and `WithRoot` (each 6-12% of the bytes B3.1 allocates). Making the `IdSet` and changed-keys maps lazy took 4.5% of the bytes and about 2% of the time: under the 5% a change had to show (PERF_B3_B19 plan), not taken;
+  - B3.4: 2.05 times (2.5 before). Each of the 489 clients parses the whole merger's state, so parsing dominates (`decodeBlock` and `decodeUpdateInto`: 64% of the bytes);
+  - encoding B3.2, whose values are objects: 2.85 times (V1), 3.2 (V2). Go maps have no insertion order, so every encoding of an object sorts its keys into JavaScript's order (`anyval.ObjectKeys`: 28% of that encoding); yrs keeps the order;
+  - V2 encoding: up to 3.0 times (B1.3, B2.1), over 2 on about half the workloads;
+  - parsing: 1.0 to 3.2 times, over 2 on about half the workloads; a decoded number is boxed into an interface, an allocation per value;
+  - prepends (B1.3, B1.10, B2.1): about 1.5 times.
+- **When to address:** as performance work; the harness measures any change (`python3 benchmarks/cross/run.py bench B3.1`).
+
+### A transaction's update is emitted when a live clock moved; yjs asks its afterState (14 Dec 2026)
+
+- **Where:** `internal/encoding/transaction_update.go` `transactionChanged`; yjs `writeUpdateMessageFromTransaction` (`src/utils/Transaction.js`).
+- **What:** both write a transaction's structs from the store as it is when the update is encoded (yjs `writeClientsStructs(store, beforeState)`). yjs emits the update only when the transaction deleted something or its `afterState`, taken at its cleanup, differs from `beforeState`; ygo emits it when any clock moved since the transaction started. They differ only when a transaction added no struct itself and a follow-up opened during its Commit adds structs before its update is encoded: yjs emits no update for that transaction, ygo emits one holding the follow-up's structs, which the follow-up's own update carries again. No public API opens such a follow-up, and ygo's own follow-ups (the format cleanup) only delete. The state vector snapshots (Unreleased) keep this as it was.
+- **When to address:** if a follow-up that inserts is ever opened from a transaction that changed nothing.
 
 ## Client / mobile / server layers (added 2026-06-12 sprint)
 
