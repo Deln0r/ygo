@@ -1,6 +1,8 @@
 package ygo_test
 
 import (
+	"encoding/hex"
+	"fmt"
 	"maps"
 	"sync"
 	"testing"
@@ -9,6 +11,31 @@ import (
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/store"
 )
+
+// pinnedUpdates are the updates the tests below emit, as ygo 79c15a1
+// wrote them (before the state vector snapshots): the bytes, not only
+// what they decode to.
+var pinnedUpdates = map[string]string{
+	"follow-up same client v1[0]":  "010107000401017405666972737400",
+	"follow-up same client v2[0]":  "0000024700000100030400440e0a7466697273746c6174650105040101000001020000",
+	"follow-up same client v1[1]":  "01010705440700046c61746500",
+	"follow-up same client v2[1]":  "0000024700000100014406046c6174650400000001010500",
+	"follow-up other client v1[0]": "01010200040101740672656d6f746500",
+	"follow-up other client v2[0]": "00000307420000010003440004100c6c6f63616c7472656d6f746505010601010000020100010000",
+	"follow-up other client v1[1]": "01010700440200056c6f63616c00",
+	"follow-up other client v2[1]": "0000020702000100014407056c6f63616c0500000001010000",
+	"pending release v1[0]":        "02010200c4010001010158020100040101740161840100016200",
+	"pending release v2[0]":        "000003024102020100010205c400040084070458746162410201010000020100020000",
+	"pending release v1[1]":        "00020201000101010002",
+	"pending release v2[1]":        "000000000000010000000000020201000001010001",
+}
+
+func pinUpdate(t *testing.T, name string, got []byte) {
+	t.Helper()
+	if want, ok := pinnedUpdates[name]; !ok || hex.EncodeToString(got) != want {
+		t.Errorf("%s = %q, pinned %q", name, hex.EncodeToString(got), want)
+	}
+}
 
 func snapText(t *testing.T, update []byte, v2 bool) string {
 	t.Helper()
@@ -172,6 +199,10 @@ func TestTransactionUpdateReadsLiveClocks(t *testing.T) {
 	if !opened || len(v1) != 2 || len(v2) != 2 {
 		t.Fatalf("opened %v, %d V1 and %d V2 updates, want a follow-up and two of each", opened, len(v1), len(v2))
 	}
+	for i := range v1 {
+		pinUpdate(t, fmt.Sprintf("follow-up same client v1[%d]", i), v1[i])
+		pinUpdate(t, fmt.Sprintf("follow-up same client v2[%d]", i), v2[i])
+	}
 	if got := snapText(t, v1[0], false); got != "first" {
 		t.Fatalf("the transaction's V1 update holds %q, want %q", got, "first")
 	}
@@ -234,6 +265,10 @@ func TestTransactionUpdateReadsLiveClients(t *testing.T) {
 	}
 	if !opened || len(v1) != 2 || len(v2) != 2 {
 		t.Fatalf("opened %v, %d V1 and %d V2 updates", opened, len(v1), len(v2))
+	}
+	for i := range v1 {
+		pinUpdate(t, fmt.Sprintf("follow-up other client v1[%d]", i), v1[i])
+		pinUpdate(t, fmt.Sprintf("follow-up other client v2[%d]", i), v2[i])
 	}
 	if got := snapText(t, v1[0], false); got != "remote" {
 		t.Fatalf("the remote transaction's V1 update holds %q, want %q", got, "remote")
@@ -307,6 +342,10 @@ func TestUpdateOfPendingRelease(t *testing.T) {
 	w.Commit()
 	if len(v1) != 2 || len(v2) != 2 {
 		t.Fatalf("a delete-only transaction emitted %d / %d updates", len(v1)-1, len(v2)-1)
+	}
+	for i := range v1 {
+		pinUpdate(t, fmt.Sprintf("pending release v1[%d]", i), v1[i])
+		pinUpdate(t, fmt.Sprintf("pending release v2[%d]", i), v2[i])
 	}
 	replica := ygo.NewDocWithOptions(ygo.Options{ClientID: 5})
 	rep := ygo.NewText(replica, "t")

@@ -1,7 +1,6 @@
 package encoding
 
 import (
-	"bytes"
 	"cmp"
 	"fmt"
 	"slices"
@@ -40,22 +39,14 @@ func legacyDiffRuns(bs *store.BlockStore, remoteSV store.StateVector) []clientRu
 	return runs
 }
 
-// verifyRuns checks the runs of a transaction's update, and the V1 and V2
-// bytes written from them, against the former map code.
+// verifyRuns checks the runs of a transaction's update (which clients,
+// from which clock and cell) against the former map code. The bytes are
+// written from the runs by the writer both paths share; tests pin them
+// (state_snapshot_test.go).
 func verifyRuns(t *doc.TransactionMut, runs []clientRun) {
 	before, _ := doc.LegacyStates(t)
-	want := legacyDiffRuns(t.Store(), before)
-	if !slices.Equal(runs, want) {
+	if want := legacyDiffRuns(t.Store(), before); !slices.Equal(runs, want) {
 		panic(fmt.Sprintf("encoding: transaction update runs %v, the map code %v", runs, want))
-	}
-	if got, w := writeRuns(nil, runs), writeRuns(nil, want); !bytes.Equal(got, w) {
-		panic("encoding: transaction update V1 structs differ from the map code")
-	}
-	a, b := NewEncoderV2(), NewEncoderV2()
-	writeRunsV2(a, runs)
-	writeRunsV2(b, want)
-	if !bytes.Equal(a.Bytes(), b.Bytes()) {
-		panic("encoding: transaction update V2 structs differ from the map code")
 	}
 }
 

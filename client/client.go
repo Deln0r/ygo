@@ -920,6 +920,18 @@ func txnChanged(t *doc.TransactionMut) bool {
 		changed = true
 		return false
 	})
+	if store.Verify {
+		before, afterMap := doc.LegacyStates(t)
+		want := false
+		for cid, clock := range afterMap {
+			if before[cid] != clock {
+				want = true
+			}
+		}
+		if want != changed {
+			panic(fmt.Sprintf("client: txnChanged clocks %v, the map code %v", changed, want))
+		}
+	}
 	return changed
 }
 

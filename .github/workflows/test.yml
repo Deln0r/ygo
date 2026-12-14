@@ -106,6 +106,14 @@ jobs:
             echo "== $d"
             (cd "$d" && go vet ./... && go test -race ./...)
           done
+      - name: in the workspace, state vector snapshots checked against the client lists
+        # The ygoverify tag (see the test job) through the nested modules'
+        # own tests, against this checkout of the core.
+        run: |
+          for d in persist/sqlite gomobile cmd/yserve cmd/ygo-server examples/collab-server examples/offline-first; do
+            echo "== $d"
+            (cd "$d" && go test -tags ygoverify ./...)
+          done
 
   published-dependencies:
     name: nested modules against the published versions they require
@@ -193,6 +201,7 @@ jobs:
           go mod download
           go vet ./...
           go test -race ./...
+          go test -tags ygoverify ./...
       - name: build against the pinned core (drop replace) to catch interface drift
         working-directory: server/backplane/nats
         run: |
@@ -232,6 +241,7 @@ jobs:
           go mod download
           go vet ./...
           go test -race ./...
+          go test -tags ygoverify ./...
       - name: build against the pinned core (drop replace) to catch interface drift
         working-directory: server/backplane/redis
         run: |

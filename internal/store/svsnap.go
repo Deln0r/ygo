@@ -177,8 +177,11 @@ type svTable struct {
 	live *SVSnap
 	// published: live was handed out; the next change copies the table.
 	published bool
-	// epoch counts publications; owner[i] == epoch says shard i of live
-	// was copied since the last one and may be written in place.
+	// epoch counts publications from 1; owner[i] == epoch says shard i
+	// of live was copied since the last one and may be written in place.
+	// 0 marks a shard as not owned: the epoch never takes it (publish
+	// restarts at 1 when the counter wraps, clearing every mark), so a
+	// shard copied long ago never reads as owned again.
 	epoch uint32
 	owner []uint32
 	// moved holds the lists whose clock moved since the table last read
@@ -207,7 +210,8 @@ func (t *svTable) sync() {
 
 func (t *svTable) init() {
 	t.live = newSVSnap(0)
-	t.owner = make([]uint32, 1)
+	t.epoch = 1
+	t.owner = []uint32{1}
 }
 
 // publish hands out the live table; it stays the same until a clock moves.
@@ -224,6 +228,10 @@ func (t *svTable) publish() *SVSnap {
 	if !t.published {
 		t.published = true
 		t.epoch++
+		if t.epoch == 0 {
+			clear(t.owner)
+			t.epoch = 1
+		}
 	}
 	return t.live
 }

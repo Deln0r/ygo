@@ -5,6 +5,7 @@ import (
 
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/store"
 )
 
 func init() {
@@ -46,6 +47,9 @@ func cleanupTextAfterTransaction(remote, cleanup *doc.TransactionMut) {
 	// iterates afterState (the store's), each from its start state on.
 	for _, client := range bs.ClientOrder() {
 		from, to := before.Get(client), after.Get(client)
+		if store.Verify {
+			verifyCleanupWindow(remote, client, from, to)
+		}
 		if to == from {
 			continue
 		}

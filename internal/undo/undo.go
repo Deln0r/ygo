@@ -211,43 +211,7 @@ func (um *UndoManager) onAfterTransaction(mut *doc.TransactionMut) {
 	// after > before; the order is not observable here, noteInsertion
 	// below keeps arrival order).
 	ystore.ChangedClients(before, after, func(client, start, end uint64) bool {
-		clock := start
-		for clock < end {
-			// Walk cell by cell (not clock by clock): a Skip block covers
-			// a huge range in one GC cell, and a malformed update can drive
-			// afterState arbitrarily high, so a per-clock scan would hang.
-			cell, ok := store.GetBlock(block.ID{Client: client, Clock: clock})
-			if !ok {
-				break
-			}
-			it := cell.AsItem()
-			if it == nil {
-				if !advanceClock(&clock, cell.ClockEnd()) {
-					break
-				}
-				continue
-			}
-			if um.itemInScope(it) {
-				// Record only the portion of this item inside the
-				// new-clocks window [start, end). Commit-time squash
-				// may have merged the new item with older neighbours,
-				// so the item's own range can extend past the window;
-				// recording its full range would make Undo delete
-				// content from earlier transactions.
-				recStart := it.ID.Clock
-				if recStart < start {
-					recStart = start
-				}
-				recEnd := it.ID.Clock + it.Len
-				if recEnd > end {
-					recEnd = end
-				}
-				si.Insertions.Insert(client, recStart, recEnd-recStart)
-			}
-			if !advanceClock(&clock, it.ID.Clock+it.Len-1) {
-				break
-			}
-		}
+		um.recordInsertions(si, store, client, start, end)
 		return true
 	})
 
@@ -258,6 +222,9 @@ func (um *UndoManager) onAfterTransaction(mut *doc.TransactionMut) {
 		if after.Get(client) > before.Get(client) {
 			si.noteInsertion(client)
 		}
+	}
+	if ystore.Verify {
+		um.verifyInsertions(mut, si)
 	}
 
 	// Deletions: the exact range of every Delete this transaction whose
@@ -828,4 +795,46 @@ func (um *UndoManager) isInScope(b *block.Branch) bool {
 		cur = cur.Item.Parent.Branch
 	}
 	return false
+}
+
+// recordInsertions adds to si the items in scope that client created in
+// the clock window [start, end), each cut to the window.
+func (um *UndoManager) recordInsertions(si *StackItem, store *ystore.BlockStore, client, start, end uint64) {
+	clock := start
+	for clock < end {
+		// Walk cell by cell (not clock by clock): a Skip block covers
+		// a huge range in one GC cell, and a malformed update can drive
+		// afterState arbitrarily high, so a per-clock scan would hang.
+		cell, ok := store.GetBlock(block.ID{Client: client, Clock: clock})
+		if !ok {
+			break
+		}
+		it := cell.AsItem()
+		if it == nil {
+			if !advanceClock(&clock, cell.ClockEnd()) {
+				break
+			}
+			continue
+		}
+		if um.itemInScope(it) {
+			// Record only the portion of this item inside the
+			// new-clocks window [start, end). Commit-time squash
+			// may have merged the new item with older neighbours,
+			// so the item's own range can extend past the window;
+			// recording its full range would make Undo delete
+			// content from earlier transactions.
+			recStart := it.ID.Clock
+			if recStart < start {
+				recStart = start
+			}
+			recEnd := it.ID.Clock + it.Len
+			if recEnd > end {
+				recEnd = end
+			}
+			si.Insertions.Insert(client, recStart, recEnd-recStart)
+		}
+		if !advanceClock(&clock, it.ID.Clock+it.Len-1) {
+			break
+		}
+	}
 }

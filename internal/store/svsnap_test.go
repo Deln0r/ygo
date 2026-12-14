@@ -198,8 +198,12 @@ func TestSVSnapOwnership(t *testing.T) {
 	s.PushGC(ids[2], 1, 1)
 	checkSnap(t, s1, m1)
 	checkSnap(t, s2, m2)
-	if s.Snapshot() == s2 || s.Snapshot() != s.Snapshot() {
-		t.Fatal("Snapshot after a write must be new, and the same until the next one")
+	s3 := s.Snapshot()
+	if s3 == s2 {
+		t.Fatal("Snapshot after a write returned the earlier one")
+	}
+	if again := s.Snapshot(); again != s3 {
+		t.Fatal("Snapshot with no write in between returned a new one")
 	}
 }
 
@@ -289,4 +293,46 @@ func TestMergesKeepSnapshot(t *testing.T) {
 	}
 	m.Close()
 	check("BeginMerges")
+}
+
+// TestSVSnapEpochWrap: a shard last copied in an epoch the counter
+// reaches again after wrapping does not read as owned: the publication
+// that wraps clears every mark, so a write to that shard still copies
+// it and no published snapshot changes.
+func TestSVSnapEpochWrap(t *testing.T) {
+	s := NewBlockStore()
+	for c := uint64(1); c <= 8; c++ {
+		s.PushGC(c, 0, 0)
+	}
+	snap := s.Snapshot()
+	if snap.bits == 0 {
+		t.Fatal("one shard")
+	}
+	// a and b: clients in different shards.
+	a, b := uint64(1), uint64(0)
+	for c := uint64(2); c <= 8; c++ {
+		if svShard(c, snap.bits) != svShard(a, snap.bits) {
+			b = c
+			break
+		}
+	}
+	ia := svShard(a, snap.bits)
+	tb := &s.sv
+	tb.epoch = math.MaxUint32 - 2
+	// a's shard was copied when the counter last stood at 0, which it
+	// reaches again below: without the clearing at the wrap the shard
+	// would read as owned and be written in place.
+	tb.owner[ia] = 0
+	var pubs []published
+	for i := 0; i < 3; i++ {
+		s.PushGC(b, s.GetClock(b), s.GetClock(b))
+		pubs = append(pubs, published{s.Snapshot(), s.GetStateVector()})
+	}
+	s.PushGC(a, s.GetClock(a), s.GetClock(a)+5)
+	for _, p := range pubs {
+		checkSnap(t, p.snap, p.want)
+	}
+	if got := changed(pubs[len(pubs)-1].snap, s.Snapshot()); !maps.Equal(got, map[uint64][2]uint64{a: {1, 7}}) {
+		t.Fatalf("ChangedClients after the wrap = %v", got)
+	}
 }
