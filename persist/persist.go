@@ -1,9 +1,9 @@
 // Package persist defines the storage contract for ygo documents and
 // provides helpers that turn stored update logs back into live Docs.
 //
-// The package itself is storage-engine-agnostic. Reference
-// implementations live under sub-packages: internal/persist/sqlite is
-// the pure-Go modernc.org/sqlite backing. Implementations are
+// The package itself is storage-engine-agnostic. The reference
+// implementation is persist/sqlite, the pure-Go modernc.org/sqlite
+// backing, a module of its own (it needs Go 1.26). Implementations are
 // expected to provide an append-only log of opaque V1 update bytes
 // keyed by docName, plus a compaction primitive (Flush) that squashes
 // the log into a single snapshot update.

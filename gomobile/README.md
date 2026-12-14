@@ -116,8 +116,8 @@ never captured.
 `doc.ObserveUpdates(listener)` calls `listener.OnUpdate(update, origin)`
 after every transaction that changes the document, with a V1 update
 holding exactly that transaction's changes, as yjs emits on
-`doc.on('update')` (known exceptions in the main README's status
-table). Send it to peers or append it to a log; skip the
+`doc.on('update')` (known exceptions in
+[Compatibility](../docs/compatibility.md#known-differences)). Send it to peers or append it to a log; skip the
 ones whose origin says they came from a peer. `origin` is the string
 from `WithOrigin` / `ApplyUpdateWithOrigin`, `""` otherwise. One
 listener per document; `ObserveUpdates(nil)` detaches it. Like the

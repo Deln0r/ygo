@@ -295,12 +295,10 @@ var UpdateEncoder func(t *TransactionMut, v2 bool) []byte
 // doc.on('update') event: structs created from the transaction's start
 // state on (the first of each client cut at that clock) and the delete
 // set of what the transaction deleted, byte for byte as yjs writes them
-// apart from a pinned case (docs/tech-debt.md, "Remaining update-event
-// divergences": an update whose block depends on another client's block
-// in it integrates in another order, which can change the clocks an undo
-// gives restored items) and the Any values ygo writes differently
-// (objects with several keys, written with sorted keys, and
-// whole-number float64s). An applied update that changed formatted text
+// (checked by the update-event fixtures; none diverges since 1.48.0)
+// apart from the Any values ygo writes differently (objects built in Go
+// with several keys, written with sorted keys, and whole-number
+// float64s). An applied update that changed formatted text
 // can be followed by a second update, origin nil, from the format
 // cleanup yjs runs after it (see TransactionMut.Commit).
 // Local edits, applied updates and UndoManager steps all emit one; a

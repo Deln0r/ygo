@@ -1,4 +1,4 @@
-// Fail if the README's fixture numbers disagree with the fixtures on disk.
+// Fail if the fixture numbers in README.md and docs/compatibility.md disagree with the fixtures on disk.
 //
 // The counts are the project's headline claim ("the single most-important
 // guarantee"), and they are exactly the kind of number that rots: adding a
@@ -81,37 +81,47 @@ const webhook = (() => {
 })();
 const total = v1Forward + v2Forward + reverse + feature;
 
-const readme = readFileSync(resolve(root, "README.md"), "utf8");
+// The counts are stated in README.md (the grand total) and in
+// docs/compatibility.md (all of them, and the status table's); every claim
+// must be present in each file named for it and agree with the fixtures.
+const files = {
+  "README.md": readFileSync(resolve(root, "README.md"), "utf8"),
+  "docs/compatibility.md": readFileSync(resolve(root, "docs/compatibility.md"), "utf8"),
+};
+const both = ["README.md", "docs/compatibility.md"];
+const compat = ["docs/compatibility.md"];
 const claims = [
-  { what: "grand total", n: total, re: /(\d+) cross-language fixture scenarios/g },
-  { what: "V1 forward", n: v1Forward, re: /\*\*(\d+) V1 forward fixtures\*\*/g },
-  { what: "V2 forward", n: v2Forward, re: /\*\*(\d+) V2 forward fixtures\*\*/g },
-  { what: "reverse", n: reverse, re: /\*\*(\d+) reverse fixtures\*\*/g },
-  { what: "feature", n: feature, re: /\*\*(\d+) feature fixtures\*\*/g },
-  { what: "attribution", n: attribution, re: /\*\*(\d+) attribution fixture scenarios\*\*/g },
-  { what: "attribution rendering", n: rendering, re: /\*\*(\d+) attribution rendering checks\*\*/g },
-  { what: "webhook", n: webhook, re: /\*\*(\d+) webhook fixture checks\*\*/g },
-  { what: "status-table V1", n: v1Forward, re: /proven by (\d+) V1 \+ \d+ V2 fixture scenarios/g },
-  { what: "status-table V2", n: v2Forward, re: /proven by \d+ V1 \+ (\d+) V2 fixture scenarios/g },
-  { what: "status-table reverse", n: reverse, re: /proven by (\d+) reverse fixtures/g },
+  { what: "grand total", n: total, re: /(\d+) cross-language fixture scenarios/g, in: both },
+  { what: "V1 forward", n: v1Forward, re: /\*\*(\d+) V1 forward fixtures\*\*/g, in: compat },
+  { what: "V2 forward", n: v2Forward, re: /\*\*(\d+) V2 forward fixtures\*\*/g, in: compat },
+  { what: "reverse", n: reverse, re: /\*\*(\d+) reverse fixtures\*\*/g, in: compat },
+  { what: "feature", n: feature, re: /\*\*(\d+) feature fixtures\*\*/g, in: compat },
+  { what: "attribution", n: attribution, re: /\*\*(\d+) attribution fixture scenarios\*\*/g, in: compat },
+  { what: "attribution rendering", n: rendering, re: /\*\*(\d+) attribution rendering checks\*\*/g, in: compat },
+  { what: "webhook", n: webhook, re: /\*\*(\d+) webhook fixture checks\*\*/g, in: compat },
+  { what: "status-table V1", n: v1Forward, re: /proven by (\d+) V1 \+ \d+ V2 fixture scenarios/g, in: compat },
+  { what: "status-table V2", n: v2Forward, re: /proven by \d+ V1 \+ (\d+) V2 fixture scenarios/g, in: compat },
+  { what: "status-table reverse", n: reverse, re: /proven by (\d+) reverse fixtures/g, in: compat },
 ];
 
 let bad = 0;
 for (const c of claims) {
-  const found = [...readme.matchAll(c.re)].map((m) => Number(m[1]));
-  if (found.length === 0) {
-    console.error(`✘ ${c.what}: the README no longer states this count (pattern ${c.re}); update this check or restore the sentence`);
-    bad++;
-    continue;
-  }
-  const wrong = found.filter((n) => n !== c.n);
-  if (wrong.length) {
-    console.error(`✘ ${c.what}: README says ${wrong.join(", ")}, fixtures on disk say ${c.n}`);
-    bad++;
+  for (const file of c.in) {
+    const found = [...files[file].matchAll(c.re)].map((m) => Number(m[1]));
+    if (found.length === 0) {
+      console.error(`✘ ${c.what}: ${file} no longer states this count (pattern ${c.re}); update this check or restore the sentence`);
+      bad++;
+      continue;
+    }
+    const wrong = found.filter((n) => n !== c.n);
+    if (wrong.length) {
+      console.error(`✘ ${c.what}: ${file} says ${wrong.join(", ")}, fixtures on disk say ${c.n}`);
+      bad++;
+    }
   }
 }
 if (bad) {
-  console.error(`\n${bad} fixture-count claim(s) in README.md disagree with testdata/.`);
+  console.error(`\n${bad} fixture-count claim(s) in README.md / docs/compatibility.md disagree with testdata/.`);
   process.exit(1);
 }
 console.log(`fixture counts agree: ${v1Forward} V1 + ${v2Forward} V2 forward, ${reverse} reverse, ${feature} feature = ${total}; ${attribution} attribution (yjs 14)`);

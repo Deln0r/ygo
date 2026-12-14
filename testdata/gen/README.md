@@ -40,8 +40,8 @@ runs them all and fails if any committed fixture would change.
 
 Two more scripts check rather than generate: `validate-go-fixtures.mjs` applies
 the Go-encoded fixtures (written by `go run ./cmd/gen-go-fixtures`) in yjs, and
-`check-fixture-counts.mjs` fails when the README's fixture counts disagree with
-the files. `fetch-b4-trace.mjs` downloads the B4 benchmark trace.
+`check-fixture-counts.mjs` fails when the fixture counts stated in README.md and
+docs/compatibility.md disagree with the files. `fetch-b4-trace.mjs` downloads the B4 benchmark trace.
 
 ## Why Node, not Go-only
 
@@ -57,4 +57,4 @@ scripts on every PR and fails if `testdata/` would change.
 4. Add a Go test in the corresponding package that loads and asserts against it.
 5. Add the script to CI's fixtures job and to the table above, and, for a
    byte-level fixture set without pinned divergences, to
-   `check-fixture-counts.mjs` and the README totals.
+   `check-fixture-counts.mjs` and the totals in README.md and docs/compatibility.md.

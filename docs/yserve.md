@@ -121,8 +121,8 @@ key cannot receive the room's broadcasts. For y-websocket clients, check
 the upgrade request with `OnConnect`.
 
 The CRDT engine underneath is byte-for-byte wire-compatible with
-`yjs@13.6.33`, apart from a few Any values, verified by the cross-language fixture suite in CI (the count lives in README.md, where a CI check keeps it honest)
-(see the [main README](../README.md)).
+`yjs@13.6.33`, apart from a few Any values, verified by the cross-language fixture suite in CI
+([Compatibility](compatibility.md) lists the checks and the differences).
 
 ## Migrating from y-sweet
 

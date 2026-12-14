@@ -12,9 +12,10 @@
 // visible attribute and still differ in how many format markers they wrote;
 // the delta is what a user sees.
 //
-// These scenarios are not counted in the README's fixture totals while any of
-// them is a known divergence (knownRichTextDivergences in the Go test): a
-// fixture that ygo fails on purpose proves nothing yet.
+// These scenarios are not counted in the fixture totals (README.md and
+// docs/compatibility.md) while any of them is a known divergence
+// (knownRichTextDivergences in the Go test): a fixture that ygo fails on
+// purpose proves nothing yet.
 //
 // Run: node gen-rich-text.mjs (after npm install in this directory).
 

@@ -91,7 +91,7 @@ jobs:
           fail-on-error: false
 
   docs:
-    name: documentation (links and anchors)
+    name: documentation (links, anchors and samples)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -99,6 +99,17 @@ jobs:
         # Offline: files, directories and headings in this checkout;
         # URLs with a scheme are not fetched.
         run: python3 tools/check-doc-links.py .
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: the Go samples of README.md and docs/ build, and print what the pages show
+        # TestDocSamples (doc_samples_test.go): every Go block is a complete,
+        # gofmt-formatted program (or a fragment naming the test that covers
+        # it); those followed by an Output block run, a local server included.
+        env:
+          GOWORK: "off"
+          YGO_DOC_SAMPLES: "1"
+        run: go test -count=1 -run '^TestDocSamples$' .
 
   nested-modules:
     name: nested modules (persist/sqlite, gomobile, commands, examples)
@@ -726,7 +737,7 @@ jobs:
         run: go run ./cmd/gen-go-fixtures
       - name: verify no diff
         run: git diff --exit-code testdata/
-      - name: the README's fixture counts must match the fixtures
+      - name: the fixture counts in README.md and docs/compatibility.md must match the fixtures
         # The counts are the project's headline claim, and they are exactly the
         # kind of number that rots: adding a scenario is routine, updating the
         # four sentences about it is not. Both had drifted before this guard.
