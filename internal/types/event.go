@@ -324,7 +324,7 @@ func withPath(ev any, path []any) any {
 // adds reports whether item was created during this transaction (the
 // y-protocols adds() predicate: clock >= beforeState).
 func adds(t *doc.TransactionMut, it *block.Item) bool {
-	return it != nil && it.ID.Clock >= t.BeforeState()[it.ID.Client]
+	return it != nil && it.ID.Clock >= doc.BeforeSnap(t).Get(it.ID.Client)
 }
 
 // deletes reports whether item was tombstoned during this transaction.
@@ -346,9 +346,9 @@ func contentValues(c block.Content) []any {
 // buildMapEvent builds a MapEvent for a changed map branch following
 // yjs YMapEvent.keys semantics. The caller fires it to observers.
 func buildMapEvent(t *doc.TransactionMut, br *block.Branch, changed map[string]struct{}) *MapEvent {
-	before := t.BeforeState()
+	before := doc.BeforeSnap(t)
 	adds := func(it *block.Item) bool {
-		return it != nil && it.ID.Clock >= before[it.ID.Client]
+		return it != nil && it.ID.Clock >= before.Get(it.ID.Client)
 	}
 	deletes := func(it *block.Item) bool {
 		return it != nil && t.DeletedThisTxn(it.ID)

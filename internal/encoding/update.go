@@ -77,7 +77,7 @@ func EncodeStateAsUpdate(d *doc.Doc) []byte {
 func EncodeDiff(d *doc.Doc, txn *doc.Transaction, remoteSV store.StateVector) []byte {
 	bs := txn.Store()
 	buf := writeClientsStructs(nil, bs, remoteSV)
-	ds := buildDeleteSetFromStore(bs, bs.GetStateVector())
+	ds := buildDeleteSetFromStore(bs)
 	return ds.Encode(buf)
 }
 
@@ -96,25 +96,47 @@ type clientRun struct {
 // order, as yjs writeClientsStructs sorts them ("heavily improves the
 // conflict algorithm").
 func diffRuns(bs *store.BlockStore, remoteSV store.StateVector) []clientRun {
-	var runs []clientRun
-	for c, localClock := range bs.GetStateVector() {
-		if localClock <= remoteSV[c] {
-			continue
-		}
-		list := bs.GetClient(c)
-		if list == nil || list.Len() == 0 {
-			continue
-		}
-		first, _ := list.Get(0)
-		clock := max(remoteSV[c], first.ClockStart())
-		idx, ok := list.FindPivot(clock)
-		if !ok {
-			continue
-		}
-		runs = append(runs, clientRun{client: c, clock: clock, list: list, idx: idx})
-	}
-	slices.SortFunc(runs, func(a, b clientRun) int { return cmp.Compare(b.client, a.client) })
+	runs := make([]clientRun, 0, bs.ClientCount())
+	bs.RangeClients(func(c uint64, list *store.ClientBlockList) {
+		runs = appendRun(runs, c, list, remoteSV[c])
+	})
+	sortRuns(runs)
 	return runs
+}
+
+// runsSince is diffRuns against the state vector a transaction started
+// from: only the clients whose clock moved since (store.ChangedSince)
+// can be ahead of it, so the others are not looked at. The live clocks
+// are read, as yjs writeClientsStructs(store, beforeState) reads the
+// store when the update is encoded.
+func runsSince(bs *store.BlockStore, before *store.SVSnap) []clientRun {
+	var runs []clientRun
+	bs.ChangedSince(before, func(c, from, _ uint64) bool {
+		runs = appendRun(runs, c, bs.GetClient(c), from)
+		return true
+	})
+	sortRuns(runs)
+	return runs
+}
+
+// appendRun adds client c's run from clock from, when its list has
+// structs past it.
+func appendRun(runs []clientRun, c uint64, list *store.ClientBlockList, from uint64) []clientRun {
+	if list == nil || list.Len() == 0 || list.Clock() <= from {
+		return runs
+	}
+	first, _ := list.Get(0)
+	clock := max(from, first.ClockStart())
+	idx, ok := list.FindPivot(clock)
+	if !ok {
+		return runs
+	}
+	return append(runs, clientRun{client: c, clock: clock, list: list, idx: idx})
+}
+
+// sortRuns puts runs in descending client order, as yjs writes them.
+func sortRuns(runs []clientRun) {
+	slices.SortFunc(runs, func(a, b clientRun) int { return cmp.Compare(b.client, a.client) })
 }
 
 // writeClientsStructs appends the struct section of an update holding
@@ -123,7 +145,11 @@ func diffRuns(bs *store.BlockStore, remoteSV store.StateVector) []clientRun {
 // client, the first clock, then the first struct written from that
 // clock (encodeCellFrom) and the rest whole.
 func writeClientsStructs(buf []byte, bs *store.BlockStore, remoteSV store.StateVector) []byte {
-	runs := diffRuns(bs, remoteSV)
+	return writeRuns(buf, diffRuns(bs, remoteSV))
+}
+
+// writeRuns appends the struct section holding runs.
+func writeRuns(buf []byte, runs []clientRun) []byte {
 	buf = lib0.WriteVarUint(buf, uint64(len(runs)))
 	for _, run := range runs {
 		buf = lib0.WriteVarUint(buf, uint64(run.list.Len()-run.idx))
@@ -262,14 +288,14 @@ func encodeID(buf []byte, id block.ID) []byte {
 // deleted cell either continues the range the cell before it ended (that
 // cell was deleted too) or starts a new one. The ranges come out sorted
 // and merged, as Insert would leave them, without a search per cell.
-func buildDeleteSetFromStore(bs *store.BlockStore, sv store.StateVector) *IdSet {
+func buildDeleteSetFromStore(bs *store.BlockStore) *IdSet {
 	ds := NewIdSet()
 	// Clients in ascending order, which is also the order the set
 	// records them in (IdSet.order).
-	clients := make([]uint64, 0, len(sv))
-	for c := range sv {
+	clients := make([]uint64, 0, bs.ClientCount())
+	bs.RangeClients(func(c uint64, _ *store.ClientBlockList) {
 		clients = append(clients, c)
-	}
+	})
 	slices.Sort(clients)
 	for _, c := range clients {
 		l := bs.GetClient(c)

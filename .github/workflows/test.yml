@@ -52,6 +52,13 @@ jobs:
       - name: go test
         if: matrix.go != 'stable'
         run: go test -race ./...
+      - name: go test, state vector snapshots checked against the client lists
+        if: matrix.go != 'stable'
+        # The ygoverify tag checks every state vector a transaction takes
+        # against one built from the client lists, and the update, squash
+        # and change checks that read them against the map code they
+        # replaced (internal/store/verify_on.go).
+        run: go test -tags ygoverify ./...
       - name: go test with coverage
         if: matrix.go == 'stable'
         # Coverage counts every library package from every test binary

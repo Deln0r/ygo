@@ -138,7 +138,7 @@ func TestBuildDeleteSetFromStore_MatchesInsertBuild(t *testing.T) {
 			txn := d.ReadTxn()
 			bs := txn.Store()
 			sv := bs.GetStateVector()
-			got, want := buildDeleteSetFromStore(bs, sv), insertBuiltDeleteSet(bs, sv)
+			got, want := buildDeleteSetFromStore(bs), insertBuiltDeleteSet(bs, sv)
 			txn.Close()
 			if !reflect.DeepEqual(got.clients, want.clients) || !reflect.DeepEqual(got.order, want.order) {
 				t.Fatalf("seed %d gc %v:\n got %v %v\nwant %v %v", seed, gc, got.clients, got.order, want.clients, want.order)
@@ -167,7 +167,7 @@ func TestBuildDeleteSetFromStore_AdjacentCellsOneRange(t *testing.T) {
 	if l := bs.GetClient(5); l.Len() < 2 {
 		t.Fatalf("want separate cells, got %d", l.Len())
 	}
-	got := buildDeleteSetFromStore(bs, bs.GetStateVector())
+	got := buildDeleteSetFromStore(bs)
 	if want := []Range{{Start: 0, Length: 3}}; !reflect.DeepEqual(got.clients[5], want) {
 		t.Fatalf("ranges %v, want %v", got.clients[5], want)
 	}
@@ -179,7 +179,7 @@ func TestBuildDeleteSetFromStore_AdjacentCellsOneRange(t *testing.T) {
 	w.Commit()
 	r := e.ReadTxn()
 	defer r.Close()
-	if ds := buildDeleteSetFromStore(r.Store(), r.Store().GetStateVector()); len(ds.clients) != 0 || len(ds.order) != 0 {
+	if ds := buildDeleteSetFromStore(r.Store()); len(ds.clients) != 0 || len(ds.order) != 0 {
 		t.Fatalf("empty set expected, got %v %v", ds.clients, ds.order)
 	}
 }

@@ -19,22 +19,43 @@ import (
 // See docs/yrs-port-notes/store.md "Internal invariants".
 type ClientBlockList struct {
 	list []BlockCell
-	// cells is the owning store's cell count (BlockStore.Cells), nil for
-	// a list no store owns.
-	cells *int
+	// owner is the store that made the list (GetClientMut), nil for a list
+	// no store owns, and client the client it holds. The list keeps the
+	// owner's cell count (BlockStore.Cells) and reports every move of its
+	// clock to the owner's state vector (BlockStore.Snapshot).
+	owner  *BlockStore
+	client uint64
+	// inSV: the owner's state vector table holds this client; svMoved:
+	// the clock moved since the table last read it (it is in the table's
+	// moved list).
+	inSV, svMoved bool
 }
 
 // count adds n to the owning store's cell count.
 func (l *ClientBlockList) count(n int) {
-	if l.cells != nil {
-		*l.cells += n
+	if l.owner != nil {
+		l.owner.cells += n
 	}
 }
 
-// NewClientBlockList returns an empty list. Capacity is reserved for
-// the common case of a few-dozen blocks per client.
+// clockMoved tells the owner's state vector table that the list's clock
+// moved; the table reads the clock when it is next read. Only a cell
+// added at the end moves it (Push, Insert at the end); splits, merges and
+// GC keep the last cell's end.
+func (l *ClientBlockList) clockMoved() {
+	if l.owner != nil && !l.svMoved {
+		l.svMoved = true
+		l.owner.sv.moved = append(l.owner.sv.moved, l)
+	}
+}
+
+// NewClientBlockList returns an empty list. Nothing is reserved: most
+// clients of a document with many of them hold one or two cells once
+// merged, and 16 reserved cells (512 bytes) per client were a third of
+// the bytes allocated loading a 489-client document; a list that grows
+// doubles as any slice does.
 func NewClientBlockList() *ClientBlockList {
-	return &ClientBlockList{list: make([]BlockCell, 0, 16)}
+	return &ClientBlockList{}
 }
 
 // Len returns the number of cells in the list.
@@ -91,6 +112,7 @@ func (l *ClientBlockList) FindPivot(clock uint64) (int, bool) {
 func (l *ClientBlockList) Push(cell BlockCell) {
 	l.list = append(l.list, cell)
 	l.count(1)
+	l.clockMoved()
 }
 
 // Insert places cell at the given index, shifting later cells right.
@@ -104,6 +126,9 @@ func (l *ClientBlockList) Insert(index int, cell BlockCell) {
 	copy(l.list[index+1:], l.list[index:])
 	l.list[index] = cell
 	l.count(1)
+	if index == len(l.list)-1 {
+		l.clockMoved()
+	}
 }
 
 // SquashFrom merges adjacent same-client item cells at and after

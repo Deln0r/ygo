@@ -74,11 +74,11 @@ func sections(merged []Block) []mergeSection {
 // writes it, though a plain diff keeps it.
 func storeStream(bs *store.BlockStore, sv store.StateVector) []Block {
 	clients := make([]uint64, 0)
-	for client, clock := range bs.GetStateVector() {
-		if clock > sv[client] {
+	bs.RangeClients(func(client uint64, l *store.ClientBlockList) {
+		if l.Clock() > sv[client] {
 			clients = append(clients, client)
 		}
-	}
+	})
 	slices.Sort(clients)
 	// Each client's walk starts at the cell holding sv[client]: the cells
 	// before it end at or before that clock, and the remote has them.
@@ -211,7 +211,7 @@ func EncodeDiffV2WithPending(d *doc.Doc, txn *doc.Transaction, sv store.StateVec
 // against IDs nobody has yet. A queued delete is as much a part of what the
 // updates carried as a queued block.
 func mergedDeleteSet(bs *store.BlockStore, pending *Pending) *IdSet {
-	ds := buildDeleteSetFromStore(bs, bs.GetStateVector())
+	ds := buildDeleteSetFromStore(bs)
 	if pending != nil && pending.DeleteSet != nil {
 		pending.DeleteSet.Iterate(func(client uint64, ranges []Range) {
 			for _, r := range ranges {

@@ -909,13 +909,18 @@ func txnChanged(t *doc.TransactionMut) bool {
 	if len(t.DeletedIDs()) > 0 {
 		return true
 	}
-	before, after := t.BeforeState(), t.AfterState()
-	for cid, clock := range after {
-		if before[cid] != clock {
-			return true
-		}
+	// Only the clients whose clock moved are read (store.ChangedClients);
+	// before Commit there is no after state and nothing to compare.
+	after := doc.AfterSnap(t)
+	if after == nil {
+		return false
 	}
-	return false
+	changed := false
+	store.ChangedClients(doc.BeforeSnap(t), after, func(_, _, _ uint64) bool {
+		changed = true
+		return false
+	})
+	return changed
 }
 
 func cloneSV(sv store.StateVector) store.StateVector {

@@ -15,8 +15,10 @@ type StateVector map[uint64]uint64
 type BlockStore struct {
 	clients map[uint64]*ClientBlockList
 	// order lists the clients in the order their first block arrived,
-	// the order in which yjs iterates store.clients (a Map).
+	// the order in which yjs iterates store.clients (a Map); lists holds
+	// their lists in the same order (RangeClients needs no lookup).
 	order []uint64
+	lists []*ClientBlockList
 	// splitRec receives the right half of every SplitBlock: the
 	// merge-candidate list (yjs transaction._mergeStructs) of the
 	// transaction the split is made through, which points it here when it
@@ -29,11 +31,16 @@ type BlockStore struct {
 	// pushes counts PushBlock and PushGC calls: the only ways a client's
 	// clock moves (Pushes).
 	pushes uint64
+	// sv is the state vector the lists keep as their clocks move, handed
+	// out by Snapshot.
+	sv svTable
 }
 
 // NewBlockStore returns an empty store.
 func NewBlockStore() *BlockStore {
-	return &BlockStore{clients: make(map[uint64]*ClientBlockList)}
+	s := &BlockStore{clients: make(map[uint64]*ClientBlockList)}
+	s.sv.init()
+	return s
 }
 
 // GetClient returns the per-client list for client c, or nil if no block
@@ -52,12 +59,25 @@ func (s *BlockStore) GetClientMut(c uint64) *ClientBlockList {
 	l, ok := s.clients[c]
 	if !ok {
 		l = NewClientBlockList()
-		l.cells = &s.cells
+		l.owner, l.client = s, c
 		s.clients[c] = l
 		s.order = append(s.order, c)
+		s.lists = append(s.lists, l)
+		s.sv.fresh = append(s.sv.fresh, l)
 	}
 	return l
 }
+
+// RangeClients calls fn for every client's list in the order the clients
+// joined the store (ClientOrder), without copying the order.
+func (s *BlockStore) RangeClients(fn func(c uint64, l *ClientBlockList)) {
+	for _, l := range s.lists {
+		fn(l.client, l)
+	}
+}
+
+// ClientCount returns the number of client lists.
+func (s *BlockStore) ClientCount() int { return len(s.clients) }
 
 // Cells returns the number of cells across all clients' lists: the
 // structs the store holds. It is kept as the lists change, not counted.
@@ -187,6 +207,29 @@ func (s *BlockStore) GetItemCleanEnd(id block.ID) (ItemSlice, bool) {
 		Start: 0,
 		End:   id.Clock - it.ID.Clock,
 	}, true
+}
+
+// Snapshot returns the store's state vector as a published SVSnap, which
+// no later change touches: the same one until a clock moves. It changes
+// what the store may write in place, so it is called with the doc's write
+// lock held (a transaction's start and Commit).
+func (s *BlockStore) Snapshot() *SVSnap {
+	snap := s.sv.publish()
+	if verifySnapshots {
+		s.verifySnapshot(snap)
+	}
+	return snap
+}
+
+// ChangedSince calls fn(client, clock in before, clock now) for every
+// client whose clock moved since before was published, in no promised
+// order, until fn returns false. It reads the live clocks without
+// publishing them, but brings the store's table up to date first, so it
+// too is called with the doc's write lock held (the update a Commit
+// emits).
+func (s *BlockStore) ChangedSince(before *SVSnap, fn func(client, before, now uint64) bool) {
+	s.sv.sync()
+	ChangedClients(before, s.sv.live, fn)
 }
 
 // GetStateVector materializes a fresh StateVector from the per-client

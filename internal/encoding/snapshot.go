@@ -30,7 +30,7 @@ type Snapshot struct {
 // may have been collected. The capture itself does not require it.
 func CreateSnapshot(bs *store.BlockStore) Snapshot {
 	sv := bs.GetStateVector()
-	ds := buildDeleteSetFromStore(bs, sv)
+	ds := buildDeleteSetFromStore(bs)
 	return Snapshot{DS: ds, SV: sv}
 }
 
@@ -222,19 +222,18 @@ func UpdateAddsNothing(d *doc.Doc, update []byte) (bool, error) {
 	rtxn := d.ReadTxn()
 	defer rtxn.Close()
 	bs := rtxn.Store()
-	sv := bs.GetStateVector()
 	for client, blocks := range u.Blocks {
 		for _, b := range blocks {
 			clock, length := b.ID.Clock, b.Len
 			if b.Kind == WireBlockItem && b.Item != nil {
 				clock, length = b.Item.ID.Clock, b.Item.Len
 			}
-			if sv[client] < clock+length {
+			if bs.GetClock(client) < clock+length {
 				return false, nil
 			}
 		}
 	}
-	have := buildDeleteSetFromStore(bs, sv)
+	have := buildDeleteSetFromStore(bs)
 	covered := true
 	u.DeleteSet.Iterate(func(client uint64, ranges []Range) {
 		for _, r := range ranges {

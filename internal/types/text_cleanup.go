@@ -41,11 +41,11 @@ func cleanupTextAfterTransaction(remote, cleanup *doc.TransactionMut) {
 		}
 	}
 	bs := remote.Store()
-	before, after := remote.BeforeState(), remote.AfterState()
+	before, after := doc.BeforeSnap(remote), doc.AfterSnap(remote)
 	// The structs remote added, client by client in the order yjs
 	// iterates afterState (the store's), each from its start state on.
 	for _, client := range bs.ClientOrder() {
-		from, to := before[client], after[client]
+		from, to := before.Get(client), after.Get(client)
 		if to == from {
 			continue
 		}

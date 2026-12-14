@@ -2,6 +2,7 @@ package encoding
 
 import (
 	"github.com/Deln0r/ygo/internal/doc"
+	"github.com/Deln0r/ygo/internal/store"
 )
 
 func init() {
@@ -27,7 +28,11 @@ func EncodeTransactionUpdate(t *doc.TransactionMut) []byte {
 	if !transactionChanged(t) {
 		return nil
 	}
-	buf := writeClientsStructs(nil, t.Store(), t.BeforeState())
+	runs := runsSince(t.Store(), doc.BeforeSnap(t))
+	if store.Verify {
+		verifyRuns(t, runs)
+	}
+	buf := writeRuns(nil, runs)
 	return transactionDeleteSet(t).Encode(buf)
 }
 
@@ -38,7 +43,11 @@ func EncodeTransactionUpdateV2(t *doc.TransactionMut) []byte {
 		return nil
 	}
 	enc := NewEncoderV2()
-	writeClientsStructsV2(enc, t.Store(), t.BeforeState())
+	runs := runsSince(t.Store(), doc.BeforeSnap(t))
+	if store.Verify {
+		verifyRuns(t, runs)
+	}
+	writeRunsV2(enc, runs)
 	writeDeleteSetV2(enc, transactionDeleteSet(t))
 	return enc.Bytes()
 }
@@ -54,13 +63,15 @@ func transactionChanged(t *doc.TransactionMut) bool {
 		// with nothing to clean): no state vector is built for it.
 		return false
 	}
-	before := t.BeforeState()
-	for c, clock := range t.Store().GetStateVector() {
-		if clock != before[c] {
-			return true
-		}
+	changed := false
+	t.Store().ChangedSince(doc.BeforeSnap(t), func(_, _, _ uint64) bool {
+		changed = true
+		return false
+	})
+	if store.Verify {
+		verifyTransactionChanged(t, changed)
 	}
-	return false
+	return changed
 }
 
 // transactionDeleteSet is the transaction's own delete set, sorted and

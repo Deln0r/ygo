@@ -9,6 +9,7 @@ import (
 	"github.com/Deln0r/ygo/internal/block"
 	"github.com/Deln0r/ygo/internal/doc"
 	"github.com/Deln0r/ygo/internal/encoding"
+	ystore "github.com/Deln0r/ygo/internal/store"
 )
 
 // DefaultCaptureTimeout groups subsequent edits into the same StackItem
@@ -204,10 +205,12 @@ func (um *UndoManager) onAfterTransaction(mut *doc.TransactionMut) {
 
 	// Insertions: per-client newly-created clocks (afterState minus
 	// beforeState), keeping only items whose parent is in scope.
-	before := mut.BeforeState()
-	after := mut.AfterState()
-	for client, end := range after {
-		start := before[client]
+	before := doc.BeforeSnap(mut)
+	after := doc.AfterSnap(mut)
+	// The clients whose clock moved (the same set as every client with
+	// after > before; the order is not observable here, noteInsertion
+	// below keeps arrival order).
+	ystore.ChangedClients(before, after, func(client, start, end uint64) bool {
 		clock := start
 		for clock < end {
 			// Walk cell by cell (not clock by clock): a Skip block covers
@@ -245,13 +248,14 @@ func (um *UndoManager) onAfterTransaction(mut *doc.TransactionMut) {
 				break
 			}
 		}
-	}
+		return true
+	})
 
 	// Insertion clients in the order they joined the store, as yjs builds
 	// its insertions from afterState: every client with new clocks in the
 	// transaction, in scope or not, since yjs keeps the whole set.
 	for _, client := range store.ClientOrder() {
-		if after[client] > before[client] {
+		if after.Get(client) > before.Get(client) {
 			si.noteInsertion(client)
 		}
 	}

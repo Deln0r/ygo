@@ -67,14 +67,18 @@ func EncodeDiffV2(d *doc.Doc, txn *doc.Transaction, remoteSV store.StateVector) 
 	writeClientsStructsV2(enc, bs, remoteSV)
 	// Delete set goes into the V2 rest stream as a V2-flavoured
 	// diff stream (cumulative clock + len-1) — see writeDeleteSetV2.
-	writeDeleteSetV2(enc, buildDeleteSetFromStore(bs, bs.GetStateVector()))
+	writeDeleteSetV2(enc, buildDeleteSetFromStore(bs))
 	return enc.Bytes()
 }
 
 // writeClientsStructsV2 is writeClientsStructs through the V2 column
 // API.
 func writeClientsStructsV2(enc *EncoderV2, bs *store.BlockStore, remoteSV store.StateVector) {
-	runs := diffRuns(bs, remoteSV)
+	writeRunsV2(enc, diffRuns(bs, remoteSV))
+}
+
+// writeRunsV2 is writeRuns through the V2 column API.
+func writeRunsV2(enc *EncoderV2, runs []clientRun) {
 	enc.WriteVarUint(uint64(len(runs)))
 	for _, run := range runs {
 		enc.WriteVarUint(uint64(run.list.Len() - run.idx))

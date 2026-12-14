@@ -159,15 +159,22 @@ type TransactionMut struct {
 	// built lazily by DeletedThisTxn and gcDeleted and dropped by Delete.
 	deletedByClient map[uint64][]clockRange
 
-	// beforeState is the per-client clock head snapshot taken when
-	// this transaction acquired the write lock. afterState is the
-	// same snapshot taken immediately before observer dispatch in
-	// Commit. UndoManager (and any future change-tracking observer)
-	// derives the per-transaction insertion ranges as
-	// afterState - beforeState. Read by BeforeState / AfterState
-	// accessors.
-	beforeState store.StateVector
-	afterState  store.StateVector
+	// before is the store's state vector published when this
+	// transaction acquired the write lock; after is the one published
+	// immediately before observer dispatch in Commit, nil until then.
+	// UndoManager (and any change-tracking observer) derives the
+	// per-transaction insertion ranges as after - before. Both are
+	// shared with the store and other transactions and never change
+	// (store.SVSnap); internal readers take them with BeforeSnap and
+	// AfterSnap.
+	before, after *store.SVSnap
+	// beforeMap and afterMap are the maps BeforeState and AfterState
+	// return, built on their first call.
+	beforeMap, afterMap atomic.Pointer[store.StateVector]
+	// legacyBefore and legacyAfter are the state vectors built from the
+	// client lists, kept only under the ygoverify build tag for the
+	// readers that compare their former map code (LegacyStates).
+	legacyBefore, legacyAfter store.StateVector
 
 	// subAdded / subRemoved / subLoaded are yjs's subdocsAdded /
 	// subdocsRemoved / subdocsLoaded Sets: the handles of the references
@@ -240,10 +247,13 @@ func (d *Doc) newLockedTxn() *TransactionMut {
 
 func (d *Doc) newLockedTxnNoQueue() *TransactionMut {
 	t := &TransactionMut{
-		doc:         d,
-		Local:       true,
-		beforeState: d.store.GetStateVector(),
-		pushes:      d.store.Pushes(),
+		doc:    d,
+		Local:  true,
+		before: d.store.Snapshot(),
+		pushes: d.store.Pushes(),
+	}
+	if store.Verify {
+		t.legacyBefore = d.store.GetStateVector()
 	}
 	d.store.RecordSplitsInto(&t.mergeStructs)
 	return t
@@ -510,7 +520,10 @@ func (t *TransactionMut) commitLocked() {
 	// so observers see a stable afterState. Together with beforeState
 	// captured in WriteTxn, this is the data UndoManager needs to
 	// compute per-transaction insertion ranges.
-	t.afterState = t.doc.store.GetStateVector()
+	t.after = t.doc.store.Snapshot()
+	if store.Verify {
+		t.legacyAfter = t.doc.store.GetStateVector()
+	}
 	// Dispatch shared-type observe / observeDeep events FIRST, before
 	// any commit-time mutation rewrites the item layout. This mirrors
 	// yjs, which computes type-event deltas during cleanup before
@@ -558,7 +571,7 @@ func (t *TransactionMut) commitLocked() {
 	// transaction opened above is local and only deletes, so the ID it
 	// was opened under does not matter.
 	if !t.Local {
-		if id := t.doc.ClientID(); t.afterState[id] != t.beforeState[id] {
+		if id := t.doc.ClientID(); t.after.Get(id) != t.before.Get(id) {
 			t.doc.clientID.Store(newClientIDOtherThan(id, t.doc.clientIDBits))
 		}
 	}
@@ -774,23 +787,28 @@ func (t *TransactionMut) mergeSplits() {
 // otherwise inflates document size by roughly 12x on fine-grained text
 // workloads.
 func (t *TransactionMut) squashNewBlocks() {
-	for c, after := range t.afterState {
-		before := t.beforeState[c]
+	// Only the clients whose clock moved: the shards the transaction did
+	// not touch are not read (store.ChangedClients).
+	if store.Verify {
+		verifyChanged(t.legacyBefore, t.legacyAfter, t.before, t.after)
+	}
+	store.ChangedClients(t.before, t.after, func(c, before, after uint64) bool {
 		if after <= before {
-			continue // no new clocks for this client
+			return true // no new clocks for this client
 		}
 		list := t.doc.store.GetClient(c)
 		if list == nil {
-			continue
+			return true
 		}
 		// yjs: from the last struct down to max(findIndexSS(beforeClock),
 		// 1), each merging with its lefts (tryToMergeWithLefts).
 		first, ok := list.FindPivot(before)
 		if !ok {
-			continue
+			return true
 		}
 		list.MergeLeftsDownTo(first)
-	}
+		return true
+	})
 }
 
 // DeleteRange tombstones the clock range [start, end) for client,
@@ -864,11 +882,13 @@ func advanceClock(clock *uint64, lastInclusive uint64) bool {
 
 // BeforeState returns the per-client clock-head snapshot taken when
 // this transaction acquired the write lock. Read-only; do not mutate
-// the returned map.
+// the returned map. The map is built on the first call and every later
+// call returns the same one; the store keeps its own, so a write into it
+// changes nothing but this transaction's map.
 //
 // Together with AfterState, the per-transaction insertion ranges are
 // `afterState[client] - beforeState[client]` per client.
-func (t *TransactionMut) BeforeState() store.StateVector { return t.beforeState }
+func (t *TransactionMut) BeforeState() store.StateVector { return stateMap(&t.beforeMap, t.before) }
 
 // ClocksUnmoved reports that no struct was added to the store since t
 // opened, by t or by a follow-up opened after it: every client's clock is
@@ -878,8 +898,43 @@ func (t *TransactionMut) ClocksUnmoved() bool { return t.doc.store.Pushes() == t
 
 // AfterState returns the per-client clock-head snapshot taken at the
 // start of Commit. Populated only after Commit runs; before Commit the
-// returned map is empty.
-func (t *TransactionMut) AfterState() store.StateVector { return t.afterState }
+// returned map is empty (nil). Read-only, built on the first call after
+// Commit started, as BeforeState.
+func (t *TransactionMut) AfterState() store.StateVector {
+	if t.after == nil {
+		return nil
+	}
+	return stateMap(&t.afterMap, t.after)
+}
+
+// stateMap returns the map cached in p, building it from snap on the
+// first call; concurrent first calls agree on one map.
+func stateMap(p *atomic.Pointer[store.StateVector], snap *store.SVSnap) store.StateVector {
+	if m := p.Load(); m != nil {
+		return *m
+	}
+	m := snap.Map()
+	if p.CompareAndSwap(nil, &m) {
+		return m
+	}
+	return *p.Load()
+}
+
+// BeforeSnap returns t's state vector at its start, shared and read-only:
+// what BeforeState lists, without building a map.
+func BeforeSnap(t *TransactionMut) *store.SVSnap { return t.before }
+
+// AfterSnap returns t's state vector at the start of its Commit, nil
+// before Commit: what AfterState lists, without building a map.
+func AfterSnap(t *TransactionMut) *store.SVSnap { return t.after }
+
+// LegacyStates returns the state vectors built from the client lists at
+// t's start and Commit, kept only under the ygoverify build tag (nil
+// otherwise), for readers that check their snapshot code against the map
+// code it replaced.
+func LegacyStates(t *TransactionMut) (before, after store.StateVector) {
+	return t.legacyBefore, t.legacyAfter
+}
 
 // Doc returns the Doc this transaction was created from.
 func (t *TransactionMut) Doc() *Doc { return t.doc }
@@ -980,7 +1035,7 @@ func (t *TransactionMut) deleteTypeContent(br *block.Branch) {
 	for it := br.Start; it != nil; it = it.Right {
 		if !it.IsDeleted() {
 			t.Delete(it)
-		} else if it.ID.Clock < t.beforeState[it.ID.Client] {
+		} else if it.ID.Clock < t.before.Get(it.ID.Client) {
 			t.mergeStructs = append(t.mergeStructs, it.ID)
 		}
 	}
@@ -991,7 +1046,7 @@ func (t *TransactionMut) deleteTypeContent(br *block.Branch) {
 		}
 		if !it.IsDeleted() {
 			t.Delete(it)
-		} else if it.ID.Clock < t.beforeState[it.ID.Client] {
+		} else if it.ID.Clock < t.before.Get(it.ID.Client) {
 			t.mergeStructs = append(t.mergeStructs, it.ID)
 		}
 	}
@@ -1020,7 +1075,7 @@ func (t *TransactionMut) AddChangedType(parent *block.Branch, parentSub *string)
 	// As yjs addChangedTypeToTransaction: a nested type created in this
 	// transaction reports through its parent's event, and a deleted one
 	// reports nothing, so neither is recorded. Root types always are.
-	if it := parent.Item; it != nil && (it.ID.Clock >= t.beforeState[it.ID.Client] || it.IsDeleted()) {
+	if it := parent.Item; it != nil && (it.ID.Clock >= t.before.Get(it.ID.Client) || it.IsDeleted()) {
 		return
 	}
 	if t.changedTypes == nil {
