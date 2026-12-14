@@ -402,3 +402,35 @@ func TestClient_SameClientIDConverges(t *testing.T) {
 		t.Fatal("b kept client ID 77 after receiving a's edits under it")
 	}
 }
+
+// The client in Hocuspocus mode syncs with the ygo server's base
+// endpoint, which speaks Hocuspocus, with a y-websocket client of the same
+// document on the document's path.
+func TestClient_HocuspocusAgainstYgoServer(t *testing.T) {
+	base := startServer(t)
+	hc, err := client.New(client.Options{
+		URL: base + "/", DocName: "room", Hocuspocus: true,
+		Doc: doc.NewDocWithOptions(doc.Options{ClientID: 61}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hc.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hc.Close() })
+	ws := dial(t, base, "room", 62) // the client appends the document name to the URL
+	waitFor(t, "both synced", func() bool { return hc.Synced() && ws.Synced() })
+
+	hm := mapOf(hc)
+	txn := hc.Doc().WriteTxn()
+	hm.Set(txn, "from", "hocuspocus")
+	txn.Commit()
+	waitFor(t, "the y-websocket client to see the Hocuspocus client's edit", func() bool { return getKey(ws, "from") == "hocuspocus" })
+
+	wm := mapOf(ws)
+	txn = ws.Doc().WriteTxn()
+	wm.Set(txn, "from2", "y-websocket")
+	txn.Commit()
+	waitFor(t, "the Hocuspocus client to see the y-websocket client's edit", func() bool { return getKey(hc, "from2") == "y-websocket" })
+}

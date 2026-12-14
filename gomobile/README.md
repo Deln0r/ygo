@@ -369,8 +369,10 @@ Plus `classes.jar` exposing the Java surface:
 Drop the `.aar` into your Android Studio project's
 `app/libs/` directory, add `implementation files('libs/ygo.aar')`
 to `build.gradle`, and `import gomobile.Doc;` from Kotlin or
-Java. Last built by hand on NDK 27.0, the Android Studio JBR (Java
-21) and Go 1.26.3 on macOS 26 (10 Nov 2026).
+Java. CI builds the AAR on every push to `main` and every pull
+request; it was last used in an Android Studio project by hand on NDK
+27.0, the Android Studio JBR (Java 21) and Go 1.26.3 on macOS 26
+(10 Nov 2026).
 
 **NB on `androidapi 21`**: NDK 27 dropped support for API levels
 below 21 (Android 5.0 Lollipop). Without the explicit

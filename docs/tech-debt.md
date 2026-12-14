@@ -903,12 +903,10 @@
 
 ## Client / mobile / server layers (added 2026-06-12 sprint)
 
-### gomobile bind is not run in CI
+### gomobile bind is not run in CI (resolved)
 
-- **Where:** `gomobile/` package; verification noted in `gomobile.go` package doc and README.
-- **What:** `gomobile bind -target=ios/android` was manually verified once (2026-06-12) to produce a valid xcframework / AAR, but the bind step is not part of CI (it needs Xcode / Android NDK). CI only compiles the package under pure Go, which guards against an inadvertent CGO leak via a dependency but does not prove the bind output stays valid.
-- **Why deferred:** running gomobile bind in CI needs macOS + Xcode + NDK runners, heavy and slow for a binding whose shape rarely changes.
-- **When to address:** if a binding regression ships unnoticed, or when a CI provider with the toolchain is cheap to add. Until then, re-run the README commands manually before any release that touches `gomobile/`.
+- **Was:** `gomobile bind -target=ios/android` was verified by hand; CI only compiled the package under pure Go.
+- **Resolved by:** CI job `gomobile-android` binds the AAR and checks the generated Java API; job `gomobile-ios` (since 12 Dec 2026) binds the xcframework for device and simulator and runs the Swift tests in `gomobile/swift` on an iOS simulator. What that leaves out is in "iOS CI: what it does not cover".
 
 ### gomobile Map is string-keys / string-values only
 

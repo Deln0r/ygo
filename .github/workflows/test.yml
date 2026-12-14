@@ -90,6 +90,16 @@ jobs:
           # must not fail the build.
           fail-on-error: false
 
+  docs:
+    name: documentation (links and anchors)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: every relative link and anchor in the Markdown files resolves
+        # Offline: files, directories and headings in this checkout;
+        # URLs with a scheme are not fetched.
+        run: python3 tools/check-doc-links.py .
+
   nested-modules:
     name: nested modules (persist/sqlite, gomobile, commands, examples)
     runs-on: ubuntu-latest

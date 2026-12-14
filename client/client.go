@@ -61,8 +61,8 @@ type Options struct {
 	// with the document name, the connection opens with an Auth frame
 	// carrying the token, the server confirms each update with a
 	// SyncStatus, and Close tells the server the client is done with
-	// the document. For @hocuspocus/server 2, 3 and 4; yserve does not
-	// serve it.
+	// the document. For @hocuspocus/server 2, 3 and 4, and for the ygo
+	// server's base endpoint (yserve), which serves the same protocol.
 	Hocuspocus bool
 
 	// Token is the token a Hocuspocus server's onAuthenticate gets ("" by
