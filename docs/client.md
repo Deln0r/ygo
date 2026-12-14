@@ -78,7 +78,8 @@ written on a
 
 `Options.Doc` syncs a document you already have; without it the client
 makes one (`c.Doc()`). `OnSynced` reports each completed handshake
-(`true`) and each disconnect (`false`); `Synced` reads the same state.
+(`true`) and the loss of a synced connection (`false`); `Synced` reads
+the same state.
 `Close` stops the loop and closes the connection.
 
 ## Concurrency
@@ -155,15 +156,22 @@ drops a peer it has not heard from for `PeerTimeout`.
 
 ## Reconnecting and dead connections
 
-The client reconnects with exponential backoff between `MinBackoff` and
-`MaxBackoff` (250 ms and 10 s by default). A connection that died without
+The client reconnects after a jittered wait (half the current backoff
+plus a random part of the other half) that grows from `MinBackoff` to
+`MaxBackoff` (250 ms and 10 s by default). After a denied token or a
+failing `TokenFunc` it waits at least 30 seconds (or `MaxBackoff`, if
+longer), so it does not run the server's `onAuthenticate` at the
+reconnect rate. A connection that died without
 closing (a phone that changed networks, a NAT that dropped the mapping, a
 server that hangs) is noticed by the liveness check: after
 `LivenessTimeout` (30 seconds by default, as y-websocket) with nothing
 read, no write progress and no answer to a ping, the client drops it,
-`OnError` receives `ErrServerSilent`, and it reconnects. Progress counts
-bytes, so a slow transfer is not cut. A negative `LivenessTimeout` turns
-the check off.
+`OnError` receives `ErrServerSilent` (or the read error, when the ping's
+own write blocked and the connection closed first), and it reconnects.
+Progress counts bytes, so a slow transfer is not cut. A negative
+`LivenessTimeout` turns the check off; it is also off on js/wasm, where
+the browser's WebSocket has no ping, and when `http.DefaultTransport` is
+not an `*http.Transport`.
 
 ## Working offline
 
@@ -173,19 +181,33 @@ loads the document from the store before any network, every change
 was edited offline. Any [`persist.Store`](persistence.md) works; the
 pure-Go SQLite store in `persist/sqlite` is the usual one on a device.
 
-<!-- fragment: TestClient_OfflinePersistenceSurvivesRestart -->
 ```go
-store, err := sqlite.Open("notes.db") // github.com/Deln0r/ygo/persist/sqlite
-if err != nil {
-	log.Fatal(err)
-}
-defer store.Close()
+package main
 
-c, err := client.New(client.Options{
-	URL:        "wss://collab.example.com",
-	DocName:    "notes",
-	LocalStore: store,
-})
+import (
+	"context"
+
+	"github.com/Deln0r/ygo/client"
+	"github.com/Deln0r/ygo/persist"
+)
+
+// connectOffline syncs "notes" with the server when it can reach it and
+// keeps it in store, which on a device comes from
+// sqlite.Open("notes.db") (github.com/Deln0r/ygo/persist/sqlite).
+func connectOffline(store persist.Store) (*client.Client, error) {
+	c, err := client.New(client.Options{
+		URL:        "wss://collab.example.com",
+		DocName:    "notes",
+		LocalStore: store,
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The document is loaded from store before Connect returns.
+	return c, c.Connect(context.Background())
+}
+
+func main() { _ = connectOffline }
 ```
 
 [examples/offline-first](../examples/offline-first) appends to a shared

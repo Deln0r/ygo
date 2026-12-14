@@ -26,10 +26,13 @@ compacted update, never a mix, and nothing is lost. A store must be safe
 for concurrent use. The full method contracts are in the package
 documentation.
 
-The helpers build on any store: `persist.LoadDoc` replays a document's
-log into a `Doc`, `GetStateVector` and `GetDiff` answer a peer without
-building one, and `persist.MergeUpdates` compacts a list of updates
-(what a `Flush` implementation can use).
+The helpers build on any store, and they do decode: `persist.LoadDoc`
+replays a document's log into a `Doc`, `GetStateVector` and `GetDiff`
+answer a peer by replaying the log the same way, and
+`persist.MergeUpdates` compacts a list of updates into one (decoding and
+re-encoding it; a `Flush` implementation can use it). It refuses a log
+whose updates depend on changes the log does not hold
+(`ErrIncompleteLog`).
 
 ```go
 package main
@@ -154,15 +157,25 @@ WAL mode with a busy timeout, which needs a local filesystem and a
 writable directory. One process per database file: SQLite serializes
 writes at the file lock.
 
-<!-- fragment: TestOpen_FilePath_PersistsAcrossReopens -->
-```go
-store, err := sqlite.Open("ygo.db") // github.com/Deln0r/ygo/persist/sqlite
-if err != nil {
-	log.Fatal(err)
-}
-defer store.Close()
+Open it with `sqlite.Open(path)` (package
+`github.com/Deln0r/ygo/persist/sqlite`) and pass it where a
+`persist.Store` goes:
 
-srv := server.New(server.Options{Store: store})
+```go
+package main
+
+import (
+	"github.com/Deln0r/ygo/persist"
+	"github.com/Deln0r/ygo/server"
+)
+
+// newServer serves documents kept in store, which in a real program
+// comes from sqlite.Open("ygo.db").
+func newServer(store persist.Store) *server.Server {
+	return server.New(server.Options{Store: store})
+}
+
+func main() { _ = newServer }
 ```
 
 ## Versions

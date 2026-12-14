@@ -124,7 +124,11 @@ allows all (development only).
 | `OnStateless` | a Hocuspocus stateless message arrived |
 
 Hooks run on the server's goroutines, concurrently across connections:
-keep them fast. Package [`server/webhook`](../server/webhook) builds on
+keep them fast. `OnLoadDocument` runs under the server's document
+registry lock, which stalls every connection's admission while it runs:
+it must not call back into the server (`Stats`, `Close`, opening a
+document) or it deadlocks. `OnServerWrite` runs on the goroutine of the
+call that writes. Package [`server/webhook`](../server/webhook) builds on
 them to send a receiver written for Hocuspocus's webhook extension its
 requests ([webhooks](yserve.md#webhooks-package-serverwebhook)).
 
@@ -140,7 +144,11 @@ reload) is a map lookup. `FlushEvery` compacts after every N stored
 updates as well. `VersionInterval` and `KeepVersions` keep periodic
 named versions when the store keeps versions
 ([document history](yserve.md#document-history-versioning)). Without a
-store, a document lives only while it has connections.
+store, a document is lost once it leaves memory, and it stays in memory
+while it has connections, while `DocIdleTimeout` keeps it after the last
+one, or while an open `Document` holds it; a document a server write
+changed stays until `CloseDocument` or `Close`, so the write is not
+lost.
 
 The server can change a document itself, resident or not: `Apply`,
 `ApplyUpdate` and `OpenDocument`
@@ -153,7 +161,8 @@ document.
 | Option | Default | What it bounds |
 |---|---|---|
 | `ReadLimit` | 4 MiB | one message from a client; a first sync of a larger document closes with 1009, so raise it above your largest document |
-| `MaxConns`, `MaxConnsPerDoc`, `MaxDocs` | none | connections and resident documents; a client past a cap is refused |
+| `MaxConnsPerDoc` | 4096 (a negative value: none) | connections to one document |
+| `MaxConns`, `MaxDocs` | none | connections, and documents resident at once; a client past a cap is refused |
 | `MaxSendQueue`, `MaxSendQueueBytes`, `WriteTimeout` | see godoc | a client that falls behind its room is closed |
 | `MaxAwarenessClients`, `MaxForeignAwarenessClients`, `AwarenessTimeout` | see godoc | presence entries per document |
 | `IdleTimeout`, `AuthTimeout` | 60 s | a silent Hocuspocus socket, and one that never authenticates |

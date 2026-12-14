@@ -47,8 +47,8 @@ Output:
 true welcome
 ```
 
-A subdocument added to a parent takes the parent's client ID and its
-collection ID (yjs's `collectionid`). A new document is marked to load
+A subdocument added to a parent takes the parent's client ID and, if it
+has none of its own, the parent's collection ID (yjs's `collectionid`). A new document is marked to load
 unless made with `Options.DeferLoad`; `Doc.Load` marks it later.
 
 ## Syncing them
@@ -56,8 +56,9 @@ unless made with `Options.DeferLoad`; `Doc.Load` marks it later.
 On another replica, the parent's update brings the reference; the
 replica gets a handle for it (`Map.GetDoc`, `Array.GetDoc`, or `Get`),
 and that handle is an empty document until its own updates are applied.
-`Doc.OnSubdocs` reports, for every transaction, the references added,
-removed and loaded: what a sync provider starts and stops syncing.
+`Doc.OnSubdocs` reports, for every transaction that changed them, the
+references added, removed and loaded: what a sync provider starts and
+stops syncing.
 
 ```go
 package main

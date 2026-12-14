@@ -27,6 +27,10 @@ no dependency on either client library. Their READMEs describe delivery
 guarantees, options and limits. Any other transport works through the
 three-method `backplane.Backplane` interface.
 
+The example shows live delivery between two instances. It has no store,
+which a real cluster needs (below): an instance that loads a document
+later gets its state from the store, not from the backplane.
+
 ```go
 package main
 
@@ -107,8 +111,9 @@ via instance A
   instance's copy behind until it reloads the document from the store;
   the JetStream and Streams adapters resume delivery instead.
 - **Client IDs for the server's own writes.** `Options.ClientIDBits`
-  (32 to 53) widens the IDs the instances draw for seeds and server-side
-  writes.
+  (32 to 53) widens the IDs the instances draw for their server-side
+  writes (seeds keep stable IDs of their own; see
+  [seeding](yserve.md#seeding-a-new-document-onseed)).
 
 The `yserve` binary has no backplane option: embed the `server` package
 to cluster. [examples/cluster](../examples/cluster) runs two servers

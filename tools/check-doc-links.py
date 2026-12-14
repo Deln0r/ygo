@@ -21,10 +21,12 @@ SKIP_DIRS = {".git", "node_modules", "testdata", "target", "out", "vendor"}
 
 FENCE = re.compile(r"^\s{0,3}(```+|~~~+)")
 ATX = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
-INLINE = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*<?([^)\s>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
-REFDEF = re.compile(r"^\s{0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+.*)?$")
-HREF = re.compile(r"<a\s[^>]*href=\"([^\"]+)\"", re.I)
-EXPLICIT = re.compile(r"<[a-z]+\s[^>]*(?:id|name)=\"([^\"]+)\"", re.I)
+# A link destination is <anything but > or a newline> or a run without
+# spaces; an optional title follows in "", '' or ().
+INLINE = re.compile(r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*(?:<([^>\n]*)>|([^)\s]*))(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
+REFDEF = re.compile(r"^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>\n]*)>|(\S+))(?:\s+.*)?$")
+HREF = re.compile(r"<a\s[^>]*href=(?:\"([^\"]+)\"|'([^']+)')", re.I)
+EXPLICIT = re.compile(r"<[a-z]+\s[^>]*(?:id|name)=(?:\"([^\"]+)\"|'([^']+)')", re.I)
 CODESPAN = re.compile(r"(`+)(.+?)\1")
 
 
@@ -86,8 +88,8 @@ def anchors(path):
                 k += 1
                 s = f"{base}-{k}"
             used.add(s)
-        for a in EXPLICIT.findall(line):
-            used.add(a)
+        for a, b in EXPLICIT.findall(line):
+            used.add(a or b)
     anchors_cache[path] = used
     return used
 
@@ -98,12 +100,12 @@ def targets(path):
         text = CODESPAN.sub(lambda m: " " * len(m.group(0)), line)
         m = REFDEF.match(text)
         if m:
-            yield n, m.group(2)
+            yield n, m.group(2) if m.group(2) is not None else m.group(3)
             continue
         for m in INLINE.finditer(text):
-            yield n, m.group(2)
-        for href in HREF.findall(text):
-            yield n, href
+            yield n, m.group(2) if m.group(2) is not None else m.group(3)
+        for a, b in HREF.findall(text):
+            yield n, a or b
 
 
 def check(root):
@@ -118,9 +120,8 @@ def check(root):
             for n, target in targets(path):
                 if not target or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith("//"):
                     continue
-                target = target.split("?", 1)[0]
                 file_part, _, frag = target.partition("#")
-                file_part = unquote(file_part)
+                file_part = unquote(file_part.split("?", 1)[0])
                 if file_part == "":
                     dest = path
                 elif file_part.startswith("/"):

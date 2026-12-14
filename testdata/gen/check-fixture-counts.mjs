@@ -80,6 +80,10 @@ const webhook = (() => {
     d.toYdoc.cases.length + d.liveCreate.length;
 })();
 const total = v1Forward + v2Forward + reverse + feature;
+// The status table's observer and deep-event counts (docs/compatibility.md).
+const scenariosIn = (f) => JSON.parse(readFileSync(resolve(root, "testdata", f), "utf8")).scenarios.length;
+const observers = scenariosIn("observer-fixtures.json");
+const deepEvents = scenariosIn("deep-event-fixtures.json");
 
 // The counts are stated in README.md (the grand total) and in
 // docs/compatibility.md (all of them, and the status table's); every claim
@@ -102,6 +106,8 @@ const claims = [
   { what: "status-table V1", n: v1Forward, re: /proven by (\d+) V1 \+ \d+ V2 fixture scenarios/g, in: compat },
   { what: "status-table V2", n: v2Forward, re: /proven by \d+ V1 \+ (\d+) V2 fixture scenarios/g, in: compat },
   { what: "status-table reverse", n: reverse, re: /proven by (\d+) reverse fixtures/g, in: compat },
+  { what: "status-table observers", n: observers, re: /(\d+) observer scenarios and \d+ deep and XML event scenarios/g, in: compat },
+  { what: "status-table deep events", n: deepEvents, re: /\d+ observer scenarios and (\d+) deep and XML event scenarios/g, in: compat },
 ];
 
 let bad = 0;

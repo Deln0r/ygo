@@ -18,9 +18,10 @@ smaller. Every function has both forms (`EncodeStateAsUpdateV2`,
 `ApplyUpdateV2`, `EncodeDiffV2`, `MergeUpdatesV2`, ...), and
 `ConvertUpdateFormatV1ToV2` / `ConvertUpdateFormatV2ToV1` convert.
 
-A **state vector** lists, per client ID, how many structs of that client
-a replica has. `EncodeStateVector(d)` writes a document's;
-`EncodeDiff(d, sv)` returns what `d` has beyond `sv`
+A **state vector** lists, per client ID, the clock up to which a replica
+has that client's insertions. `EncodeStateVector(d)` writes a
+document's; `EncodeDiff(d, sv)` returns the insertions `d` has beyond
+`sv`, the whole delete set and what waits in its pending buffer
 ([Getting started](getting-started.md#catching-up-a-replica)).
 
 ## Updates without a document
@@ -216,8 +217,8 @@ Output:
 true 16
 ```
 
-`Doc.OnUpdate` then gives each local change to send as
-`protocol.EncodeUpdate`. `OnUpdate` runs with the document's write lock
+`Doc.OnUpdate` then gives each local change to send, as
+`protocol.EncodeSyncMessage(protocol.EncodeUpdate(update))`. `OnUpdate` runs with the document's write lock
 held: stage the bytes there and send them from another goroutine, or a
 peer that applies to the same document from its callback deadlocks.
 [examples/peer-sync](../examples/peer-sync) runs peers over channels
@@ -232,9 +233,12 @@ instead of a socket, see [sync over HTTP](yserve.md#sync-over-http)
 **Awareness** is the presence channel next to a document: each client
 publishes a small JSON state (a name, a cursor, a selection), and peers
 see who is there. It is not part of the document's history: a state is
-replaced by its owner's next one, and dropped when its owner leaves or
-times out (30 seconds without a renewal by default). The wire format is
-y-protocols' awareness message.
+replaced by its owner's next one, and dropped when its owner removes it
+or stops renewing it for the timeout (30 seconds by default). An
+`Awareness` starts no timer of its own: a program that holds one renews
+its local state (`RenewLocalState`) and drops outdated peers
+(`SweepOutdated`) periodically, as the server and the Go client do. The
+wire format is y-protocols' awareness message.
 
 ```go
 package main

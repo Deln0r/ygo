@@ -122,7 +122,7 @@ func TestDocSamples(t *testing.T) {
 			files = append(files, filepath.ToSlash(rel))
 		}
 	}
-	funcs := repoFuncNames(t, root)
+	funcs := repoFuncs(t, root)
 
 	var samples []docSample
 	for _, rel := range files {
@@ -139,8 +139,25 @@ func TestDocSamples(t *testing.T) {
 	for i, s := range samples {
 		where := fmt.Sprintf("%s:%d", s.file, s.line)
 		if s.fragment != "" {
-			if !funcs[s.fragment] {
+			bodies, ok := funcs[s.fragment]
+			if !ok {
 				t.Errorf("%s: fragment names %s, which no Go file of the repository declares", where, s.fragment)
+				continue
+			}
+			// Every pkg.Name and every Field: the fragment shows must
+			// appear in the function it names, so the name is a test of
+			// those calls and not any function.
+			for _, tok := range fragmentTokens(s.code) {
+				found := false
+				for _, b := range bodies {
+					if strings.Contains(b, tok) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Errorf("%s: fragment shows %s, which %s does not use", where, tok, s.fragment)
+				}
 			}
 			continue
 		}
@@ -218,13 +235,38 @@ func trimLines(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-var funcDecl = regexp.MustCompile(`(?m)^func (?:\([^)]*\) )?([A-Za-z0-9_]+)\(`)
+var (
+	funcDecl    = regexp.MustCompile(`(?m)^func (?:\([^)]*\) )?([A-Za-z0-9_]+)\(`)
+	selectorTok = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*\.[A-Z][A-Za-z0-9_]*\b`)
+	fieldKeyTok = regexp.MustCompile(`\b([A-Z][A-Za-z0-9_]*):`)
+)
 
-// repoFuncNames returns the names of the functions declared in the
-// repository's Go files (every module), for fragment marks.
-func repoFuncNames(t *testing.T, root string) map[string]bool {
+// fragmentTokens returns the qualified names (pkg.Name) and composite
+// literal keys (Field:) a fragment shows.
+func fragmentTokens(code string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(s string) {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	for _, m := range selectorTok.FindAllString(code, -1) {
+		add(m)
+	}
+	for _, m := range fieldKeyTok.FindAllStringSubmatch(code, -1) {
+		add(m[1] + ":")
+	}
+	return out
+}
+
+// repoFuncs returns the source of every function declared in the
+// repository's Go files (every module), by name: from its func line to
+// the next top-level func, for fragment marks.
+func repoFuncs(t *testing.T, root string) map[string][]string {
 	t.Helper()
-	names := map[string]bool{}
+	funcs := map[string][]string{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -243,13 +285,19 @@ func repoFuncNames(t *testing.T, root string) map[string]bool {
 		if err != nil {
 			return err
 		}
-		for _, m := range funcDecl.FindAllSubmatch(b, -1) {
-			names[string(m[1])] = true
+		locs := funcDecl.FindAllSubmatchIndex(b, -1)
+		for i, m := range locs {
+			end := len(b)
+			if i+1 < len(locs) {
+				end = locs[i+1][0]
+			}
+			name := string(b[m[2]:m[3]])
+			funcs[name] = append(funcs[name], string(b[m[0]:end]))
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return names
+	return funcs
 }

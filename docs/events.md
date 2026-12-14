@@ -83,7 +83,9 @@ The events match yjs's `YMapEvent`, `YArrayEvent`, `YTextEvent` and
 `TextEvent.ReadDelta()` reads the delta as yjs's `event.delta` getter
 does: it deletes the format markers it finds redundant, in a transaction
 of its own, so a receiver that reads deltas ends where a yjs editor
-binding ends; the `Delta` field changes nothing.
+binding ends; the `Delta` field changes nothing. Call it in the observer
+itself, during the commit, and pass the result on: after the commit it
+cleans up nothing and returns `Delta`.
 
 **Deep observers.** `ObserveDeep` on a Map, an Array, a Text (for the
 types a peer embedded in it), an `XmlFragment` or an `XmlElement` also
@@ -103,9 +105,10 @@ document's write lock is held, in commit order. Inside one:
 
 A callback that panics does not stop the others or the rest of the
 commit: every callback runs, the lock is released, and `Commit` then
-re-raises the panic (yjs stops at the first throwing listener; ygo goes
-on so that a persistence or relay handler registered later still gets
-the change).
+re-raises the panic. yjs runs a type's observers the same way (through
+`callAll`), but stops at the first throwing document listener (`update`,
+`afterTransaction`); ygo goes on there too, so that a persistence or
+relay handler registered later still gets the change.
 
 ## Updates for other replicas
 

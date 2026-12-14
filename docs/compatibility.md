@@ -46,10 +46,15 @@ for now. Each item links where it is described in full.
   observers fire in ([tech-debt](tech-debt.md#delete-set-order-inside-a-client)).
 - **`MergeUpdates` where yjs hides text**
   ([tech-debt](tech-debt.md#mergeupdates-follows-yjs-where-yjs-hides-text)).
+- **Undo**: `UndoManagerOptions.IgnoreRemoteMapChanges` has no effect
+  yet; undo cuts merged structs only at the ranges in its scope, so the
+  layout after undoing over several scopes can differ
+  ([tech-debt](tech-debt.md#undo-cuts-structs-only-at-the-ranges-in-its-scope)).
 - **Subdocuments**: the behaviour that still differs
   ([tech-debt](tech-debt.md#subdocument-behaviour-that-still-differs-from-yjs)).
-- **A panicking callback** does not stop the others, where yjs stops at
-  the first throwing listener ([Events](events.md#rules-inside-a-callback),
+- **A panicking document handler** (update, after-transaction) does not
+  stop the others, where yjs stops at its first throwing document
+  listener ([Events](events.md#rules-inside-a-callback),
   [tech-debt](tech-debt.md#a-panicking-callback-where-ygo-departs-from-yjs-1581)).
 - **When a transaction's update is emitted** if a follow-up opened during
   its Commit inserts ([tech-debt](tech-debt.md#a-transactions-update-is-emitted-when-a-live-clock-moved-yjs-asks-its-afterstate-14-dec-2026)).
@@ -95,4 +100,4 @@ for now. Each item links where it is described in full.
 | GC merging | done; deleted content is freed at commit (ContentDeleted, byte-aligned with yjs) and adjacent deleted runs are merged. Deleting a nested shared type recursively collapses its whole subtree into garbage-collected runs (cross-language fixtures), matching yjs. Skipped when GC is disabled or for items an UndoManager keeps |
 | Relative positions (cursors) | done; `CreateRelativePositionFromTypeIndex` / `CreateAbsolutePositionFromRelativePosition`, binary form byte-compatible with `Y.encodeRelativePosition`, follows undone deletions; cross-language fixtures incl. surrogate pairs and 53-bit client IDs |
 | Versioned persistence | done; named point-in-time versions independent of the live log (`persist.VersionStore`: save / list / load / restore / prune), atomic restore, sqlite reference implementation |
-| Change observers | done; `Map.Observe` (YMapEvent: add / update / delete + oldValue), `Array.Observe` and `Text.Observe` (Quill-style insert / delete / retain delta, Text formatting-aware), `XmlFragment`/`XmlElement.Observe` (YXmlEvent: child delta, attribute keys, childListChanged, attributesChanged), `ObserveDeep` on every type (event-path bubbling from nested types, a text's embedded types included). Deltas cross-checked against captured `yjs@13.6.33` output; fire on local and remote transactions, in first-change order, with one deep call per transaction, checked against yjs by 19 observer scenarios and 7 deep and XML event scenarios. gomobile `Text`/`Map.ObserveChanges` deliver the delta as Quill JSON |
+| Change observers | done; `Map.Observe` (YMapEvent: add / update / delete + oldValue), `Array.Observe` and `Text.Observe` (Quill-style insert / delete / retain delta, Text formatting-aware), `XmlFragment`/`XmlElement.Observe` (YXmlEvent: child delta, attribute keys, childListChanged, attributesChanged), `ObserveDeep` on every type (event-path bubbling from nested types, a text's embedded types included). Deltas cross-checked against captured `yjs@13.6.33` output; fire on local and remote transactions, in first-change order, with one deep call per transaction, checked against yjs by 19 observer scenarios and 9 deep and XML event scenarios. gomobile `Text`/`Map.ObserveChanges` deliver the delta as Quill JSON |

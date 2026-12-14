@@ -57,11 +57,16 @@ one two true false
   forces a boundary, and a negative `CaptureTimeout` makes every
   transaction a step of its own.
 - `Clear` empties both stacks; `Close` unregisters the manager from the
-  document, after which its methods do nothing.
+  document: it captures nothing more, and `Undo` and `Redo` return
+  false.
 
 The semantics match `yjs@13.6.33`'s `UndoManager`, checked by
-cross-language conformance fixtures. A deleted subdocument reference
-comes back with a new handle, as in yjs.
+cross-language conformance fixtures, with two known differences:
+`UndoManagerOptions.IgnoreRemoteMapChanges` is accepted but has no effect
+yet, and undo cuts merged structs only at the ranges in its scope, so the
+layout after undoing over several scopes can differ from yjs's
+([Compatibility](compatibility.md#known-differences)). A deleted
+subdocument reference comes back with a new handle, as in yjs.
 
 ## Snapshots and time travel
 
