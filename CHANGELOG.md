@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Infrastructure
+
+- **The fixture generators and the differential fuzzer's oracle take lib0 0.2.121** (Dependabot #40). The fixtures' bytes are unchanged; their generator labels name the new version.
+
 ## [1.72.0] - 2026-12-15
 
 One release for performance (a transaction no longer costs every client the document has seen; array inserts and encoding), the documentation, now in guides under `docs/`, and the dependencies of the nested modules: `persist/sqlite/v1.72.0`, `gomobile/v1.72.0` and `cmd/yserve/v1.72.0` (which require core v1.72.0 and persist/sqlite v1.72.0), `server/backplane/nats/v0.2.3` and `integration/matrix/v0.1.4` (their sections at the end of this file).

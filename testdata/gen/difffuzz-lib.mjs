@@ -12,7 +12,7 @@ import * as Y from "yjs";
 
 export const SCHEMA = 1;
 const here = dirname(fileURLToPath(import.meta.url));
-for (const [pkg, want] of [["yjs", "13.6.33"], ["lib0", "0.2.120"]]) {
+for (const [pkg, want] of [["yjs", "13.6.33"], ["lib0", "0.2.121"]]) {
   const got = JSON.parse(readFileSync(resolve(here, "node_modules", pkg, "package.json"), "utf8")).version;
   if (got !== want) {
     process.stderr.write(`difffuzz-oracle: ${pkg} ${got}, want ${want}\n`);

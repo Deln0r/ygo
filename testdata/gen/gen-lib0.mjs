@@ -121,7 +121,7 @@ for (const [name, v] of float64Values) {
 }
 
 const out = {
-  generator: "lib0@0.2.120",
+  generator: "lib0@0.2.121",
   cases,
 };
 

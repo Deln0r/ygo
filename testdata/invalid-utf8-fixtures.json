@@ -1,5 +1,5 @@
 {
-  "generator": "gen-invalid-utf8.mjs (yjs@13.6.33, lib0@0.2.120, y-protocols@1.0.7)",
+  "generator": "gen-invalid-utf8.mjs (yjs@13.6.33, lib0@0.2.121, y-protocols@1.0.7)",
   "cases": [
     {
       "name": "v1/root-name/original",
