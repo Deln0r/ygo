@@ -3,8 +3,8 @@ module github.com/Deln0r/ygo/cmd/yserve
 go 1.26.0
 
 require (
-	github.com/Deln0r/ygo v1.68.0
-	github.com/Deln0r/ygo/persist/sqlite v1.47.0
+	github.com/Deln0r/ygo v1.72.0
+	github.com/Deln0r/ygo/persist/sqlite v1.72.0
 	github.com/coder/websocket v1.8.16
 )
 
@@ -18,5 +18,5 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.62.0 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
 )
