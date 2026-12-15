@@ -123,6 +123,14 @@ func (d *Doc) HasCollectionID() bool {
 	return ok
 }
 
+// CollectionIDJSON returns the collection ID as JSON, of any type a peer
+// wrote it with (CollectionID reads another type as ""), and "null" when
+// there is none.
+func (d *Doc) CollectionIDJSON() []byte {
+	v, _ := d.inner.CollectionIDValue()
+	return valueToJSON(v)
+}
+
 // IsDestroyed reports whether the document was a subdocument whose
 // reference was removed. Its listeners were dropped then (yjs destroy);
 // setting one again works.

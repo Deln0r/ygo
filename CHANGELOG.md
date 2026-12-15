@@ -21,10 +21,16 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.73.0] - 2026-12-16
+
+One release for subdocuments (`Doc.Destroy` in yjs's order of events, collection IDs of any type), the mobile SDK's change listeners and the JetStream backplane's delivery order: `gomobile/v1.73.0` (which requires core v1.73.0) and `server/backplane/nats/v0.2.4` (its section at the end of this file).
+
+**Upgrade impact (gomobile):** the JSON the change listeners deliver changes in three places, listed under Fixed: a nested shared type is `null` where it was `{}`, a map key whose old value was a stored `null` has `"oldValue":null`, and an undefined embed in a text delta is `{"insert":null}` where it was `{}`.
+
 ### Added
 
 - **`Doc.Destroy` and `Doc.OnDestroy`** (yjs `doc.destroy()` and its 'destroy' event): the handle is marked destroyed, its own subdocuments are destroyed first, a live reference gets a fresh handle (not marked to load) that the parent reports added with the old one removed in one transaction, then the OnDestroy handlers run and the listeners are dropped. The order of the 'subdocs' and 'destroy' events of every handle involved and the listener drops are yjs 13.6.33's, checked by 7 new fixture scenarios (a live subdocument holding its own, the root, a second destroy, one already removed, a deferred one, a fresh handle loaded from the parent's 'subdocs' handler, a removal three levels deep where a 'destroy' handler calls Load), each handle's listener drops included. `Destroy` blocks for the locks it needs, like `WriteTxn`: not from inside the parent's transactions or callbacks (docs/subdocuments.md).
-- **`Doc.CollectionIDValue`**: a subdocument's collection ID as a peer wrote it, of any type (yjs keeps a reference's `collectionid` as it reads it); `CollectionID` reads one that is not a string as `("", true)`, as before.
+- **`Doc.CollectionIDValue`**: a subdocument's collection ID as a peer wrote it, of any type (yjs keeps a reference's `collectionid` as it reads it); `CollectionID` reads one that is not a string as `("", true)`, as before. gomobile gets `Doc.CollectionIDJSON`.
 - **gomobile: deep listeners on Text, Map and Array.** `ObserveDeepChanges` takes a `DeepChangeListener` and gives every transaction's events for the type and the shared types nested in it as one JSON array, each event with its `path` and `kind` (the core's `ObserveDeep`, yjs `observeDeep`): changes inside nested maps and arrays reach one listener, and the changes inside a type a peer embedded in a text, which gomobile cannot read otherwise, reach the app at all. The array has the shape the XML deep listener gives. Checked against yjs 13.6.33 on the deep-event fixtures, and against its receivers of concurrent formatting: a deep listener reads a text's change as a yjs binding reads `event.delta`, so the document ends where theirs does.
 
 ### Fixed
@@ -3196,7 +3202,7 @@ The optional NATS backplane adapter is a separate Go module
 (`github.com/Deln0r/ygo/server/backplane/nats`) so the ygo core stays
 dependency-free. It is versioned independently of ygo itself.
 
-## [nats/Unreleased]
+## [nats/0.2.4] - 2026-12-16
 
 ### Fixed
 - **The JetStream backplane delivers a document's updates in stream order
@@ -3386,6 +3392,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.73.0]: https://github.com/Deln0r/ygo/releases/tag/v1.73.0
 [1.72.0]: https://github.com/Deln0r/ygo/releases/tag/v1.72.0
 [1.71.1]: https://github.com/Deln0r/ygo/releases/tag/v1.71.1
 [1.71.0]: https://github.com/Deln0r/ygo/releases/tag/v1.71.0
@@ -3476,6 +3483,7 @@ not tested (the compose stack runs a single homeserver).
 [0.10.0]: https://github.com/Deln0r/ygo/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Deln0r/ygo/releases/tag/v0.9.0
 [redis/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/redis/v0.1.0
+[nats/0.2.4]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.4
 [nats/0.2.3]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.3
 [nats/0.2.2]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.2
 [nats/0.2.1]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.1
