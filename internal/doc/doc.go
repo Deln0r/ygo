@@ -161,11 +161,16 @@ type Doc struct {
 	// Load state, guarded by followMu: the write transaction whose body
 	// is open (bodyTxn), the transaction whose commit is delivering
 	// (delivering), the Loads to report after the commit's follow-ups
-	// (endLoads), and the Loads waiting for the lock (lateLoads).
+	// (endLoads), and the work waiting for the lock (lateLoads): Loads of
+	// subdocuments to report, destroys of subdocuments to report, and the
+	// finish of this document's own destroy, in order.
 	bodyTxn    *TransactionMut
 	delivering *TransactionMut
 	endLoads   []*Doc
-	lateLoads  []*Doc
+	lateLoads  []lateEntry
+
+	// destroyMu serializes direct Destroy calls on this document.
+	destroyMu sync.Mutex
 
 	// pendingState is an opaque pointer the encoding layer uses to
 	// store a *encoding.Pending value (queued blocks and delete-set
@@ -203,6 +208,8 @@ type Doc struct {
 	// subdocsHandlers fire last in Commit, after the update handlers, as
 	// yjs emits 'subdocs' after GC and 'update' (OnSubdocs).
 	subdocsHandlers []*registeredSubdocs
+	// destroyHandlers run when the document is destroyed (OnDestroy).
+	destroyHandlers []*registeredDestroy
 
 	// queued holds one-shot functions the next Commit runs before its
 	// next after-transaction handler or its garbage collection

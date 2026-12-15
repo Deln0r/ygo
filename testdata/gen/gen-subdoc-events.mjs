@@ -55,6 +55,16 @@ const txn = (...ops) => ({ txn: ops });
 const load = (key) => ({ load: key });
 const undo = { undo: true };
 const redo = { redo: true };
+// Destroy (ids scenarios): the handle at a path of keys (the writer's map,
+// then each subdocument's map "m"), a handle by its number, the root.
+const destroy = (...path) => ({ destroy: path });
+const destroyId = (label) => ({ destroyId: label });
+const destroyRoot = { destroyRoot: true };
+// A transaction on the map "m" of the subdocument at path.
+const subTxn = (path, ...ops) => ({ subTxn: path, ops });
+// Destroy the handle at path, with a one-shot 'subdocs' handler on the
+// writer that loads every handle it reports added (the fresh one).
+const destroyLoadingAdded = (...path) => ({ destroy: path, loadAdded: true });
 
 const scenarios = [
   { name: "local-add-default", local: true, steps: [txn(setDoc("k", { guid: "s1" }))] },
@@ -88,6 +98,15 @@ const scenarios = [
     steps: [txn(set("pre", 1)), txn(setDoc("a", { guid: "h1" }, { shouldLoad: true, collectionid: "col" }), setDoc("b", { guid: "h2" }, { collectionid: null }), setDoc("c", { guid: "h3" }, { collectionid: "" }), setDoc("d", { guid: "h4" }, { collectionid: false }), setDoc("e", { guid: "h5" }, { collectionid: 0 }), setDoc("f", { guid: "h6" }, { shouldLoad: 0, autoLoad: "yes" }), setDoc("g", { guid: "h7" }, { collectionid: 42 }), setDoc("i", { guid: "h8" }, { collectionid: { x: [1, "y"] } }), setDoc("j", { guid: "h9" }, { collectionid: [1, "z"] }), setDoc("l", { guid: "h10" }, { collectionid: 1.5 }), setDoc("n", { guid: "h11" }, { collectionid: new Uint8Array([1, 2]) }), setDoc("o", { guid: "h12" }, { collectionid: undefined }))],
     parentReceiver: { collectionid: "pc" },
   },
+  // Destroy (yjs Doc.destroy) and the cascade into a subdocument's own
+  // subdocuments: handles numbered in the order first seen, every handle's
+  // 'subdocs' and 'destroy' events in the order they ran.
+  { name: "destroy-a-live-subdocument-with-its-own", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("g1", { guid: "G1" }), setDoc("g2", { guid: "G2" })), destroy("k"), destroyId("S#1")] },
+  { name: "destroy-the-root", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("g", { guid: "G" })), destroyRoot] },
+  { name: "remove-a-reference-whose-subdocument-has-its-own", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("g", { guid: "G" })), txn(del("k"))] },
+  { name: "destroy-after-the-reference-was-deleted", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), txn(del("k")), destroyId("S#1")] },
+  { name: "destroy-a-deferred-one-then-load-the-fresh-one", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S", shouldLoad: false })), destroy("k"), load("k")] },
+  { name: "load-the-fresh-handle-from-the-parents-subdocs", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("g", { guid: "G" })), destroyLoadingAdded("k")] },
 ];
 // setDoc's third argument (raw) replaces the options a reference is
 // written with, to send keys yjs reads but never writes.
@@ -97,21 +116,47 @@ const mk = (opts) => {
   return new Y.Doc(o);
 };
 
+// Handle numbers for ids scenarios: the order a handle is first seen.
+let ids = null;
+let nextId = 0;
+const byLabel = new Map();
+const label = (d) => {
+  if (ids === null) return d.guid;
+  if (!ids.has(d)) {
+    ids.set(d, ++nextId);
+    byLabel.set(`${d.guid}#${nextId}`, d);
+  }
+  return `${d.guid}#${ids.get(d)}`;
+};
+
 const describe = (doc) =>
   [...doc.getSubdocs()].map((s) =>
     // The collection ID as written, of any type (ygo: CollectionIDValue).
-    JSON.stringify([s.guid, !!s.shouldLoad, !!s.autoLoad, !!s.gc, s.meta === null ? null : canon(s.meta), s.collectionid == null ? { $null: true } : canon(s.collectionid), s.clientID === doc.clientID, s.isDestroyed]),
+    JSON.stringify([label(s), !!s.shouldLoad, !!s.autoLoad, !!s.gc, s.meta === null ? null : canon(s.meta), s.collectionid == null ? { $null: true } : canon(s.collectionid), s.clientID === doc.clientID, s.isDestroyed]),
   );
 
-const watch = (doc, log) => {
+const watched = new WeakSet();
+// watch logs doc's 'subdocs' events; in ids scenarios also its 'destroy'
+// event, and those of every handle an event reports, as they are seen.
+const watch = (doc, log, name = "") => {
+  if (watched.has(doc)) return;
+  watched.add(doc);
+  const prefix = name === "" ? "" : `${name} `;
   doc.on("subdocs", ({ added, removed, loaded }) => {
-    const g = (set) => [...set].map((d) => d.guid);
-    log.push(`subdocs added=${JSON.stringify(g(added))} removed=${JSON.stringify(g(removed))} loaded=${JSON.stringify(g(loaded))} guids=${JSON.stringify([...doc.getSubdocGuids()])}`);
+    const g = (set) => [...set].map(label);
+    log.push(`${prefix}subdocs added=${JSON.stringify(g(added))} removed=${JSON.stringify(g(removed))} loaded=${JSON.stringify(g(loaded))} guids=${JSON.stringify([...doc.getSubdocGuids()])}`);
+    if (ids !== null) for (const set of [added, removed, loaded]) for (const d of set) watch(d, log, label(d));
   });
+  if (ids !== null) doc.on("destroy", (d) => log.push(`destroy ${label(d)}`));
 };
 
 const out = scenarios.map((sc) => {
-  const w = new Y.Doc(sc.parent ?? {});
+  ids = sc.ids ? new WeakMap() : null;
+  nextId = 0;
+  byLabel.clear();
+  // The writer's GUID is fixed where its handle is numbered (a root's
+  // 'destroy' names it).
+  const w = new Y.Doc(sc.ids ? { guid: "root", ...(sc.parent ?? {}) } : (sc.parent ?? {}));
   w.clientID = 7;
   const m = w.getMap("m");
   const a = w.getArray("a");
@@ -122,25 +167,49 @@ const out = scenarios.map((sc) => {
   for (const st of sc.steps) {
     local.push("--");
     const before = Y.encodeStateVector(w);
-    if (st.txn) {
-      w.transact(() => {
-        for (const o of st.txn) {
+    const runOps = (doc, mm, aa, ops) =>
+      doc.transact(() => {
+        for (const o of ops) {
           switch (o.op) {
             case "setDoc": {
               const sub = mk(o.opts);
-              m.set(o.key, sub);
-              if (o.raw) m._map.get(o.key).content.opts = o.raw;
+              label(sub);
+              mm.set(o.key, sub);
+              if (o.raw) mm._map.get(o.key).content.opts = o.raw;
               break;
             }
-            case "insertDoc": a.insert(o.index, [mk(o.opts)]); break;
-            case "delete": m.delete(o.key); break;
-            case "arrayDelete": a.delete(o.index, o.length); break;
-            case "set": m.set(o.key, o.value); break;
-            case "load": m._map.get(o.key).content.doc.load(); break;
+            case "insertDoc": aa.insert(o.index, [mk(o.opts)]); break;
+            case "delete": mm.delete(o.key); break;
+            case "arrayDelete": aa.delete(o.index, o.length); break;
+            case "set": mm.set(o.key, o.value); break;
+            case "load": mm._map.get(o.key).content.doc.load(); break;
             default: throw new Error(o.op);
           }
         }
       });
+    const resolve = (path) => {
+      let d = m.get(path[0]);
+      for (const k of path.slice(1)) d = d.getMap("m").get(k);
+      return d;
+    };
+    if (st.txn) {
+      runOps(w, m, a, st.txn);
+    } else if (st.subTxn) {
+      const sd = resolve(st.subTxn);
+      runOps(sd, sd.getMap("m"), sd.getArray("a"), st.ops);
+    } else if (st.destroy) {
+      if (st.loadAdded) {
+        const once = ({ added }) => {
+          w.off("subdocs", once);
+          for (const d of added) d.load();
+        };
+        w.on("subdocs", once);
+      }
+      resolve(st.destroy).destroy();
+    } else if (st.destroyId) {
+      byLabel.get(st.destroyId).destroy();
+    } else if (st.destroyRoot) {
+      w.destroy();
     } else if (st.load !== undefined) {
       m.get(st.load).load();
     } else if (st.undo) {
@@ -152,6 +221,12 @@ const out = scenarios.map((sc) => {
     updates.push({ v1: toHex(Y.encodeStateAsUpdate(w, before)), v2: toHex(Y.encodeStateAsUpdateV2(w, before)) });
   }
   const receive = (order, v2) => {
+    // Each receiver numbers its own handles.
+    if (sc.ids) {
+      ids = new WeakMap();
+      nextId = 0;
+      byLabel.clear();
+    }
     const r = new Y.Doc(sc.parentReceiver ?? {});
     r.clientID = sc.receiverClient ?? 9;
     const log = [];
@@ -179,6 +254,7 @@ const out = scenarios.map((sc) => {
     parent_receiver: sc.parentReceiver ?? {},
     receiver_client: sc.receiverClient ?? 9,
     undo: !!sc.undo,
+    ids: !!sc.ids,
     steps: sc.steps,
     updates,
     state_v1: toHex(Y.encodeStateAsUpdate(w)),

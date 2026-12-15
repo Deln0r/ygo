@@ -457,7 +457,9 @@ func (t *TransactionMut) finishCommit() {
 		d.delivering = nil
 	}
 	// Loads a panic from ygo itself left undelivered wait for the lock.
-	d.lateLoads = append(d.lateLoads, d.endLoads...)
+	for _, sub := range d.endLoads {
+		d.lateLoads = append(d.lateLoads, lateEntry{sub: sub, kind: lateLoad})
+	}
 	d.endLoads = nil
 	t.delivered.Store(true)
 	d.followMu.Unlock()

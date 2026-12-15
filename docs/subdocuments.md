@@ -115,6 +115,62 @@ The replica's handle is marked to load because the reference has
 `AutoLoad`; without it, the provider loads it when the application asks
 (`Doc.Load`, which makes the parent report it loaded).
 
+## Destroying one
+
+`Doc.Destroy` is yjs's `destroy()`: the handle is marked destroyed, its
+own subdocuments are destroyed first, and, while its reference is live,
+the reference gets a fresh handle that is not marked to load; the parent
+reports the old handle removed and the fresh one added in one
+transaction. Then the handle's `OnDestroy` handlers run and every
+listener of it is dropped (`ListenerDrops` counts the drops). Its content
+stays readable.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/Deln0r/ygo"
+)
+
+func main() {
+	parent := ygo.NewDoc()
+	files := ygo.NewMap(parent, "files")
+	notes := ygo.NewDocWithOptions(ygo.Options{GUID: "notes-1"})
+	txn := parent.WriteTxn()
+	if err := files.SetSubdoc(txn, "notes", notes); err != nil {
+		panic(err)
+	}
+	txn.Commit()
+
+	parent.OnSubdocs(func(e ygo.SubdocsEvent) {
+		fmt.Println("removed", e.Removed, "added", e.Added)
+	})
+	notes.OnDestroy(func(d *ygo.Doc) { fmt.Println("destroyed", d.GUID()) })
+	notes.Destroy()
+
+	fresh, _ := files.GetDoc(parent, "notes")
+	fmt.Println(notes.IsDestroyed(), fresh == notes, fresh.ShouldLoad())
+}
+```
+
+```text
+Output:
+removed [notes-1] added [notes-1]
+destroyed notes-1
+true false false
+```
+
+Removing a reference destroys its handle the same way, own subdocuments
+included. `Destroy` takes the locks of the parent and of the subdocuments
+and waits for them, like `WriteTxn`: call it outside the parent's
+transactions and callbacks (yjs allows a destroy there; in ygo it
+deadlocks). Handlers that run during a destroy (`OnDestroy`, and the
+subdocuments' `OnSubdocs` and update handlers) can run while the parent's
+lock is held, as the parent's own `OnSubdocs` handlers do: they must not
+open a transaction of the parent.
+
 ## As in yjs
 
 Every reference has its own handle (`Doc.GetSubdocs`). A removed

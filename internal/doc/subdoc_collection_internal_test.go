@@ -55,3 +55,36 @@ func TestCollectionID_NonString(t *testing.T) {
 		t.Errorf("no collection: %v, %v", v, ok)
 	}
 }
+
+// A handle destroyed between its claim and its reference's integration:
+// the reference gets a fresh handle (yjs's destroy gives one), and the
+// destroyed handle gives up its claim and is reported nowhere.
+func TestAddedSubdoc_DestroyedAfterItsClaim(t *testing.T) {
+	d := NewDoc()
+	sub := NewDocWithOptions(Options{GUID: "s"})
+	if err := d.ClaimSubdoc(sub); err != nil {
+		t.Fatal(err)
+	}
+	sub.Destroy()
+	item := &block.Item{Content: SubdocContent(sub)}
+	txn := d.WriteTxn()
+	txn.AddedSubdoc(item)
+	added := txn.SubdocsAdded()
+	txn.Commit()
+	fresh, _ := item.Content.DocHandle.(*Doc)
+	if fresh == nil || fresh == sub || fresh.IsDestroyed() {
+		t.Fatalf("the reference's handle is %v (the destroyed one: %v)", fresh, fresh == sub)
+	}
+	if len(added) != 1 || added[0] != "s" {
+		t.Fatalf("added %v", added)
+	}
+	sub.subdocsMu.Lock()
+	owner := sub.owner
+	sub.subdocsMu.Unlock()
+	if owner != nil {
+		t.Fatal("the destroyed handle kept its claim")
+	}
+	if got := d.GetSubdocs(); len(got) != 1 || got[0] != fresh {
+		t.Fatalf("registry %v", got)
+	}
+}

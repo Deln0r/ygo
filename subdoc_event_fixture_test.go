@@ -33,6 +33,7 @@ type subdocEventScenario struct {
 	ParentReceiver   map[string]any    `json:"parent_receiver"`
 	ReceiverClient   uint64            `json:"receiver_client"`
 	Undo             bool              `json:"undo"`
+	IDs              bool              `json:"ids"`
 	Steps            []subdocEventStep `json:"steps"`
 	Updates          []struct{ V1, V2 string }
 	StateV1          string   `json:"state_v1"`
@@ -47,6 +48,72 @@ type subdocEventStep struct {
 	Load *string         `json:"load"`
 	Undo bool            `json:"undo"`
 	Redo bool            `json:"redo"`
+	// Destroy steps (ids scenarios): the handle at a path of keys, a
+	// handle by its number, the writer itself; a transaction on a
+	// subdocument's map "m".
+	Destroy     []string        `json:"destroy"`
+	LoadAdded   bool            `json:"loadAdded"`
+	DestroyID   string          `json:"destroyId"`
+	DestroyRoot bool            `json:"destroyRoot"`
+	SubTxn      []string        `json:"subTxn"`
+	Ops         []subdocEventOp `json:"ops"`
+}
+
+// labels numbers handles in the order first seen, as the generator does
+// in ids scenarios (guid#n); without it a handle is its GUID.
+type labels struct {
+	n       int
+	ids     map[*ygo.Doc]int
+	byLabel map[string]*ygo.Doc
+	watched map[*ygo.Doc]bool
+}
+
+func newLabels() *labels {
+	return &labels{ids: map[*ygo.Doc]int{}, byLabel: map[string]*ygo.Doc{}, watched: map[*ygo.Doc]bool{}}
+}
+
+func (l *labels) label(d *ygo.Doc) string {
+	if l == nil {
+		return d.GUID()
+	}
+	if _, ok := l.ids[d]; !ok {
+		l.n++
+		l.ids[d] = l.n
+		l.byLabel[fmt.Sprintf("%s#%d", d.GUID(), l.n)] = d
+	}
+	return fmt.Sprintf("%s#%d", d.GUID(), l.ids[d])
+}
+
+func (l *labels) list(docs []*ygo.Doc) string {
+	out := make([]string, len(docs))
+	for i, d := range docs {
+		out[i] = l.label(d)
+	}
+	return jsonList(out)
+}
+
+// watchDeep is the generator's watch in ids scenarios: d's 'subdocs'
+// events with numbered handles, its 'destroy', and the same for every
+// handle an event reports, from when it is reported.
+func (l *labels) watchDeep(d *ygo.Doc, name string, log *[]string) {
+	if l.watched[d] {
+		return
+	}
+	l.watched[d] = true
+	prefix := ""
+	if name != "" {
+		prefix = name + " "
+	}
+	d.OnSubdocs(func(e ygo.SubdocsEvent) {
+		*log = append(*log, fmt.Sprintf("%ssubdocs added=%s removed=%s loaded=%s guids=%s",
+			prefix, l.list(e.AddedDocs), l.list(e.RemovedDocs), l.list(e.LoadedDocs), jsonList(d.Subdocs())))
+		for _, set := range [][]*ygo.Doc{e.AddedDocs, e.RemovedDocs, e.LoadedDocs} {
+			for _, h := range set {
+				l.watchDeep(h, l.label(h), log)
+			}
+		}
+	})
+	d.OnDestroy(func(x *ygo.Doc) { *log = append(*log, "destroy "+l.label(x)) })
 }
 
 type subdocEventOp struct {
@@ -76,7 +143,13 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/remote/v2=%v/reversed=%v", sc.Name, v2, reversed), func(t *testing.T) {
 					d := ygo.NewDocWithOptions(ygo.Options{ClientID: sc.ReceiverClient, CollectionID: optString(sc.ParentReceiver, "collectionid")})
 					var log []string
-					watchSubdocs(d, &log)
+					var lab *labels
+					if sc.IDs {
+						lab = newLabels()
+						lab.watchDeep(d, "", &log)
+					} else {
+						watchSubdocs(d, &log)
+					}
 					order := make([]int, len(sc.Updates))
 					for i := range order {
 						order[i] = i
@@ -94,7 +167,7 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 						if err := apply(d, b); err != nil {
 							t.Fatal(err)
 						}
-						log = append(log, describeSubdocs(d)...)
+						log = append(log, describeSubdocs(d, lab)...)
 					}
 					log = append(log, "state "+hex.EncodeToString(ygo.EncodeStateAsUpdate(d))+" "+hex.EncodeToString(ygo.EncodeStateAsUpdateV2(d)))
 					want := sc.ExpectedRemote
@@ -109,7 +182,13 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 			continue
 		}
 		t.Run(sc.Name+"/local", func(t *testing.T) {
-			d := ygo.NewDocWithOptions(ygo.Options{ClientID: 7, CollectionID: optString(sc.Parent, "collectionid")})
+			wopts := ygo.Options{ClientID: 7, CollectionID: optString(sc.Parent, "collectionid")}
+			var lab *labels
+			if sc.IDs {
+				wopts.GUID = "root"
+				lab = newLabels()
+			}
+			d := ygo.NewDocWithOptions(wopts)
 			m := ygo.NewMap(d, "m")
 			a := ygo.NewArray(d, "a")
 			var um *ygo.UndoManager
@@ -117,35 +196,79 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 				um = ygo.NewUndoManagerWithOptions(d, ygo.UndoManagerOptions{CaptureTimeout: -1}, m, a)
 			}
 			var log []string
-			watchSubdocs(d, &log)
+			if lab != nil {
+				lab.watchDeep(d, "", &log)
+			} else {
+				watchSubdocs(d, &log)
+			}
+			resolve := func(path []string) *ygo.Doc {
+				sub, ok := m.GetDoc(d, path[0])
+				for _, k := range path[1:] {
+					if !ok {
+						break
+					}
+					sub, ok = ygo.NewMap(sub, "m").GetDoc(sub, k)
+				}
+				if !ok {
+					t.Fatalf("no subdocument at %v", path)
+				}
+				return sub
+			}
+			runOps := func(doc *ygo.Doc, m *ygo.Map, a *ygo.Array, ops []subdocEventOp) {
+				txn := doc.WriteTxn()
+				for _, op := range ops {
+					switch op.Op {
+					case "setDoc":
+						sub := subdocFromOpts(op.Opts)
+						lab.label(sub)
+						if err := m.SetSubdoc(txn, op.Key, sub); err != nil {
+							t.Fatal(err)
+						}
+					case "insertDoc":
+						if err := a.InsertSubdoc(txn, op.Index, subdocFromOpts(op.Opts)); err != nil {
+							t.Fatal(err)
+						}
+					case "delete":
+						m.Delete(txn, op.Key)
+					case "arrayDelete":
+						a.Delete(txn, op.Index, op.Length)
+					case "set":
+						m.Set(txn, op.Key, metaFromJSON(op.Value))
+					case "load":
+						keyHandle(t, m, op.Key).Load()
+					default:
+						t.Fatalf("op %s", op.Op)
+					}
+				}
+				txn.Commit()
+			}
 			for _, st := range sc.Steps {
 				log = append(log, "--")
 				switch {
 				case st.Txn != nil:
-					txn := d.WriteTxn()
-					for _, op := range st.Txn {
-						switch op.Op {
-						case "setDoc":
-							if err := m.SetSubdoc(txn, op.Key, subdocFromOpts(op.Opts)); err != nil {
-								t.Fatal(err)
+					runOps(d, m, a, st.Txn)
+				case st.SubTxn != nil:
+					sd := resolve(st.SubTxn)
+					runOps(sd, ygo.NewMap(sd, "m"), ygo.NewArray(sd, "a"), st.Ops)
+				case st.Destroy != nil:
+					if st.LoadAdded {
+						var off func()
+						off = d.OnSubdocs(func(e ygo.SubdocsEvent) {
+							off()
+							for _, h := range e.AddedDocs {
+								h.Load()
 							}
-						case "insertDoc":
-							if err := a.InsertSubdoc(txn, op.Index, subdocFromOpts(op.Opts)); err != nil {
-								t.Fatal(err)
-							}
-						case "delete":
-							m.Delete(txn, op.Key)
-						case "arrayDelete":
-							a.Delete(txn, op.Index, op.Length)
-						case "set":
-							m.Set(txn, op.Key, metaFromJSON(op.Value))
-						case "load":
-							keyHandle(t, m, op.Key).Load()
-						default:
-							t.Fatalf("op %s", op.Op)
-						}
+						})
 					}
-					txn.Commit()
+					resolve(st.Destroy).Destroy()
+				case st.DestroyID != "":
+					h := lab.byLabel[st.DestroyID]
+					if h == nil {
+						t.Fatalf("no handle %s", st.DestroyID)
+					}
+					h.Destroy()
+				case st.DestroyRoot:
+					d.Destroy()
 				case st.Load != nil:
 					sub, ok := m.GetDoc(d, *st.Load)
 					if !ok {
@@ -157,7 +280,7 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 				case st.Redo:
 					um.Redo()
 				}
-				log = append(log, describeSubdocs(d)...)
+				log = append(log, describeSubdocs(d, lab)...)
 			}
 			compareDeepLogs(t, log, sc.ExpectedLocal)
 			if got := hex.EncodeToString(ygo.EncodeStateAsUpdate(d)); got != sc.StateV1 {
@@ -274,7 +397,7 @@ func jsonList(s []string) string {
 	return deepJSON(s)
 }
 
-func describeSubdocs(d *ygo.Doc) []string {
+func describeSubdocs(d *ygo.Doc, lab *labels) []string {
 	var out []string
 	for _, s := range d.GetSubdocs() {
 		var meta any
@@ -285,7 +408,7 @@ func describeSubdocs(d *ygo.Doc) []string {
 		if c, ok := s.CollectionIDValue(); ok {
 			col = canonMeta(c)
 		}
-		out = append(out, "doc "+deepJSON([]any{s.GUID(), s.ShouldLoad(), s.AutoLoad(), s.GC(), meta, col, s.ClientID() == d.ClientID(), s.IsDestroyed()}))
+		out = append(out, "doc "+deepJSON([]any{lab.label(s), s.ShouldLoad(), s.AutoLoad(), s.GC(), meta, col, s.ClientID() == d.ClientID(), s.IsDestroyed()}))
 	}
 	return out
 }

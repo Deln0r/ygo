@@ -80,9 +80,10 @@ func (d *Doc) CollectionIDValue() (any, bool) {
 // register again.
 func (d *Doc) ListenerDrops() uint64 { return d.listenerDrops.Load() }
 
-// IsDestroyed reports whether the document was a subdocument whose
-// reference was removed (yjs isDestroyed). A destroyed handle no longer
-// reports to its parent and cannot be inserted again.
+// IsDestroyed reports whether the document was destroyed (yjs
+// isDestroyed): by Destroy, or as a subdocument whose reference was
+// removed. A destroyed handle no longer reports to its parent and cannot be
+// inserted again.
 func (d *Doc) IsDestroyed() bool {
 	d.subdocsMu.Lock()
 	defer d.subdocsMu.Unlock()
@@ -257,6 +258,20 @@ func (d *Doc) replacementHandle(c block.Content) *Doc {
 func (t *TransactionMut) AddedSubdoc(item *block.Item) {
 	d := t.doc
 	sub, _ := item.Content.DocHandle.(*Doc)
+	if sub != nil {
+		sub.subdocsMu.Lock()
+		dead := sub.destroyed
+		if dead && sub.owner == d && sub.item == nil {
+			sub.owner = nil // its claim, given up
+		}
+		sub.subdocsMu.Unlock()
+		if dead {
+			// Destroyed between its claim and this integration: the
+			// reference gets a fresh handle, as yjs's destroy gives one.
+			sub = d.replacementHandle(item.Content)
+			item.Content.DocHandle = sub
+		}
+	}
 	if sub == nil {
 		sub = d.newRefHandle(item.Content, false)
 		item.Content.DocHandle = sub
@@ -415,48 +430,6 @@ func (d *Doc) fireSubdocs(t *TransactionMut) {
 	}
 }
 
-// destroyRef is yjs Doc.destroy for the handle of a removed reference:
-// the handle is marked destroyed and detached, the reference item gets a
-// fresh handle (not marked to load), and a transaction of the parent
-// reports the old handle removed again (and the fresh one added when the
-// item is not deleted). A handle already detached reports nothing.
-// Destroying the handle's own subdocuments, which yjs does too, is not
-// done here (docs/tech-debt.md).
-func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
-	// yjs destroy() ends with ObservableV2.destroy, which drops every
-	// listener of the document (update, afterTransaction, subdocs, ...),
-	// on the echo's destroy too; observers of its shared types stay.
-	s.handlersMu.Lock()
-	s.afterTxnHandlers, s.updateHandlers, s.updateV2Handlers, s.subdocsHandlers = nil, nil, nil, nil
-	s.listenerDrops.Add(1)
-	s.handlersMu.Unlock()
-	s.subdocsMu.Lock()
-	item := s.item
-	s.destroyed = true
-	if item == nil {
-		s.subdocsMu.Unlock()
-		return
-	}
-	s.item, s.owner = nil, nil
-	s.subdocsMu.Unlock()
-	var fresh *Doc
-	if item.Content.Kind == block.KindDoc {
-		fresh = d.replacementHandle(item.Content)
-		fresh.owner, fresh.item = d, item
-		item.Content.DocHandle = fresh
-	}
-	f := OpenFollowUp(t)
-	if f == nil {
-		return
-	}
-	d.followMu.Lock()
-	if fresh != nil && !item.IsDeleted() {
-		f.subAdded = addDoc(f.subAdded, fresh)
-	}
-	f.subRemoved = addDoc(f.subRemoved, s)
-	d.followMu.Unlock()
-}
-
 // SubdocsAdded returns the GUIDs of the references this transaction
 // added (one per reference, in the order they integrated).
 func (t *TransactionMut) SubdocsAdded() []string {
@@ -547,17 +520,18 @@ func (d *Doc) reportLoad(sub *Doc) {
 		sub.setShouldLoad()
 		return
 	}
-	d.lateLoads = append(d.lateLoads, sub)
+	d.lateLoads = append(d.lateLoads, lateEntry{sub: sub, kind: lateLoad})
 	d.followMu.Unlock()
 	if v, ok := d.drainLateLoads(); ok {
 		panic(v)
 	}
 }
 
-// drainLateLoads runs, one transaction each and in order, the Loads that
-// found the lock taken, while it can take the lock without waiting: the
-// goroutine that holds it drains them when it releases it. It returns the
-// panic of the last callback that panicked in those transactions.
+// drainLateLoads runs, in order, the work that found the lock taken (Loads
+// and destroys to report, one transaction each, and a destroy's finish),
+// while it can take the lock without waiting: the goroutine that holds it
+// drains them when it releases it. It returns the panic of the last
+// callback that panicked.
 func (d *Doc) drainLateLoads() (v any, ok bool) {
 	for {
 		d.followMu.Lock()
@@ -574,11 +548,24 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 			d.mu.Unlock()
 			continue
 		}
-		sub := d.lateLoads[0]
-		d.lateLoads[0] = nil
+		e := d.lateLoads[0]
+		d.lateLoads[0] = lateEntry{}
 		d.lateLoads = d.lateLoads[1:]
 		d.followMu.Unlock()
-		if pv, pok := d.runLateLoad(sub); pok {
+		var pv any
+		var pok bool
+		switch e.kind {
+		case lateLoad:
+			pv, pok = d.runLateLoad(e.sub)
+		case lateDestroy:
+			pv, pok = d.runDestroyLocked(e.sub)
+		case lateFinish:
+			d.mu.Unlock()
+			acc := &callbackPanics{}
+			e.sub.finish(acc.run)
+			pv, pok = acc.v, acc.ok
+		}
+		if pok {
 			v, ok = pv, true
 		}
 	}
@@ -592,7 +579,7 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 func (d *Doc) runLateLoad(sub *Doc) (v any, ok bool) {
 	t := d.openLocked(func() {
 		d.followMu.Lock()
-		d.lateLoads = append([]*Doc{sub}, d.lateLoads...)
+		d.lateLoads = append([]lateEntry{{sub: sub, kind: lateLoad}}, d.lateLoads...)
 		d.followMu.Unlock()
 	})
 	done := false
