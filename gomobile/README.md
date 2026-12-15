@@ -110,8 +110,9 @@ otherwise:
 A path segment is a map key, an array index, or a text's UTF-16 index.
 `kind` is `text` (the delta as `ObserveChanges` gives it, and `keys` for
 the text's attributes), `map` (`keys`, adding `value`, the value after the
-transaction), `array` (an inserted XML node comes as a snapshot, as in the
-XML deep listener, where `ObserveChanges` gives `null`) or `xml` (see
+transaction), `array` (an inserted XML element or XmlText comes as a
+snapshot of its subtree, as in the XML deep listener, where
+`ObserveChanges` gives `null`; an inserted XML fragment is `null`) or `xml` (see
 [Listening to an XML tree](#listening-to-an-xml-tree)). Events come
 sorted by path length, as in yjs; a type created in the transaction is
 reported only by its parent's event. Each handle holds one deep listener

@@ -625,3 +625,29 @@ func TestDeepListener_ReadsDeltaAsYjs(t *testing.T) {
 		})
 	}
 }
+
+// XML a peer inserts into an array: the shallow listener gives null, as
+// GetJSON does; the deep listener gives an element (and an XmlText) as a
+// snapshot of its subtree, as the XML deep listener does, and a fragment
+// as null.
+func TestDeepListener_XmlInsertedIntoAnArray(t *testing.T) {
+	d := gomobile.NewDoc()
+	shallow, deep := &arrayChangesRec{}, &deepRecorder{}
+	d.Array("a").ObserveChanges(shallow)
+	d.Array("a").ObserveDeepChanges(deep)
+	for _, u := range []string{
+		// yjs 13.6.33, client 1: p = new Y.XmlElement("p"), p.setAttribute("k", "v"),
+		// p.insert(0, [new Y.XmlText("hi")]), a.insert(0, [p]) in one transaction
+		"010401000701016103017007000100060400010102686928000100016b0177017600",
+		// f = new Y.XmlFragment(), f.insert(0, [new Y.XmlElement("q")]), a.insert(1, [f])
+		"01020105870100040700010503017100",
+	} {
+		b, _ := hex.DecodeString(u)
+		mustApply(t, d, b)
+	}
+	wantJSON(t, shallow.got, `[{"insert":[null]}]`, `[{"retain":1},{"insert":[null]}]`)
+	wantJSON(t, deep.got,
+		`[{"delta":[{"insert":[{"attributes":{"k":"v"},"children":[{"attributes":{},"delta":[{"insert":"hi"}],"nodeName":"#text"}],"nodeName":"p"}]}],"kind":"array","path":[]}]`,
+		`[{"delta":[{"retain":1},{"insert":[null]}],"kind":"array","path":[]}]`,
+	)
+}

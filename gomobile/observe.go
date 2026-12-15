@@ -60,8 +60,9 @@ type ArrayChangeListener interface {
 // array index, or a text's UTF-16 index of a type embedded in it. kind is
 // text (delta as TextChangeListener gives it, and keys for the text's
 // attributes), map (keys, with value, the value after the transaction, for
-// add and update), array (delta; an XML node inserted into an array comes
-// as a snapshot, as XmlDeepChangeListener gives it) or xml (the fields of
+// add and update), array (delta; an XML element or XmlText inserted into an
+// array comes as a snapshot of its subtree, as XmlDeepChangeListener gives
+// it, and an XML fragment as null) or xml (the fields of
 // XmlChangeListener's event). A shared type or subdocument in a value is
 // null: read a nested type through GetMap / GetArray / GetText after the
 // callback has returned.

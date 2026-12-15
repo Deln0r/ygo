@@ -162,6 +162,7 @@ func TestBindAPI_Generated(t *testing.T) {
 	for _, sig := range []string{
 		"public void onDeepChange(byte[] eventsJSON);",
 		"- (void)onDeepChange:(NSData* _Nullable)eventsJSON;",
+		"- (void)onXmlDeepChange:(NSData* _Nullable)eventsJSON;",
 	} {
 		if !strings.Contains(text, sig) {
 			t.Errorf("binding lacks %s", sig)

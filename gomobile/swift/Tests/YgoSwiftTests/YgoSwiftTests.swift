@@ -187,16 +187,21 @@ final class YgoSwiftTests: XCTestCase {
             #"[{"keys":{"x":{"action":"add","value":null}},"kind":"map","path":[]}]"#,
             #"[{"keys":{"k":{"action":"add","value":"v"}},"kind":"map","path":["x"]}]"#,
         ])
-        // Another handle's listener is its own: replacing and detaching it
-        // leaves the first one registered.
+        // On one handle a new listener replaces the old one and nil
+        // detaches it; another handle's listener (the first) is its own and
+        // stays registered.
         let m = try XCTUnwrap(d.map("m"))
         let second = DeepListener()
+        let third = DeepListener()
         m.observeDeepChanges(second)
         nested.setString("k", value: "w")
+        m.observeDeepChanges(third) // replaces second
+        nested.setString("k", value: "x")
         m.observeDeepChanges(nil)
         nested.setString("k", value: "z")
         XCTAssertEqual(second.rec.all.count, 1)
-        XCTAssertEqual(rec.all.count, 4)
+        XCTAssertEqual(third.rec.all, [#"[{"keys":{"k":{"action":"update","oldValue":"w","value":"x"}},"kind":"map","path":["x"]}]"#])
+        XCTAssertEqual(rec.all.count, 5)
     }
 
     func testMapStrings() throws {
