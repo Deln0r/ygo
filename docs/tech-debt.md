@@ -618,11 +618,11 @@
 - **Resolved by:** each copy has a stop flag (`docState.bpStopped`), set under the registry lock as the copy leaves the registry and before every unsubscribe (CloseDocument unsubscribes before its final flush, while the copy is still registered as closing); a delivery to a stopped copy is dropped.
 - **Remaining:** a delivery that read the flag before it was set still applies, with the effects above. The server does not wait for deliveries in flight, since an eviction can run inside one (a hook or observer closing the document). A load that fails before its copy is registered only buffers what arrives; the buffer goes with it. The outbox's own reconciliation (`sendOwnChange` applying a change to the copy now resident) looks that copy up and applies without the flag: if it is let go in between, the change reaches it, and the Store holds the change when it was stored.
 
-### JetStream backplane: a consumer reset can swap two deliveries
+### JetStream backplane: a consumer reset can swap two deliveries (resolved)
 
-- **Where:** `server/backplane/nats` (`JetStream`), nats.go v1.55.0 `jetstream/ordered.go`.
-- **What:** the ordered consumer advances its cursor and releases its lock before it calls the adapter's handler; a reset in that gap resumes after the message still on its way, so the replacement consumer's next message can reach onUpdate first. The adapter serializes the calls (one at a time) but cannot restore their order. The Backplane contract promises publish order per kind. Applying ygo updates is commutative and presence is last-writer-wins per client, so the documents still converge; an update that arrives before its dependency waits in the pending queue.
-- **When to address:** a delivery loop the adapter owns (`Messages()` / `Next`) that hands messages to onUpdate in cursor order, if an adapter user needs the order.
+- **Was:** the ordered consumer's `Consume` advances its cursor and releases its lock before it calls the adapter's handler; a reset in that gap (after a reconnect) resumed after the message still on its way, so the replacement consumer's next message reached onUpdate first. Reproduced on 15 Dec 2026: with message 3 held before its delivery and `ForceReconnect`, message 4 arrived first, 3 times out of 3 (`TestJetStream_OrderAcrossAReconnect` against the old code).
+- **Resolved by (nats/Unreleased):** one delivery loop per subscription over the ordered consumer's `Messages()` / `Next`, which resets inside `Next` and hands out the next message only after onUpdate has returned. The loop alone stops its iterator (a Stop from unsub could race nats.go installing a replacement inside `Next`); resets make one attempt (`MaxResetAttempts: 1`), and when one fails the loop makes a new consumer after the last stream sequence `Next` returned.
+- **Remaining:** an unsub or Close that meets a reset in progress waits for nothing, but the loop's exit waits for that reset's one attempt (up to nats.go's 10 s request timeout) and for the onUpdate call running.
 
 ### Server logging: what it does not do (1.55.0)
 

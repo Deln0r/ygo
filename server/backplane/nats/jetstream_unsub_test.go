@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"runtime"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,97 +12,39 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// nats.go can deliver after ConsumeContext.Stop returns (a pull
-// subscription unsubscribes later in its cleanup goroutine; an ordered
-// consumer's reset can install a new pull subscription after Stop), so the
-// adapter decides admission itself. These tests drive that decision through
-// the handler and the test hooks, without depending on the race.
+// The adapter decides admission itself: a message Next returns after unsub
+// or Close is dropped. These tests drive that decision directly and through
+// the test hooks, without depending on a race.
 
-// fakeMsg is a jetstream.Msg with only the methods the handler reads.
+// fakeMsg is a jetstream.Msg with only the methods the loop reads.
 type fakeMsg struct {
 	jetstream.Msg
 	data []byte
 	hdr  nats.Header
+	seq  uint64 // stream sequence
 }
 
 func (m fakeMsg) Data() []byte         { return m.data }
 func (m fakeMsg) Headers() nats.Header { return m.hdr }
+func (m fakeMsg) Metadata() (*jetstream.MsgMetadata, error) {
+	return &jetstream.MsgMetadata{Sequence: jetstream.SequencePair{Stream: m.seq}}, nil
+}
 
 func foreign(b ...byte) fakeMsg { return fakeMsg{data: b, hdr: nats.Header{}} }
 
-func TestJetStreamHandler_DropsOnceStopped(t *testing.T) {
+func TestJetStreamAdmit_DropsOnceStoppedAndOwn(t *testing.T) {
 	j := &JetStream{origin: "me", subs: map[*jsSub]struct{}{}}
-	sub := &jsSub{}
-	var got [][]byte
-	h := j.handler(sub, func(u []byte) { got = append(got, u) })
-	h(foreign(1))
-	h(fakeMsg{data: []byte{9}, hdr: nats.Header{originHeader: []string{"me"}}})
+	sub := newJSSub()
+	if !j.admit(sub, foreign(1)) {
+		t.Error("a foreign message was not admitted")
+	}
+	if j.admit(sub, fakeMsg{data: []byte{9}, hdr: nats.Header{originHeader: []string{"me"}}}) {
+		t.Error("the instance's own publish was admitted")
+	}
 	sub.stopped.Store(true)
-	h(foreign(2))
-	if len(got) != 1 || !bytes.Equal(got[0], []byte{1}) {
-		t.Fatalf("delivered %v, want [[1]] (own publish skipped, nothing after the stop)", got)
+	if j.admit(sub, foreign(2)) {
+		t.Error("a message was admitted after the stop")
 	}
-}
-
-// Deliveries of one subscription never overlap, even when two consumers
-// (an ordered consumer's old one and its reset replacement) call the
-// handler at once.
-func TestJetStreamHandler_OneCallAtATime(t *testing.T) {
-	j := &JetStream{origin: "me", subs: map[*jsSub]struct{}{}}
-	sub := &jsSub{}
-	var inside, most atomic.Int32
-	entered := make(chan byte, 2)
-	release := make(chan struct{})
-	h := j.handler(sub, func(u []byte) {
-		n := inside.Add(1)
-		for {
-			m := most.Load()
-			if n <= m || most.CompareAndSwap(m, n) {
-				break
-			}
-		}
-		entered <- u[0]
-		<-release
-		inside.Add(-1)
-	})
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); h(foreign(1)) }()
-	first := <-entered
-	go func() { defer wg.Done(); h(foreign(2)) }()
-	// The second call either enters onUpdate (overlap) or blocks on the
-	// subscription's mutex inside the handler; wait for one of the two.
-	deadline := time.Now().Add(10 * time.Second)
-	for !blockedInHandlerLock() {
-		select {
-		case second := <-entered:
-			t.Fatalf("delivery %d began while %d was still running", second, first)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the second delivery neither ran nor blocked in the handler")
-		}
-		runtime.Gosched()
-	}
-	close(release)
-	<-entered
-	wg.Wait()
-	if most.Load() != 1 {
-		t.Fatalf("%d deliveries ran at once, want 1", most.Load())
-	}
-}
-
-// blockedInHandlerLock reports whether a goroutine waits for a mutex inside
-// the JetStream message handler.
-func blockedInHandlerLock() bool {
-	buf := make([]byte, 1<<20)
-	buf = buf[:runtime.Stack(buf, true)]
-	for _, g := range strings.Split(string(buf), "\n\n") {
-		if strings.Contains(g, "Mutex).lockSlow") && strings.Contains(g, "(*JetStream).handler.func") {
-			return true
-		}
-	}
-	return false
 }
 
 // soleSub returns the one registered subscription of j.
@@ -170,12 +109,12 @@ func TestJetStream_UnsubAndCloseStopAdmission(t *testing.T) {
 // onUpdate, also in the window where the consumer already runs.
 func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 	url := runJetStreamServer(t)
-	for _, when := range []string{"before Consume", "after Consume"} {
+	for _, when := range []string{"before the consumer", "after the consumer"} {
 		t.Run(when, func(t *testing.T) {
 			a := newJetStream(t, url)
 			b := newJetStream(t, url)
 			cb := newCollector()
-			var consumed jetstream.ConsumeContext
+			var consumed msgIter
 			hook := func() {
 				_ = b.Close()
 				if err := a.Publish(context.Background(), "d", []byte{7}); err != nil {
@@ -183,11 +122,11 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 				}
 				time.Sleep(300 * time.Millisecond)
 			}
-			if when == "before Consume" {
-				b.testBeforeConsume = hook
-				b.testAfterConsume = func(cc jetstream.ConsumeContext) { consumed = cc }
+			if when == "before the consumer" {
+				b.testBeforeIter = hook
+				b.testAfterIter = func(it msgIter) { consumed = it }
 			} else {
-				b.testAfterConsume = func(cc jetstream.ConsumeContext) { consumed = cc; hook() }
+				b.testAfterIter = func(it msgIter) { consumed = it; hook() }
 			}
 			unsub, err := b.Subscribe("d", cb.onUpdate)
 			if !errors.Is(err, ErrClosed) || unsub != nil {
@@ -207,8 +146,12 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 				t.Fatalf("%d subscriptions left registered", left)
 			}
 			// The consumer made meanwhile is stopped, not left pulling.
+			closer, ok := consumed.(jsIter).MessagesContext.(interface{ Closed() <-chan struct{} })
+			if !ok {
+				t.Fatal("the iterator has no Closed")
+			}
 			select {
-			case <-consumed.Closed():
+			case <-closer.Closed():
 			case <-time.After(5 * time.Second):
 				t.Fatal("the consumer Subscribe made stayed running after it returned ErrClosed")
 			}

@@ -42,7 +42,8 @@ const (
 // ordered consumer, which the client automatically recreates and RESUMES from
 // where it left off after a NATS reconnect or a JetStream server restart (from
 // the pinned start sequence before the first delivery, then from the last
-// delivered message). So a transient NATS outage does not silently and
+// delivered message); when that recreation fails, the adapter makes a new
+// consumer that resumes from the same point. So a transient NATS outage does not silently and
 // permanently stop delivery — the failure the core adapter leaves you exposed to
 // (there a dropped delta parks every later edit from a client on a hot,
 // never-reloaded document).
@@ -51,10 +52,12 @@ const (
 // reconnect or restart within that window redelivers everything published
 // during the outage; a longer outage prunes older deltas from the stream, and
 // those are backstopped by the shared Store when the document next loads (as
-// with the core adapter). A consumer reset may redeliver from its resume point,
-// so a message can arrive more than once; this is safe because applying a ygo
-// update is idempotent and commutative (a duplicate is a no-op), as is an
-// awareness update (last-writer-wins by clock).
+// with the core adapter). A reset resumes after the last message delivered,
+// so each message arrives once and in the stream's order. The stream itself
+// can hold an update twice (a publish retried after a lost acknowledgement);
+// that is safe because applying a ygo update is idempotent and commutative (a
+// duplicate is a no-op), as is an awareness update (last-writer-wins by
+// clock).
 //
 // Construct with NewJetStream; it satisfies backplane.Backplane and is safe for
 // concurrent use. A shared Store is still required, exactly as for the core
@@ -70,43 +73,156 @@ type JetStream struct {
 	subs   map[*jsSub]struct{}
 	closed bool
 
-	// Test hooks around Consume in Subscribe; nil outside tests.
-	testBeforeConsume func()
-	testAfterConsume  func(jetstream.ConsumeContext)
+	// newIter makes a subscription's iterator: j.orderedIter outside tests.
+	newIter func(ctx context.Context, docName string, start uint64) (msgIter, error)
+
+	// Test hooks, nil outside tests: around the first iterator in
+	// Subscribe, and between Next returning a message and its delivery.
+	testBeforeIter    func()
+	testAfterIter     func(msgIter)
+	testBeforeDeliver func(jetstream.Msg)
 }
 
-// jsSub is one subscription. nats.go can still deliver after
-// ConsumeContext.Stop returns: a pull subscription's Stop only signals its
-// cleanup goroutine, which unsubscribes later, and an ordered consumer's
-// reset can install a new pull subscription after Stop. So admission is
-// decided here.
+// jsSub is one subscription. Its messages come from one goroutine, the
+// delivery loop (deliver), which alone calls Next and Stop on the
+// subscription's iterators: nats.go's ordered iterator replaces its inner
+// iterator inside Next, and a Stop from another goroutine between the two
+// steps would stop the old one and leave the replacement running.
 type jsSub struct {
-	// mu is held across each delivery, so the calls of one subscription
-	// never overlap, also while a reset's replacement consumer delivers
-	// beside the one it replaces.
-	mu sync.Mutex
-	// stopped closes admission. unsub and Close set it under JetStream.mu.
+	// stopped closes admission. unsub and Close set it under JetStream.mu,
+	// before they cancel life.
 	stopped atomic.Bool
-	// cc is set under JetStream.mu once Consume returns.
-	cc jetstream.ConsumeContext
+	// life is cancelled by unsub and Close; the loop's Next and its
+	// rebuild wait on it, and the loop then stops its iterator and returns.
+	life context.Context
+	stop context.CancelFunc
+	// done is closed when the loop has returned.
+	done chan struct{}
 }
 
-// handler returns the message handler of sub: it delivers foreign messages
-// to onUpdate one at a time and drops everything once sub is stopped.
-func (j *JetStream) handler(sub *jsSub, onUpdate func(update []byte)) jetstream.MessageHandler {
-	return func(m jetstream.Msg) {
-		sub.mu.Lock()
-		defer sub.mu.Unlock()
-		if sub.stopped.Load() {
-			return
+func newJSSub() *jsSub {
+	life, stop := context.WithCancel(context.Background())
+	return &jsSub{life: life, stop: stop, done: make(chan struct{})}
+}
+
+// msgIter is a subscription's message iterator: an ordered consumer's
+// MessagesContext outside tests, Next taking the loop's context.
+type msgIter interface {
+	Next(ctx context.Context) (jetstream.Msg, error)
+	Stop()
+}
+
+type jsIter struct{ jetstream.MessagesContext }
+
+func (it jsIter) Next(ctx context.Context) (jetstream.Msg, error) {
+	return it.MessagesContext.Next(jetstream.NextContext(ctx))
+}
+
+// orderedIter makes an ordered consumer of docName's subject that starts at
+// the stream sequence start, and its iterator. A reset inside Next makes
+// one attempt (MaxResetAttempts 1): nats.go's reset retries without end
+// otherwise and does not watch the loop's context, so a closed connection
+// or an unsub would wait behind it. When the attempt fails the iterator
+// stops itself, and the loop rebuilds.
+func (j *JetStream) orderedIter(ctx context.Context, docName string, start uint64) (msgIter, error) {
+	cons, err := j.js.OrderedConsumer(ctx, j.streamName, jetstream.OrderedConsumerConfig{
+		FilterSubjects:   []string{j.subject(docName)},
+		DeliverPolicy:    jetstream.DeliverByStartSequencePolicy,
+		OptStartSeq:      start,
+		MaxResetAttempts: 1,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("nats jetstream backplane: create consumer: %w", err)
+	}
+	// 500 is nats.go's default; stated, as it bounds the messages buffered
+	// ahead of a slow onUpdate.
+	it, err := cons.Messages(jetstream.PullMaxMessages(500))
+	if err != nil {
+		return nil, fmt.Errorf("nats jetstream backplane: consume: %w", err)
+	}
+	return jsIter{it}, nil
+}
+
+// admit reports whether m goes to onUpdate: not once sub is stopped, and
+// not this instance's own publish. Ordered consumers do not ack, so a
+// message skipped here does not disturb the cursor.
+func (j *JetStream) admit(sub *jsSub, m jetstream.Msg) bool {
+	return !sub.stopped.Load() && m.Headers().Get(originHeader) != j.origin
+}
+
+// Rebuild backoff: the first rebuild runs at once (the failed reset has
+// already waited up to its attempt's timeout), then 1 s doubling to 10 s,
+// as nats.go's own reset.
+const (
+	rebuildFirstWait = time.Second
+	rebuildMaxWait   = 10 * time.Second
+)
+
+// connClosed reports whether err, or the connection, says the caller
+// closed the NATS connection; that ends every subscription's loop.
+func (j *JetStream) connClosed(err error) bool {
+	if errors.Is(err, jetstream.ErrConnectionClosed) || errors.Is(err, nats.ErrConnectionClosed) {
+		return true
+	}
+	nc := j.js.Conn()
+	return nc != nil && nc.IsClosed()
+}
+
+// deliver is sub's delivery loop: it hands each message Next returns to
+// onUpdate before it asks for the next one, so onUpdate sees the stream
+// order of the subject, one call at a time, also across a consumer reset
+// (Next resets inside the call and moves its cursor only when it returns a
+// message). checkpoint is the stream sequence of the last message Next
+// returned, delivered or not (the pinned start minus one before the first):
+// when the iterator stops itself (a reset that failed), the loop makes a new
+// one starting after it, so nothing is lost or delivered twice.
+func (j *JetStream) deliver(sub *jsSub, docName string, it msgIter, checkpoint uint64, onUpdate func(update []byte)) {
+	defer close(sub.done)
+	var wait time.Duration
+	for {
+		if it == nil {
+			if wait > 0 {
+				t := time.NewTimer(wait)
+				select {
+				case <-sub.life.Done():
+					t.Stop()
+					return
+				case <-t.C:
+				}
+			}
+			wait = min(max(2*wait, rebuildFirstWait), rebuildMaxWait)
+			ctx, cancel := context.WithTimeout(sub.life, streamOpTimeout)
+			next, err := j.newIter(ctx, docName, checkpoint+1)
+			cancel()
+			if err != nil {
+				if sub.life.Err() != nil || j.connClosed(err) {
+					return
+				}
+				continue
+			}
+			it = next
 		}
-		// Ordered consumers do not ack; the library tracks the delivered
-		// sequence itself, so skipping our own publish here does not disturb
-		// its cursor.
-		if m.Headers().Get(originHeader) == j.origin {
-			return // our own publish echoed back
+		m, err := it.Next(sub.life)
+		if err != nil {
+			it.Stop()
+			if sub.life.Err() != nil || j.connClosed(err) {
+				return
+			}
+			// The iterator stopped itself or failed: rebuild after the
+			// checkpoint.
+			it = nil
+			continue
 		}
-		onUpdate(m.Data())
+		wait = 0
+		if md, err := m.Metadata(); err == nil {
+			checkpoint = md.Sequence.Stream
+		}
+		if j.testBeforeDeliver != nil {
+			j.testBeforeDeliver(m)
+		}
+		if j.admit(sub, m) {
+			onUpdate(m.Data())
+		}
 	}
 }
 
@@ -154,6 +270,7 @@ func NewJetStream(ctx context.Context, nc *nats.Conn, opts ...JSOption) (*JetStr
 		maxAge: defaultJSMaxAge,
 		subs:   map[*jsSub]struct{}{},
 	}
+	j.newIter = j.orderedIter
 	for _, o := range opts {
 		o(j)
 	}
@@ -264,22 +381,25 @@ func (j *JetStream) Publish(ctx context.Context, docName string, update []byte) 
 // state via the shared Store, and the server subscribes before it loads, so an
 // update arriving during the load is still captured by the stream and delivered
 // here — no lost-during-load window). The start point is pinned to that
-// sequence rather than "new", so the ordered consumer — which transparently
-// recreates itself across a NATS reconnect or server restart — resumes from the
+// sequence rather than "new", so the ordered consumer — which recreates
+// itself across a NATS reconnect or server restart — resumes from the
 // pinned point even if the reset happens before the first delivery, not just
-// after; delivery is therefore not silently lost on a transient outage (bounded
-// by the stream's retention). onUpdate runs on the consumer's delivery
-// goroutine, one call at a time, in order except that a reset can let the
-// next message in before one still on its way (docs/tech-debt.md); a reset
-// may also redeliver a message (safe, applies are idempotent and
+// after; and when its own reset fails, the adapter makes a new consumer
+// that resumes after the last message it received. Delivery is therefore
+// not silently lost on a transient outage (bounded by the stream's
+// retention). onUpdate runs on the subscription's own goroutine, one call at
+// a time, in the stream's order of docName's messages, also across a reset:
+// the next message is asked for only after onUpdate has returned. A message
+// is delivered once (a stream can hold an update twice when a publish was
+// retried after a lost acknowledgement; applies are idempotent and
 // commutative). After unsub or Close returns no further message is
 // admitted; a call admitted just before may still run, as unsub does not wait
 // for it (so onUpdate may itself call unsub). unsub is safe to call more than
-// once.
+// once. Closing the NATS connection ends delivery for every subscription.
 func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (func(), error) {
-	// Registered before Consume, so a Close from here on stops admission for
-	// this subscription too (see the check after Consume).
-	sub := &jsSub{}
+	// Registered before the consumer is made, so a Close from here on stops
+	// admission for this subscription too (see the check below).
+	sub := newJSSub()
 	j.mu.Lock()
 	if j.closed {
 		j.mu.Unlock()
@@ -291,6 +411,7 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 		j.mu.Lock()
 		delete(j.subs, sub)
 		j.mu.Unlock()
+		sub.stop()
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), streamOpTimeout)
@@ -307,36 +428,29 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 		release()
 		return nil, fmt.Errorf("nats jetstream backplane: stream lookup: %w", err)
 	}
-	cons, err := j.js.OrderedConsumer(ctx, j.streamName, jetstream.OrderedConsumerConfig{
-		FilterSubjects: []string{j.subject(docName)},
-		DeliverPolicy:  jetstream.DeliverByStartSequencePolicy,
-		OptStartSeq:    stream.CachedInfo().State.LastSeq + 1,
-	})
+	start := stream.CachedInfo().State.LastSeq + 1
+	if j.testBeforeIter != nil {
+		j.testBeforeIter()
+	}
+	it, err := j.newIter(ctx, docName, start)
 	if err != nil {
 		release()
-		return nil, fmt.Errorf("nats jetstream backplane: create consumer: %w", err)
+		return nil, err
 	}
-	if j.testBeforeConsume != nil {
-		j.testBeforeConsume()
-	}
-	cc, err := cons.Consume(j.handler(sub, onUpdate))
-	if err != nil {
-		release()
-		return nil, fmt.Errorf("nats jetstream backplane: consume: %w", err)
-	}
-	if j.testAfterConsume != nil {
-		j.testAfterConsume(cc)
+	if j.testAfterIter != nil {
+		j.testAfterIter(it)
 	}
 	j.mu.Lock()
-	sub.cc = cc
 	closed := sub.stopped.Load() // only Close can have stopped it yet
 	j.mu.Unlock()
 	if closed {
-		// Close ran while the consumer was being made; it stopped admission
-		// but had no consumer to stop.
-		cc.Stop()
+		// Close ran while the consumer was being made; it stopped admission,
+		// and no loop owns the iterator yet.
+		it.Stop()
+		close(sub.done)
 		return nil, ErrClosed
 	}
+	go j.deliver(sub, docName, it, start-1, onUpdate)
 
 	var once sync.Once
 	unsub := func() {
@@ -345,7 +459,8 @@ func (j *JetStream) Subscribe(docName string, onUpdate func(update []byte)) (fun
 			sub.stopped.Store(true)
 			delete(j.subs, sub)
 			j.mu.Unlock()
-			cc.Stop()
+			// The loop stops its iterator once its Next returns.
+			sub.stop()
 		})
 	}
 	return unsub, nil
@@ -363,19 +478,18 @@ func (j *JetStream) Close() error {
 	j.closed = true
 	// Admission closes for every subscription before the lock is released,
 	// so any Close that returns (a concurrent repeated one too) has stopped
-	// delivery. One still in Subscribe has no consumer yet; it stops its own.
-	ccs := make([]jetstream.ConsumeContext, 0, len(j.subs))
+	// delivery. Each loop stops its own iterator; one still in Subscribe has
+	// no loop yet, and Subscribe stops its iterator.
+	subs := make([]*jsSub, 0, len(j.subs))
 	for s := range j.subs {
 		s.stopped.Store(true)
-		if s.cc != nil {
-			ccs = append(ccs, s.cc)
-		}
+		subs = append(subs, s)
 	}
 	j.subs = map[*jsSub]struct{}{}
 	j.mu.Unlock()
 
-	for _, cc := range ccs {
-		cc.Stop()
+	for _, s := range subs {
+		s.stop()
 	}
 	return nil
 }

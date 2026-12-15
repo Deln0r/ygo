@@ -3193,6 +3193,22 @@ The optional NATS backplane adapter is a separate Go module
 (`github.com/Deln0r/ygo/server/backplane/nats`) so the ygo core stays
 dependency-free. It is versioned independently of ygo itself.
 
+## [nats/Unreleased]
+
+### Fixed
+- **The JetStream backplane delivers a document's updates in stream order
+  across a consumer reset.** It consumed with `Consume`, whose ordered consumer
+  advances its cursor before it calls the handler; a reset in between (after a
+  reconnect) let the replacement consumer's next message reach `onUpdate`
+  before the one still on its way (with message 3 held before its delivery and
+  a reconnect, message 4 arrived first, 3 times out of 3). Each subscription
+  now has one delivery loop over `Messages()` / `Next`, which hands out the
+  next message only after `onUpdate` of the previous one has returned. A
+  reset that fails no longer retries without end inside nats.go: the loop makes
+  a new consumer starting after the last message it received, so nothing is
+  lost or delivered twice, waiting 1 s doubling to 10 s between attempts;
+  closing the NATS connection ends delivery. Requires ygo v1.30.0, as before.
+
 ## [nats/0.2.3] - 2026-12-15
 
 Dependencies only; no change in the adapter. Requires ygo v1.30.0, as before.

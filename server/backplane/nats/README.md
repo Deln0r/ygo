@@ -36,8 +36,9 @@ misses a message — notably across a NATS reconnect or server restart — that
 delta is silently gone. `natsbp.NewJetStream` publishes into a persistent stream
 and consumes it with a JetStream **ordered consumer** that transparently
 recreates itself and resumes from the last delivered message across a reconnect
-or server restart, so delivery is not silently and permanently lost on a
-transient outage. It requires JetStream enabled on the NATS server:
+or server restart (when that recreation fails, the adapter makes a new consumer
+that resumes from the same point), so delivery is not silently and permanently
+lost on a transient outage. It requires JetStream enabled on the NATS server:
 
 ```go
 ctx := context.Background()
@@ -49,10 +50,14 @@ The same `server.Options` wiring applies; it is a drop-in replacement for `New`.
 No-loss is bounded by the stream's retention (`WithJSMaxAge`, default 10m): a
 reconnect or restart within that window redelivers everything published during
 the outage; a longer outage prunes older deltas, which the shared Store then
-backfills when the document next loads (as with the core adapter). A reset may
-redeliver a message, so duplicates are possible and harmless: applying a ygo
-update is idempotent and commutative, as is an awareness update
-(last-writer-wins by clock).
+backfills when the document next loads (as with the core adapter). Each
+subscription has one delivery goroutine that asks for the next message only
+after `onUpdate` has returned, so a document's updates arrive once and in the
+stream's order, also across a reset. The stream itself can hold an update twice
+(a publish retried after a lost acknowledgement); that is harmless: applying a
+ygo update is idempotent and commutative, as is an awareness update
+(last-writer-wins by clock). Closing the NATS connection ends delivery for
+every subscription.
 
 The stream is file-backed, so it and its data survive a JetStream server
 restart. Options: `WithJSPrefix` (subject prefix), `WithStreamName` (default
