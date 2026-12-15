@@ -220,6 +220,13 @@ func (j *JetStream) deliver(sub *jsSub, docName string, it msgIter, checkpoint u
 		if j.testBeforeDeliver != nil {
 			j.testBeforeDeliver(m)
 		}
+		// Next hands out what it has buffered before it reports a closed
+		// connection; once the caller has closed it, nothing more is
+		// delivered.
+		if j.connClosed(nil) {
+			it.Stop()
+			return
+		}
 		if j.admit(sub, m) {
 			onUpdate(m.Data())
 		}
