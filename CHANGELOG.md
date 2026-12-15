@@ -23,6 +23,7 @@ listed in the core's entries.
 
 ### Added
 
+- **`Doc.CollectionIDValue`**: a subdocument's collection ID as a peer wrote it, of any type (yjs keeps a reference's `collectionid` as it reads it); `CollectionID` reads one that is not a string as `("", true)`, as before.
 - **gomobile: deep listeners on Text, Map and Array.** `ObserveDeepChanges` takes a `DeepChangeListener` and gives every transaction's events for the type and the shared types nested in it as one JSON array, each event with its `path` and `kind` (the core's `ObserveDeep`, yjs `observeDeep`): changes inside nested maps and arrays reach one listener, and the changes inside a type a peer embedded in a text, which gomobile cannot read otherwise, reach the app at all. The array has the shape the XML deep listener gives. Checked against yjs 13.6.33 on the deep-event fixtures, and against its receivers of concurrent formatting: a deep listener reads a text's change as a yjs binding reads `event.delta`, so the document ends where theirs does.
 
 ### Fixed

@@ -85,7 +85,7 @@ const scenarios = [
     local: false,
     // The first step makes the references wait in the reversed receivers'
     // pending queue, where yjs drops the keys it never writes.
-    steps: [txn(set("pre", 1)), txn(setDoc("a", { guid: "h1" }, { shouldLoad: true, collectionid: "col" }), setDoc("b", { guid: "h2" }, { collectionid: null }), setDoc("c", { guid: "h3" }, { collectionid: "" }), setDoc("d", { guid: "h4" }, { collectionid: false }), setDoc("e", { guid: "h5" }, { collectionid: 0 }), setDoc("f", { guid: "h6" }, { shouldLoad: 0, autoLoad: "yes" }))],
+    steps: [txn(set("pre", 1)), txn(setDoc("a", { guid: "h1" }, { shouldLoad: true, collectionid: "col" }), setDoc("b", { guid: "h2" }, { collectionid: null }), setDoc("c", { guid: "h3" }, { collectionid: "" }), setDoc("d", { guid: "h4" }, { collectionid: false }), setDoc("e", { guid: "h5" }, { collectionid: 0 }), setDoc("f", { guid: "h6" }, { shouldLoad: 0, autoLoad: "yes" }), setDoc("g", { guid: "h7" }, { collectionid: 42 }), setDoc("i", { guid: "h8" }, { collectionid: { x: [1, "y"] } }))],
     parentReceiver: { collectionid: "pc" },
   },
 ];
@@ -99,8 +99,8 @@ const mk = (opts) => {
 
 const describe = (doc) =>
   [...doc.getSubdocs()].map((s) =>
-    // A collection ID that is not a string reads as "" in ygo (a gap).
-    JSON.stringify([s.guid, !!s.shouldLoad, !!s.autoLoad, !!s.gc, s.meta === null ? null : canon(s.meta), s.collectionid == null ? { $null: true } : typeof s.collectionid === "string" ? s.collectionid : "", s.clientID === doc.clientID, s.isDestroyed]),
+    // The collection ID as written, of any type (ygo: CollectionIDValue).
+    JSON.stringify([s.guid, !!s.shouldLoad, !!s.autoLoad, !!s.gc, s.meta === null ? null : canon(s.meta), s.collectionid == null ? { $null: true } : canon(s.collectionid), s.clientID === doc.clientID, s.isDestroyed]),
   );
 
 const watch = (doc, log) => {

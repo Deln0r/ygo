@@ -141,8 +141,10 @@ type Doc struct {
 	autoLoad  bool
 	meta      any
 	metaOrder *block.KeyOrder
-	// collection is yjs's collectionid; hasCollection is false for null.
-	collection    string
+	// collection is yjs's collectionid as written (a string from
+	// Options.CollectionID, any value from a peer's reference);
+	// hasCollection is false for null.
+	collection    any
 	hasCollection bool
 	// owner and item are the parent document and the reference item this
 	// handle is attached to (yjs doc._item); nil when the handle is not a

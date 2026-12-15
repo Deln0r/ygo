@@ -282,8 +282,8 @@ func describeSubdocs(d *ygo.Doc) []string {
 			meta = canonMeta(m)
 		}
 		var col any = map[string]any{"$null": true}
-		if c, ok := s.CollectionID(); ok {
-			col = c
+		if c, ok := s.CollectionIDValue(); ok {
+			col = canonMeta(c)
 		}
 		out = append(out, "doc "+deepJSON([]any{s.GUID(), s.ShouldLoad(), s.AutoLoad(), s.GC(), meta, col, s.ClientID() == d.ClientID(), s.IsDestroyed()}))
 	}

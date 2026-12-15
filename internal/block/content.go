@@ -76,13 +76,13 @@ type Content struct {
 	// DocShouldLoad and DocCollection hold the decoded options yjs reads
 	// when it builds the Doc (createDocFromOpts) but never writes back: a
 	// truthy shouldLoad, and a collectionid that is neither null nor
-	// undefined (DocHasCollection; DocCollection is its string, "" for
-	// another type). Neither is encoded, and the pending queue and Copy
+	// undefined (DocHasCollection; DocCollection is the value as written,
+	// of any type). Neither is encoded, and the pending queue and Copy
 	// drop them, as yjs re-reads queued and copied references from their
 	// written options.
 	DocShouldLoad    bool
 	DocHasCollection bool
-	DocCollection    string
+	DocCollection    any
 
 	// Orders keeps the key order of the objects in Anys, for KindAny,
 	// KindEmbed and KindFormat content decoded from a peer (KeyOrder).
@@ -206,7 +206,7 @@ func (c Content) Copy() Content {
 // DropDecodedDocOptions forgets the options yjs reads from a reference
 // but never writes (DocShouldLoad, DocCollection).
 func (c *Content) DropDecodedDocOptions() {
-	c.DocShouldLoad, c.DocHasCollection, c.DocCollection = false, false, ""
+	c.DocShouldLoad, c.DocHasCollection, c.DocCollection = false, false, nil
 }
 
 // CopyableForUndo reports whether Copy produces a faithful, fully

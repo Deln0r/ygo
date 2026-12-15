@@ -52,11 +52,25 @@ func (d *Doc) Meta() any {
 // CollectionID returns the collection ID (yjs collectionid) and whether
 // the document has one: from Options.CollectionID, from a reference that
 // carried one, or, for a subdocument without one, its parent's, taken
-// when the reference was added.
+// when the reference was added. A peer can write a value of another type;
+// it reads as ("", true) here, and as written from CollectionIDValue.
 func (d *Doc) CollectionID() (string, bool) {
 	d.subdocsMu.Lock()
 	defer d.subdocsMu.Unlock()
-	return d.collection, d.hasCollection
+	s, _ := d.collection.(string)
+	return s, d.hasCollection
+}
+
+// CollectionIDValue returns the collection ID as written, of any type a
+// peer gave it (yjs keeps a reference's collectionid as it reads it), and
+// whether the document has one.
+func (d *Doc) CollectionIDValue() (any, bool) {
+	d.subdocsMu.Lock()
+	defer d.subdocsMu.Unlock()
+	if !d.hasCollection {
+		return nil, false
+	}
+	return d.collection, true
 }
 
 // ListenerDrops counts the times a destroy dropped the document's
@@ -223,6 +237,16 @@ func (d *Doc) newRefHandle(c block.Content, deferLoad bool) *Doc {
 	sub.shouldLoad = !deferLoad && (c.DocShouldLoad || auto)
 	sub.collection, sub.hasCollection = c.DocCollection, c.DocHasCollection
 	return sub
+}
+
+// replacementHandle makes the handle a destroyed reference's item gets, as
+// yjs new Doc({ guid, ...content.opts, shouldLoad: false }): from the
+// written options only, so a collectionid or shouldLoad read from the
+// update is not carried over (the handle inherits its parent's collection
+// ID when it is added), and not marked to load.
+func (d *Doc) replacementHandle(c block.Content) *Doc {
+	c.DropDecodedDocOptions()
+	return d.newRefHandle(c, true)
 }
 
 // AddedSubdoc implements block.IntegrateContext: item, a subdocument
@@ -417,7 +441,7 @@ func (d *Doc) destroyRef(t *TransactionMut, s *Doc) {
 	s.subdocsMu.Unlock()
 	var fresh *Doc
 	if item.Content.Kind == block.KindDoc {
-		fresh = d.newRefHandle(item.Content, true)
+		fresh = d.replacementHandle(item.Content)
 		fresh.owner, fresh.item = d, item
 		item.Content.DocHandle = fresh
 	}

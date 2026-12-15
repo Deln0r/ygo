@@ -48,7 +48,9 @@ true welcome
 ```
 
 A subdocument added to a parent takes the parent's client ID and, if it
-has none of its own, the parent's collection ID (yjs's `collectionid`). A new document is marked to load
+has none of its own, the parent's collection ID (yjs's `collectionid`).
+`CollectionID` gives it as a string; a peer can write a value of another
+type, which `CollectionIDValue` gives as written. A new document is marked to load
 unless made with `Options.DeferLoad`; `Doc.Load` marks it later.
 
 ## Syncing them

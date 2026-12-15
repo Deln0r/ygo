@@ -196,7 +196,7 @@ func docContentAsRead(guid string, v any, order *block.KeyOrder) block.Content {
 	}
 	if col, ok := m["collectionid"]; ok && col != nil && col != (block.Undefined{}) {
 		c.DocHasCollection = true
-		c.DocCollection, _ = col.(string)
+		c.DocCollection = col
 	}
 	return c
 }
