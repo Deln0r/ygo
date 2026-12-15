@@ -548,7 +548,7 @@ func TestJetStream_RebuildKeepsThePinnedStart(t *testing.T) {
 type failFirst struct{ msgIter }
 
 func (f failFirst) Next(context.Context) (jetstream.Msg, error) {
-	f.msgIter.Stop()
+	f.Stop()
 	return nil, errors.New("reset failed")
 }
 
