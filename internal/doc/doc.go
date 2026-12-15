@@ -151,6 +151,10 @@ type Doc struct {
 	// subdocument or was destroyed.
 	owner *Doc
 	item  *block.Item
+	// ref is the reference item the handle was last attached to, kept when
+	// it is detached: a cascade that copied the registry before the handle
+	// was replaced finds the reference's current handle through it.
+	ref *block.Item
 	// destroyed is set when the reference was removed and its handle
 	// destroyed (yjs doc.isDestroyed).
 	destroyed bool
@@ -168,8 +172,10 @@ type Doc struct {
 	delivering *TransactionMut
 	endLoads   []*Doc
 	lateLoads  []lateEntry
-	// lateDraining is set while a goroutine runs lateLoads.
-	lateDraining bool
+	// lateDrainTok is the token of the goroutine running lateLoads (0:
+	// none); lateDrainSeq numbers the tokens.
+	lateDrainTok uint64
+	lateDrainSeq uint64
 
 	// destroyMu serializes direct Destroy calls on this document.
 	destroyMu sync.Mutex

@@ -170,7 +170,7 @@ func (d *Doc) detach(s *Doc) (fresh *Doc, item *block.Item) {
 		return nil, item
 	}
 	fresh = d.replacementHandle(item.Content)
-	fresh.owner, fresh.item = d, item
+	fresh.owner, fresh.item, fresh.ref = d, item, item
 	item.Content.DocHandle = fresh
 	return fresh, item
 }
@@ -203,17 +203,32 @@ func (s *Doc) cascadeNested(run func(func())) {
 // whoever releases it, and finds the handle of c's reference then.
 func (s *Doc) destroyChildNested(c *Doc, run func(func())) {
 	c.subdocsMu.Lock()
-	item := c.item
+	item := c.ref // kept when c was detached (an earlier cascade replaced it)
 	c.subdocsMu.Unlock()
-	if !s.mu.TryLock() {
+	// Work already waiting in s's queue (or running from it) goes first:
+	// this destroy waits behind it and finds the reference's handle then.
+	if s.lateBusy() || !s.mu.TryLock() {
 		s.queueLate(lateEntry{sub: c, item: item, kind: lateDestroy})
 		s.drainInto(run)
 		return
 	}
+	// The registry copy the cascade walks can be older than the reference:
+	// when c was replaced meanwhile (an earlier cascade's report ran), the
+	// handle to destroy is the one the reference holds now.
+	if item != nil {
+		c.subdocsMu.Lock()
+		gone := c.item != item
+		c.subdocsMu.Unlock()
+		if gone {
+			if cur, _ := item.Content.DocHandle.(*Doc); cur != nil {
+				c = cur
+			}
+		}
+	}
 	s.mu.Unlock()
 	c.markDestroyed()
 	c.cascadeNested(run)
-	if s.mu.TryLock() {
+	if !s.lateBusy() && s.mu.TryLock() {
 		if v, ok := s.runReportLocked(c); ok {
 			run(func() { panic(v) })
 		}
@@ -221,6 +236,13 @@ func (s *Doc) destroyChildNested(c *Doc, run func(func())) {
 		s.queueLate(lateEntry{sub: c, item: item, kind: lateReport})
 	}
 	s.drainInto(run)
+}
+
+// lateBusy reports whether work waits in s's queue or runs from it.
+func (s *Doc) lateBusy() bool {
+	s.followMu.Lock()
+	defer s.followMu.Unlock()
+	return len(s.lateLoads) > 0 || s.lateDrainTok != 0
 }
 
 func (s *Doc) queueLate(e lateEntry) {
@@ -256,22 +278,19 @@ func (d *Doc) runLateDestroy(e lateEntry) (v any, ok bool) {
 		return nil, false
 	}
 	if e.kind == lateDestroy {
-		locked := true
+		// A panic from ygo itself or a Goexit in the cascade must not
+		// leave d locked; it goes on once d is unlocked.
+		done := false
 		func() {
-			// A panic from ygo itself in the cascade must not leave d
-			// locked.
 			defer func() {
-				if locked && recover() != nil {
+				if !done {
 					d.mu.Unlock()
-					locked = false
 				}
 			}()
 			h.markDestroyed()
 			h.cascadeNested(acc.run)
+			done = true
 		}()
-		if !locked {
-			return acc.v, acc.ok
-		}
 	}
 	if pv, pok := d.runReportLocked(h); pok {
 		acc.v, acc.ok = pv, true
@@ -306,7 +325,7 @@ func (d *Doc) runReportLocked(c *Doc) (v any, ok bool) {
 // (reports of a cascade that found s's lock held), after that work.
 func (s *Doc) finishOrQueue(run func(func())) {
 	s.followMu.Lock()
-	if len(s.lateLoads) == 0 && !s.lateDraining {
+	if len(s.lateLoads) == 0 && s.lateDrainTok == 0 {
 		s.followMu.Unlock()
 		s.finish(run)
 		return
@@ -340,7 +359,7 @@ func (s *Doc) finish(run func(func())) {
 func (d *Doc) awaitLate(acc *callbackPanics) {
 	for {
 		d.followMu.Lock()
-		n, draining := len(d.lateLoads), d.lateDraining
+		n, draining := len(d.lateLoads), d.lateDrainTok != 0
 		d.followMu.Unlock()
 		if n == 0 && !draining {
 			return

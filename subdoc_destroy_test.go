@@ -2,6 +2,7 @@ package ygo_test
 
 import (
 	"fmt"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -161,10 +162,14 @@ func TestDestroy_RacesARemoval(t *testing.T) {
 func TestDestroy_CascadeWaitsForTheChildsLock(t *testing.T) {
 	w, s, g, log := destroyTree(t)
 	wm := ygo.NewMap(w, "m")
-	st := ygo.NewText(s, "t")
 	read := make(chan string, 1)
-	// The queued finish runs without S's lock: a handler can read S.
-	s.OnDestroy(func(*ygo.Doc) { read <- st.String() })
+	// The queued finish runs without S's lock: a handler can open a read
+	// transaction of S.
+	s.OnDestroy(func(d *ygo.Doc) {
+		rt := d.ReadTxn()
+		rt.Close()
+		read <- "read"
+	})
 	rt := s.ReadTxn() // S's lock is held
 	committed := make(chan struct{})
 	go func() {
@@ -372,5 +377,138 @@ func TestDestroy_HandlerRunsOnceForConcurrentFinishes(t *testing.T) {
 	defer mu.Unlock()
 	if calls != 1 {
 		t.Fatalf("the handler ran %d times, want 1", calls)
+	}
+}
+
+// One goroutine runs a document's queue at a time: while a queued finish
+// runs S's OnDestroy handler (without S's lock), another goroutine that
+// takes and releases S's lock does not run the entries after it.
+func TestDestroy_OneRunnerPerQueue(t *testing.T) {
+	w, s, _, _ := destroyTree(t)
+	wm := ygo.NewMap(w, "m")
+	sm := ygo.NewMap(s, "m")
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.OnDestroy(func(*ygo.Doc) { once.Do(func() { close(entered); <-release }) })
+	rt := s.ReadTxn()
+	txn := w.WriteTxn()
+	wm.Delete(txn, "k") // the cascades and S's finishes wait for S's lock
+	txn.Commit()
+	closed := make(chan struct{})
+	go func() { rt.Close(); close(closed) }() // runs the queue, then blocks in the handler
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("S's handler never ran")
+	}
+	// The removal's cascade replaced G; the echo's destroy of that
+	// replacement is queued after the blocked finish.
+	g1, _ := sm.GetDoc(s, "g")
+	rt2 := s.ReadTxn()
+	rt2.Close() // must not run the queue beside the blocked runner
+	if g1.IsDestroyed() {
+		t.Fatal("an entry after the running one ran on another goroutine")
+	}
+	close(release)
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the queue's runner never finished")
+	}
+	if !g1.IsDestroyed() {
+		t.Fatal("the queue's runner did not run the rest")
+	}
+}
+
+// A runtime.Goexit in a handler of a destroy that waited in a queue (a
+// grandchild's OnDestroy, three levels down) leaves no lock held.
+func TestDestroy_GoexitInAQueuedCascadeReleasesTheLocks(t *testing.T) {
+	w := ygo.NewDoc()
+	s := ygo.NewDocWithOptions(ygo.Options{GUID: "S"})
+	c := ygo.NewDocWithOptions(ygo.Options{GUID: "C"})
+	g := ygo.NewDocWithOptions(ygo.Options{GUID: "G"})
+	wm, sm, cm := ygo.NewMap(w, "m"), ygo.NewMap(s, "m"), ygo.NewMap(c, "m")
+	for _, x := range []struct {
+		d   *ygo.Doc
+		m   *ygo.Map
+		sub *ygo.Doc
+	}{{w, wm, s}, {s, sm, c}, {c, cm, g}} {
+		txn := x.d.WriteTxn()
+		if err := x.m.SetSubdoc(txn, "k", x.sub); err != nil {
+			t.Fatal(err)
+		}
+		txn.Commit()
+	}
+	g.OnDestroy(func(*ygo.Doc) { runtime.Goexit() })
+	rt := s.ReadTxn()
+	txn := w.WriteTxn()
+	wm.Delete(txn, "k") // S's cascade waits for the reader
+	txn.Commit()
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		rt.Close() // runs the queue: G's handler ends this goroutine
+	}()
+	<-exited
+	for _, d := range []*ygo.Doc{s, c} {
+		got := make(chan struct{})
+		go func() {
+			txn := d.WriteTxn()
+			txn.Commit()
+			close(got)
+		}()
+		select {
+		case <-got:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s is still locked after the Goexit", d.GUID())
+		}
+	}
+}
+
+// Readers of S coming and going while a removal cascades into it: the
+// outcome is the one of the cascades in sequence. G is destroyed once (two
+// drops), the reference ends with a live fresh handle, S's registry holds
+// only that one, and nothing is left waiting.
+func TestDestroy_ReadersDuringARemoval(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		w, s, g, log := destroyTree(t)
+		wm, sm := ygo.NewMap(w, "m"), ygo.NewMap(s, "m")
+		stop := make(chan struct{})
+		var wg sync.WaitGroup
+		for range 3 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					rt := s.ReadTxn()
+					rt.Close()
+				}
+			}()
+		}
+		txn := w.WriteTxn()
+		wm.Delete(txn, "k")
+		txn.Commit()
+		close(stop)
+		wg.Wait()
+		// A last release runs whatever still waits.
+		rt := s.ReadTxn()
+		rt.Close()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			cur, ok := sm.GetDoc(s, "g")
+			subs := s.GetSubdocs()
+			if g.ListenerDrops() == 2 && ok && cur != g && !cur.IsDestroyed() && len(subs) == 1 && subs[0] == cur && s.ListenerDrops() == 2 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("run %d: G drops %d, current %v (destroyed %v), S's registry %v, S drops %d\n%v", i, g.ListenerDrops(), cur == g, cur.IsDestroyed(), subs, s.ListenerDrops(), log())
+			}
+			time.Sleep(time.Millisecond)
+		}
 	}
 }

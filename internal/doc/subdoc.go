@@ -258,26 +258,27 @@ func (d *Doc) replacementHandle(c block.Content) *Doc {
 func (t *TransactionMut) AddedSubdoc(item *block.Item) {
 	d := t.doc
 	sub, _ := item.Content.DocHandle.(*Doc)
-	if sub != nil {
-		sub.subdocsMu.Lock()
-		dead := sub.destroyed
-		if dead && sub.owner == d && sub.item == nil {
-			sub.owner = nil // its claim, given up
-		}
-		sub.subdocsMu.Unlock()
-		if dead {
-			// Destroyed between its claim and this integration: the
-			// reference gets a fresh handle, as yjs's destroy gives one.
-			sub = d.replacementHandle(item.Content)
-			item.Content.DocHandle = sub
-		}
-	}
 	if sub == nil {
 		sub = d.newRefHandle(item.Content, false)
 		item.Content.DocHandle = sub
 	}
-	sub.subdocsMu.Lock()
-	sub.owner, sub.item = d, item
+	// The destroyed check and the attachment in one critical section: a
+	// Destroy marks the handle under the same lock.
+	for {
+		sub.subdocsMu.Lock()
+		if !sub.destroyed {
+			break
+		}
+		if sub.owner == d && sub.item == nil {
+			sub.owner = nil // its claim, given up
+		}
+		sub.subdocsMu.Unlock()
+		// Destroyed between its claim and this integration: the reference
+		// gets a fresh handle, as yjs's destroy gives one.
+		sub = d.replacementHandle(item.Content)
+		item.Content.DocHandle = sub
+	}
+	sub.owner, sub.item, sub.ref = d, item, item
 	load := sub.shouldLoad
 	sub.subdocsMu.Unlock()
 	d.followMu.Lock()
@@ -535,21 +536,27 @@ func (d *Doc) reportLoad(sub *Doc) {
 func (d *Doc) drainLateLoads() (v any, ok bool) {
 	for {
 		// One goroutine runs a document's queue at a time, an entry until
-		// its callbacks returned; the others leave the queue to it.
+		// its callbacks returned; the others leave the queue to it. The
+		// runner holds a token, so a cleanup clears only its own claim.
 		d.followMu.Lock()
-		if d.lateDraining || len(d.lateLoads) == 0 {
+		if d.lateDrainTok != 0 || len(d.lateLoads) == 0 {
 			d.followMu.Unlock()
 			return v, ok
 		}
-		d.lateDraining = true
+		d.lateDrainSeq++
+		tok := d.lateDrainSeq
+		d.lateDrainTok = tok
 		d.followMu.Unlock()
+		release := func() {
+			d.followMu.Lock()
+			if d.lateDrainTok == tok {
+				d.lateDrainTok = 0
+			}
+			d.followMu.Unlock()
+		}
 		blocked := false
 		func() {
-			defer func() {
-				d.followMu.Lock()
-				d.lateDraining = false
-				d.followMu.Unlock()
-			}()
+			defer release()
 			for {
 				d.followMu.Lock()
 				n := len(d.lateLoads)
@@ -558,7 +565,6 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 					return
 				}
 				if !d.mu.TryLock() {
-					// The holder drains when it releases the lock.
 					blocked = true
 					return
 				}
@@ -575,12 +581,11 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 						if returned {
 							return
 						}
-						// A panic from ygo itself in this entry: the entries
-						// after it still run, then the panic goes on.
+						// A panic from ygo itself in this entry (or a
+						// Goexit): the entries after it still run, then it
+						// goes on.
 						r := recover()
-						d.followMu.Lock()
-						d.lateDraining = false
-						d.followMu.Unlock()
+						release()
 						d.drainLateLoads()
 						if r != nil {
 							panic(r)
@@ -605,11 +610,18 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 				}
 			}
 		}()
-		if blocked {
+		if !blocked {
+			// An entry queued while this drain was finishing found it
+			// running and left it: look again.
+			continue
+		}
+		// The holder drains when it releases the lock, unless it released
+		// it before the claim above was dropped and found the queue
+		// claimed: try once more now that it is not.
+		if !d.mu.TryLock() {
 			return v, ok
 		}
-		// An entry queued while this drain was finishing found it running
-		// and left it: look again.
+		d.mu.Unlock()
 	}
 }
 
