@@ -85,7 +85,7 @@ const scenarios = [
     local: false,
     // The first step makes the references wait in the reversed receivers'
     // pending queue, where yjs drops the keys it never writes.
-    steps: [txn(set("pre", 1)), txn(setDoc("a", { guid: "h1" }, { shouldLoad: true, collectionid: "col" }), setDoc("b", { guid: "h2" }, { collectionid: null }), setDoc("c", { guid: "h3" }, { collectionid: "" }), setDoc("d", { guid: "h4" }, { collectionid: false }), setDoc("e", { guid: "h5" }, { collectionid: 0 }), setDoc("f", { guid: "h6" }, { shouldLoad: 0, autoLoad: "yes" }), setDoc("g", { guid: "h7" }, { collectionid: 42 }), setDoc("i", { guid: "h8" }, { collectionid: { x: [1, "y"] } }))],
+    steps: [txn(set("pre", 1)), txn(setDoc("a", { guid: "h1" }, { shouldLoad: true, collectionid: "col" }), setDoc("b", { guid: "h2" }, { collectionid: null }), setDoc("c", { guid: "h3" }, { collectionid: "" }), setDoc("d", { guid: "h4" }, { collectionid: false }), setDoc("e", { guid: "h5" }, { collectionid: 0 }), setDoc("f", { guid: "h6" }, { shouldLoad: 0, autoLoad: "yes" }), setDoc("g", { guid: "h7" }, { collectionid: 42 }), setDoc("i", { guid: "h8" }, { collectionid: { x: [1, "y"] } }), setDoc("j", { guid: "h9" }, { collectionid: [1, "z"] }), setDoc("l", { guid: "h10" }, { collectionid: 1.5 }), setDoc("n", { guid: "h11" }, { collectionid: new Uint8Array([1, 2]) }), setDoc("o", { guid: "h12" }, { collectionid: undefined }))],
     parentReceiver: { collectionid: "pc" },
   },
 ];
