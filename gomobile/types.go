@@ -2,7 +2,6 @@ package gomobile
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/Deln0r/ygo"
 )
@@ -13,10 +12,9 @@ import (
 // NSString / Java String length semantics, which is what makes the
 // mobile bridge clean).
 type Text struct {
-	d         *Doc
-	inner     *ygo.Text
-	observeMu sync.Mutex // serializes ObserveChanges' replace step
-	unobserve func()
+	d     *Doc
+	inner *ygo.Text
+	obs   observers // the ObserveChanges and ObserveDeepChanges slots
 }
 
 // Text returns the shared text registered under name, creating the
@@ -98,10 +96,9 @@ func (t *Text) ResolveCursor(encoded []byte) int {
 // without an `any` in sight). Other value kinds written by JS peers
 // read back as empty strings; use the bytes-level Doc API for those.
 type Map struct {
-	d         *Doc
-	inner     *ygo.Map
-	observeMu sync.Mutex // serializes ObserveChanges' replace step
-	unobserve func()
+	d     *Doc
+	inner *ygo.Map
+	obs   observers // the ObserveChanges and ObserveDeepChanges slots
 }
 
 // Map returns the shared map registered under name, creating the

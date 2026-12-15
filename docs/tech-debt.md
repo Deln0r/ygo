@@ -60,7 +60,7 @@
 ### Observer subsystem: XML-type events not yet wired (resolved)
 
 - **Was:** XmlFragment and XmlElement had no `Observe` or `ObserveDeep`, Text had no `ObserveDeep`, and an XML node's change reached a deep observer above it as a MapEvent (attributes) or an ArrayEvent (children), the child change lost when both changed.
-- **Resolved by:** `XmlEvent` (yjs YXmlEvent: child delta, attribute keys, childListChanged, attributesChanged), `Observe`/`ObserveDeep` on XmlFragment and XmlElement, `Text.ObserveDeep`; 7 deep-event scenarios from yjs 13.6.33 and the differential fuzzer observing the XML root. gomobile has no XML listener yet (its own entry).
+- **Resolved by:** `XmlEvent` (yjs YXmlEvent: child delta, attribute keys, childListChanged, attributesChanged), `Observe`/`ObserveDeep` on XmlFragment and XmlElement, `Text.ObserveDeep`; 7 deep-event scenarios from yjs 13.6.33 and the differential fuzzer observing the XML root. gomobile's listeners have their own entry ("No XML change listeners in the mobile SDK").
 
 ### Map.Get value extraction handles only Any/String/Binary
 
@@ -120,7 +120,13 @@
 ### No XML change listeners in the mobile SDK (resolved)
 
 - **Resolved by:** `XmlChangeListener` / `XmlDeepChangeListener` on `XmlFragment` and `XmlElement` (the core's XmlEvent as JSON, inserted subtrees as snapshots), and subdocuments in gomobile (`NewDocWithOptionsJSON`, `SetSubdoc` / `InsertSubdoc` / `GetSubdoc`, `ObserveSubdocs`).
-- **Remaining:** no listener for a plain `Text`'s embedded shared types (`Text.ObserveDeep`); `Meta` given as JSON is written with sorted object keys.
+- **Remaining:** `Meta` given as JSON is written with sorted object keys. (A plain `Text`'s embedded shared types, and the types nested in a Map or Array, got a deep listener, `DeepChangeListener`; the next entry says what it cannot give.)
+
+### gomobile: the content of a type embedded in a text cannot be read
+
+- **Where:** `gomobile/observe.go`, `gomobile/types.go`.
+- **What:** a Y.Map or Y.Array a peer embedded in a text (yjs `ytext.insertEmbed(i, new Y.Map())`) is `{"insert":null}` in the text's listeners, as every listener renders a shared type, and gomobile has no accessor that reaches it (a Map's and an Array's nested types have `GetMap` / `GetArray` / `GetText`). The deep listener reports later changes inside it with its UTF-16 index as the path, so an app sees those changes but not the content the type had when it was embedded. gomobile cannot embed a shared type either (nor can the core: "Shared types embedded in a text are invisible to Range and ToDelta", Remaining).
+- **When to address:** when a mobile app needs a peer's embedded types: an accessor by UTF-16 index (`Text.GetEmbeddedMap(index)` and the like), or a snapshot of the embed in the delta in a form a plain object embed cannot be mistaken for.
 
 ### gomobile methods with a uint64 are not bound (resolved)
 
@@ -424,7 +430,7 @@
   - Kept on purpose (decided for 1.40.0): a whole-number float64 set from Go as a Map or Array value is written as a float64 (tag 123), where lib0 writes a varint, so a Go peer reads it back as a float64 and not an int64. JavaScript peers read the same number either way. Pinned by `TestWholeFloat64_GoPeersReadAFloat64`.
 - **Resolved by (v1.33.0):** `block.Undefined` and `block.BigInt` (exported as `ygo.Undefined` and `ygo.BigInt`), tag 125 with the sign bit decoding to a float64 negative zero and a negative zero encoding as `7d40`, BigInt equality before the number comparison in `strictEqual`, and `anyval.ForJSON` for every JSON renderer. Fixtures: `testdata/any-value-fixtures.json`.
 - **Resolved by (v1.44.0):** a format attribute or an embed whose value is undefined itself is `block.Undefined{}`, kept by the V2 decoder and by the text API, written as tag 127 in V2, and given yjs's meaning at each place the formatting code reads a value: most reads coalesce it to null (`orNull`), `insertText` turns a requested undefined for a key in effect into null, `formatText`'s walk and the event delta's retained branch treat a requested undefined as not requested, `insertNegatedAttributes` steps over a marker whose value is undefined whatever its key, the gap cleanup compares it raw, the attributes in effect keep the key, and `ToDelta` keeps an undefined `ychange`. `InsertEmbed(Undefined{})` returns `ErrUndefinedEmbed` (yjs throws), `ApplyDelta` skips an undefined insert, `RestoreSnapshot` goes through V2 as yjs does. Fixtures: `testdata/format-undefined-fixtures.json`.
-- **Remaining:** (1) V1 cannot carry such a value: yjs throws writing the document in V1, ygo writes null, so a V1 consumer reads null there, including the Go client's local log, which is V1. (2) yjs's event delta getter throws on an inserted undefined embed (`insert.length`); ygo's event carries `{Embed: Undefined{}}`. (3) `json.Marshal` of a delta writes null for `Undefined{}` (its `MarshalJSON`), and gomobile's JSON drops an undefined attribute and an undefined embed's insert, as `JSON.stringify` does. (4) ygo's XML attributes hold strings only, where yjs accepts any value.
+- **Remaining:** (1) V1 cannot carry such a value: yjs throws writing the document in V1, ygo writes null, so a V1 consumer reads null there, including the Go client's local log, which is V1. (2) yjs's event delta getter throws on an inserted undefined embed (`insert.length`); ygo's event carries `{Embed: Undefined{}}`. (3) `json.Marshal` of a delta writes null for `Undefined{}` (its `MarshalJSON`), gomobile's JSON drops an undefined attribute, as `JSON.stringify` does, and gives an undefined embed as `{"insert":null}`, which keeps its place in the delta (`JSON.stringify` would drop the key, and a Quill consumer would skip the op). (4) ygo's XML attributes hold strings only, where yjs accepts any value.
 
 ### V2 updates with more structs than bytes (resolved in 1.45.0)
 

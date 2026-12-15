@@ -53,71 +53,99 @@ type XmlDeepChangeListener interface {
 // ObserveChanges registers the fragment's listener, replacing the one this
 // handle set before; nil detaches.
 func (f *XmlFragment) ObserveChanges(l XmlChangeListener) {
-	f.obs.observe(l, func(fn func(*ygo.XmlEvent)) func() { return f.inner.Observe(fn) })
+	f.obs.setShallow(xmlRegister(l, f.inner.Observe))
 }
 
 // ObserveDeepChanges registers the fragment's deep listener, replacing the
 // one this handle set before; nil detaches. It is apart from
 // ObserveChanges: a handle can hold one of each.
 func (f *XmlFragment) ObserveDeepChanges(l XmlDeepChangeListener) {
-	f.obs.observeDeep(l, f.inner.ObserveDeep)
+	var deliver func([]byte)
+	if l != nil {
+		deliver = l.OnXmlDeepChange
+	}
+	f.obs.setDeep(deliver, f.inner.ObserveDeep)
 }
 
 // ObserveChanges registers the element's listener (see
 // XmlFragment.ObserveChanges).
 func (e *XmlElement) ObserveChanges(l XmlChangeListener) {
-	e.obs.observe(l, func(fn func(*ygo.XmlEvent)) func() { return e.inner.Observe(fn) })
+	e.obs.setShallow(xmlRegister(l, e.inner.Observe))
 }
 
 // ObserveDeepChanges registers the element's deep listener (see
 // XmlFragment.ObserveDeepChanges).
 func (e *XmlElement) ObserveDeepChanges(l XmlDeepChangeListener) {
-	e.obs.observeDeep(l, e.inner.ObserveDeep)
+	var deliver func([]byte)
+	if l != nil {
+		deliver = l.OnXmlDeepChange
+	}
+	e.obs.setDeep(deliver, e.inner.ObserveDeep)
 }
 
-// xmlObservers holds a handle's two listener slots, shallow and deep.
-type xmlObservers struct {
+// xmlRegister is the registration of l on an XML node, nil for a nil l.
+func xmlRegister(l XmlChangeListener, observe func(func(*ygo.XmlEvent)) func()) func() func() {
+	if l == nil {
+		return nil
+	}
+	return func() func() {
+		return observe(func(e *ygo.XmlEvent) {
+			b, _ := json.Marshal(xmlEventValue(e))
+			l.OnXmlChange(b)
+		})
+	}
+}
+
+// observers holds a handle's two listener slots, shallow (ObserveChanges)
+// and deep (ObserveDeepChanges). The mutex is held only while a slot is
+// replaced, never while a listener runs, so a listener may replace either
+// slot of its own handle. The core's registration lock is a leaf, taken
+// inside it. Removing a listener does not stop a delivery that has
+// already started, as in the core.
+type observers struct {
 	mu            sync.Mutex // serializes the replace steps
 	unobserve     func()
 	unobserveDeep func()
 }
 
-func (o *xmlObservers) observe(l XmlChangeListener, register func(func(*ygo.XmlEvent)) func()) {
+// replace removes the slot's listener and, when register is not nil,
+// registers the new one.
+func (o *observers) replace(slot *func(), register func() func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.unobserve != nil {
-		o.unobserve()
-		o.unobserve = nil
+	if *slot != nil {
+		(*slot)()
+		*slot = nil
 	}
-	if l == nil {
-		return
+	if register != nil {
+		*slot = register()
 	}
-	o.unobserve = register(func(e *ygo.XmlEvent) {
-		b, _ := json.Marshal(xmlEventValue(e))
-		l.OnXmlChange(b)
-	})
 }
 
-func (o *xmlObservers) observeDeep(l XmlDeepChangeListener, register func(func([]any)) func()) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.unobserveDeep != nil {
-		o.unobserveDeep()
-		o.unobserveDeep = nil
-	}
-	if l == nil {
-		return
-	}
-	o.unobserveDeep = register(func(evs []any) {
-		out := make([]any, 0, len(evs))
-		for _, ev := range evs {
-			if v := deepEventValue(ev); v != nil {
-				out = append(out, v)
-			}
+func (o *observers) setShallow(register func() func()) { o.replace(&o.unobserve, register) }
+
+// setDeep registers deliver as the deep slot's listener (nil detaches):
+// each transaction's events as one JSON array.
+func (o *observers) setDeep(deliver func([]byte), observeDeep func(func([]any)) func()) {
+	var register func() func()
+	if deliver != nil {
+		register = func() func() {
+			return observeDeep(func(evs []any) { deliver(deepEventsJSON(evs)) })
 		}
-		b, _ := json.Marshal(out)
-		l.OnXmlDeepChange(b)
-	})
+	}
+	o.replace(&o.unobserveDeep, register)
+}
+
+// deepEventsJSON is a deep listener's array: one entry per event.
+func deepEventsJSON(evs []any) []byte {
+	out := make([]any, 0, len(evs))
+	for _, ev := range evs {
+		if v := deepEventValue(ev); v != nil {
+			out = append(out, v)
+		}
+	}
+	b, _ := json.Marshal(out)
+	return b
 }
 
 // jsonValue is v as the JSON accessors render it, as a value to marshal:
@@ -213,8 +241,8 @@ func keysValue(keys map[string]ygo.KeyChange, current func(string) (any, bool)) 
 		entry := map[string]any{"action": c.Action}
 		// An undefined old or new value leaves its key out, as
 		// JSON.stringify does with yjs's event; a stored null is null.
-		if _, undef := c.OldValue.(ygo.Undefined); c.Action != "add" && !undef {
-			entry["oldValue"] = jsonValue(c.OldValue)
+		if v, ok := oldValue(c); ok {
+			entry["oldValue"] = v
 		}
 		if c.Action != "delete" {
 			if v, ok := current(k); ok {

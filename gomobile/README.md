@@ -72,16 +72,52 @@ text.ObserveChanges(listener) // listener.OnTextChange([]byte)
 // delivers e.g. [{"retain":3},{"insert":"hi","attributes":{"bold":true}}]
 ```
 
-Implement `TextChangeListener` / `MapChangeListener` in Swift or Kotlin.
+Implement `TextChangeListener` / `MapChangeListener` /
+`ArrayChangeListener` in Swift or Kotlin.
 Callbacks run while the document lock is held: on the thread that made
 the change, or on a background goroutine for what the Client receives.
-Dispatch to the main thread before touching UI.
+Dispatch to the main thread before touching UI. Reading the document
+from inside a callback (`GetMap`, `String`, any other call) deadlocks:
+copy or decode the bytes, return, then read.
 
 In Swift and Objective-C the bytes a listener receives are valid only
 during the call: gobind hands Go's memory over without copying. Decode
 them (`JSONSerialization`, `String(data:encoding:)`) or copy them
 (`Data([UInt8](bytes))`) before the callback returns; a `Data` kept as
 it arrived may read memory Go has reused. Kotlin and Java get a copy.
+
+A shared type in a value (a nested Map, Array or Text, an XML node, a
+subdocument) is `null` in every listener, as `GetJSON` reads it: read it
+through `GetMap` / `GetArray` / `GetText`. A map listener's `oldValue` is
+there for an update or a delete, `null` for a stored null, and left out
+for an undefined value, as `JSON.stringify` leaves it out.
+
+### Deep listeners
+
+`ObserveDeepChanges` on a `Text`, `Map` or `Array` takes a
+`DeepChangeListener` and reports the type and every shared type nested in
+it, one call per transaction, with the path to each changed type (yjs
+`observeDeep`). For a text these are the types a peer embedded in it
+(`ytext.insertEmbed(i, new Y.Map())`), which gomobile cannot read
+otherwise:
+
+```json
+[{"path":[],"kind":"map","keys":{"title":{"action":"add","value":"a"}}},
+ {"path":["list",2],"kind":"array","delta":[{"retain":1},{"insert":["x"]}]},
+ {"path":["body"],"kind":"text","delta":[{"insert":"hi"}],"keys":{}}]
+```
+
+A path segment is a map key, an array index, or a text's UTF-16 index.
+`kind` is `text` (the delta as `ObserveChanges` gives it, and `keys` for
+the text's attributes), `map` (`keys`, adding `value`, the value after the
+transaction), `array` (an inserted XML node comes as a snapshot, as in the
+XML deep listener, where `ObserveChanges` gives `null`) or `xml` (see
+[Listening to an XML tree](#listening-to-an-xml-tree)). Events come
+sorted by path length, as in yjs; a type created in the transaction is
+reported only by its parent's event. Each handle holds one deep listener
+apart from its `ObserveChanges` one; a new one replaces it, `nil`
+detaches it, and another handle of the same type (`GetMap` returns a new
+one each call) cannot detach it.
 
 ## Undo and origins
 
@@ -141,6 +177,11 @@ attributesJSON)` (bold a selection, `{"bold":null}` clears a key),
 `InsertWithAttributes(index, text, attributesJSON)`, and
 `InsertEmbed(index, embedJSON)`. Pair these with `ObserveChanges` and a
 native editor renders and edits formatted text end to end.
+
+A listener's delta is a notification, and one with `{"insert":null}` (a
+null or undefined embed, or a shared type a peer embedded) cannot be
+applied back: `ApplyDelta` refuses a null insert, as yjs `applyDelta`
+does.
 
 Inserts follow yjs. Text inserted without attributes (`Insert`, or
 `InsertWithAttributes` with empty or `null` attributes) takes the
@@ -221,8 +262,9 @@ document again; its descendants get no events of their own, as in yjs.
 `keys` adds `value`, the attribute's value after the transaction. A deep
 listener gets an array of events, each with `path` and `kind` (`xml`,
 `text` with a Quill `delta` and the XmlText's attribute `keys`, or `map` /
-`array` for a shared type a peer put in an attribute). Listeners run while
-the document lock is held: hand the JSON off and return.
+`array` for a shared type a peer put in an attribute), the array
+[Deep listeners](#deep-listeners) give. Listeners run while the document
+lock is held: hand the JSON off and return.
 
 ## Subdocuments
 

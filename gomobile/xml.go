@@ -12,7 +12,7 @@ import (
 type XmlFragment struct {
 	d     *Doc
 	inner *ygo.XmlFragment
-	obs   xmlObservers
+	obs   observers
 }
 
 // XmlElement is a named node with string attributes and ordered
@@ -20,7 +20,7 @@ type XmlFragment struct {
 type XmlElement struct {
 	d     *Doc
 	inner *ygo.XmlElement
-	obs   xmlObservers
+	obs   observers
 }
 
 // XmlText is a rich-text leaf in an XML tree. Use Text() for the full

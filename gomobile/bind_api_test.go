@@ -141,4 +141,30 @@ func TestBindAPI_Generated(t *testing.T) {
 			t.Errorf("%s lacks %s", c.where, c.sig)
 		}
 	}
+	// The deep listeners, each class with its own: the Text, Map and Array
+	// take a DeepChangeListener, the XML nodes an XmlDeepChangeListener.
+	for _, c := range []struct{ class, listener string }{
+		{"Text", "DeepChangeListener"},
+		{"Map", "DeepChangeListener"},
+		{"Array", "DeepChangeListener"},
+		{"XmlFragment", "XmlDeepChangeListener"},
+		{"XmlElement", "XmlDeepChangeListener"},
+	} {
+		java := "public native void observeDeepChanges(" + c.listener + " l);"
+		if !strings.Contains(files[c.class+".java"], java) {
+			t.Errorf("%s.java lacks %s", c.class, java)
+		}
+		objcSig := "- (void)observeDeepChanges:(id<Gomobile" + c.listener + "> _Nullable)l;"
+		if !strings.Contains(objcClass("Gomobile"+c.class), objcSig) {
+			t.Errorf("Gomobile%s lacks %s", c.class, objcSig)
+		}
+	}
+	for _, sig := range []string{
+		"public void onDeepChange(byte[] eventsJSON);",
+		"- (void)onDeepChange:(NSData* _Nullable)eventsJSON;",
+	} {
+		if !strings.Contains(text, sig) {
+			t.Errorf("binding lacks %s", sig)
+		}
+	}
 }

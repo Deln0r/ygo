@@ -21,6 +21,16 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Added
+
+- **gomobile: deep listeners on Text, Map and Array.** `ObserveDeepChanges` takes a `DeepChangeListener` and gives every transaction's events for the type and the shared types nested in it as one JSON array, each event with its `path` and `kind` (the core's `ObserveDeep`, yjs `observeDeep`): changes inside nested maps and arrays reach one listener, and the changes inside a type a peer embedded in a text, which gomobile cannot read otherwise, reach the app at all. The array has the shape the XML deep listener gives. Checked against yjs 13.6.33 on the deep-event fixtures, and against its receivers of concurrent formatting: a deep listener reads a text's change as a yjs binding reads `event.delta`, so the document ends where theirs does.
+
+### Fixed
+
+- **gomobile: a shared type in a listener's value was `{}`.** A Map, Array or Text a peer nested in an array, replaced in a map or embedded in a text reached `ArrayChangeListener`, `MapChangeListener` (as `oldValue`) and `TextChangeListener` as `{}`, which an empty object a peer stored also reads as; it is `null`, as `GetJSON` and the XML listeners give it.
+- **gomobile: a map listener left out a stored null `oldValue`.** Replacing or deleting a key whose value was `null` gave `{"action":"update"}`, the form for an undefined value; it gives `"oldValue":null`.
+- **gomobile: an undefined embed in a text listener's delta was `{}`**, an op that a Quill consumer skips, shifting the indices after it; it is `{"insert":null}`, as the XML listeners give it, so the item keeps its place. A delta with a null insert is a notification: `ApplyDelta` refuses it, as yjs `applyDelta` does (README).
+
 ### Infrastructure
 
 - **The fixture generators and the differential fuzzer's oracle take lib0 0.2.121** (Dependabot #40). The fixtures' bytes are unchanged; their generator labels name the new version.

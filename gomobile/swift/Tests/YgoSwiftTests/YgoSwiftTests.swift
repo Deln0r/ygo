@@ -39,6 +39,11 @@ final class XmlListener: NSObject, GomobileXmlChangeListenerProtocol {
     func onXmlChange(_ eventJSON: Data?) { rec.add(eventJSON) }
 }
 
+final class DeepListener: NSObject, GomobileDeepChangeListenerProtocol {
+    let rec = Recorder()
+    func onDeepChange(_ eventsJSON: Data?) { rec.add(eventsJSON) }
+}
+
 final class SubdocsListener: NSObject, GomobileSubdocsListenerProtocol {
     var events: [GomobileSubdocsEvent] = []
     func onSubdocs(_ e: GomobileSubdocsEvent?) {
@@ -165,6 +170,33 @@ final class YgoSwiftTests: XCTestCase {
         m.setString("k", value: "v")
         m.setString("k", value: "w")
         XCTAssertEqual(l.rec.all, [#"{"k":{"action":"add"}}"#, #"{"k":{"action":"update","oldValue":"v"}}"#])
+    }
+
+    func testDeepListenerOnNestedMap() throws {
+        let d = try XCTUnwrap(GomobileNewDoc())
+        let rec: Recorder
+        do {
+            // Neither the listener nor the handle is kept by the test.
+            let l = DeepListener()
+            rec = l.rec
+            d.map("m")?.observeDeepChanges(l)
+        }
+        let nested = try XCTUnwrap(d.map("m")?.setMap("x"))
+        nested.setString("k", value: "v")
+        XCTAssertEqual(rec.all, [
+            #"[{"keys":{"x":{"action":"add","value":null}},"kind":"map","path":[]}]"#,
+            #"[{"keys":{"k":{"action":"add","value":"v"}},"kind":"map","path":["x"]}]"#,
+        ])
+        // Another handle's listener is its own: replacing and detaching it
+        // leaves the first one registered.
+        let m = try XCTUnwrap(d.map("m"))
+        let second = DeepListener()
+        m.observeDeepChanges(second)
+        nested.setString("k", value: "w")
+        m.observeDeepChanges(nil)
+        nested.setString("k", value: "z")
+        XCTAssertEqual(second.rec.all.count, 1)
+        XCTAssertEqual(rec.all.count, 4)
     }
 
     func testMapStrings() throws {

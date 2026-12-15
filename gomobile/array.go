@@ -3,7 +3,6 @@ package gomobile
 import (
 	"encoding/json"
 	"fmt"
-	"sync"
 
 	"github.com/Deln0r/ygo"
 )
@@ -11,10 +10,9 @@ import (
 // Array is the bindable shared Array (ordered sequence) CRDT. Elements
 // are scalar JSON values or nested Text / Map / Array types.
 type Array struct {
-	d         *Doc
-	inner     *ygo.Array
-	observeMu sync.Mutex // serializes ObserveChanges' replace step
-	unobserve func()
+	d     *Doc
+	inner *ygo.Array
+	obs   observers // the ObserveChanges and ObserveDeepChanges slots
 }
 
 // Array returns the shared array registered under name, creating the
