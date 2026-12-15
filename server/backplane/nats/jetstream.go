@@ -81,6 +81,9 @@ type JetStream struct {
 	testBeforeIter    func()
 	testAfterIter     func(msgIter)
 	testBeforeDeliver func(jetstream.Msg)
+	// testMessagesOpts are added to the iterator's options (a small buffer,
+	// short expiry and heartbeat in tests).
+	testMessagesOpts []jetstream.PullMessagesOpt
 }
 
 // jsSub is one subscription. Its messages come from one goroutine, the
@@ -136,7 +139,8 @@ func (j *JetStream) orderedIter(ctx context.Context, docName string, start uint6
 	}
 	// 500 is nats.go's default; stated, as it bounds the messages buffered
 	// ahead of a slow onUpdate.
-	it, err := cons.Messages(jetstream.PullMaxMessages(500))
+	opts := append([]jetstream.PullMessagesOpt{jetstream.PullMaxMessages(500)}, j.testMessagesOpts...)
+	it, err := cons.Messages(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("nats jetstream backplane: consume: %w", err)
 	}

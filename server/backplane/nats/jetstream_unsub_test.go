@@ -146,13 +146,7 @@ func TestJetStream_CloseDuringSubscribe(t *testing.T) {
 				t.Fatalf("%d subscriptions left registered", left)
 			}
 			// The consumer made meanwhile is stopped, not left pulling.
-			closer, ok := consumed.(jsIter).MessagesContext.(interface{ Closed() <-chan struct{} })
-			if !ok {
-				t.Fatal("the iterator has no Closed")
-			}
-			select {
-			case <-closer.Closed():
-			case <-time.After(5 * time.Second):
+			if !iterClosed(consumed, 5*time.Second) {
 				t.Fatal("the consumer Subscribe made stayed running after it returned ErrClosed")
 			}
 		})

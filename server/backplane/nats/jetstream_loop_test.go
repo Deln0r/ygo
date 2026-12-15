@@ -346,8 +346,10 @@ func startServerWithoutJetStream(t *testing.T, port int) {
 	opts := natstest.DefaultTestOptions
 	opts.Port = port
 	s := natstest.RunServer(&opts)
-	t.Cleanup(s.Shutdown)
-	t.Cleanup(s.WaitForShutdown)
+	t.Cleanup(func() {
+		s.Shutdown()
+		s.WaitForShutdown()
+	})
 }
 
 // When the server comes back without JetStream for a while, the ordered
@@ -377,19 +379,57 @@ func TestJetStream_RecoversWhenJetStreamReturnsLater(t *testing.T) {
 	// gate, while set, holds the loop's new consumers until the messages
 	// published meanwhile are in the stream, so a rebuild that started at the
 	// stream's tail instead of after its checkpoint would miss them.
-	var iters atomic.Int32
-	var gate atomic.Pointer[chan struct{}]
+	var (
+		gateMu  sync.Mutex
+		gate    chan struct{} // set: new consumers wait for it
+		ungated int           // attempts that found no gate and have not returned
+		failed  int           // attempts that returned an error
+	)
 	made := b.newIter
 	b.newIter = func(ctx context.Context, docName string, start uint64) (msgIter, error) {
-		iters.Add(1)
-		if g := gate.Load(); g != nil {
+		gateMu.Lock()
+		g := gate
+		if g == nil {
+			ungated++
+		}
+		gateMu.Unlock()
+		defer func() {
+			if g == nil {
+				gateMu.Lock()
+				ungated--
+				gateMu.Unlock()
+			}
+		}()
+		if g != nil {
 			select {
-			case <-*g:
+			case <-g:
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
 		}
-		return made(ctx, docName, start)
+		it, err := made(ctx, docName, start)
+		if err != nil {
+			gateMu.Lock()
+			failed++
+			gateMu.Unlock()
+		}
+		return it, err
+	}
+	waitFor := func(what string, cond func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			gateMu.Lock()
+			ok := cond()
+			gateMu.Unlock()
+			if ok {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 	}
 	pub := func(j *JetStream, doc string, v byte) {
 		t.Helper()
@@ -426,17 +466,15 @@ func TestJetStream_RecoversWhenJetStreamReturnsLater(t *testing.T) {
 	noJS.Port = port
 	plain := natstest.RunServer(&noJS)
 	t.Cleanup(plain.Shutdown)
-	// Wait until the loop has tried to make a new consumer against the
-	// server without JetStream.
-	deadline := time.Now().Add(30 * time.Second)
-	for iters.Load() < 2 {
-		if time.Now().After(deadline) {
-			t.Fatal("the loop never rebuilt while JetStream was away")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	// A new consumer failed against the server without JetStream; from now
+	// on new consumers wait at the gate, and those already past it have
+	// failed too before JetStream returns.
+	waitFor("the loop never rebuilt while JetStream was away", func() bool { return failed >= 1 })
 	held := make(chan struct{})
-	gate.Store(&held)
+	gateMu.Lock()
+	gate = held
+	gateMu.Unlock()
+	waitFor("an attempt that found no gate never returned", func() bool { return ungated == 0 })
 	plain.Shutdown()
 	plain.WaitForShutdown()
 	startJetStreamServerOn(t, port, storeDir)
@@ -445,7 +483,9 @@ func TestJetStream_RecoversWhenJetStreamReturnsLater(t *testing.T) {
 	pub(b, "d", 102) // own
 	pub(a, "e", 52)
 	pub(a, "d", 4)
-	gate.Store(nil)
+	gateMu.Lock()
+	gate = nil
+	gateMu.Unlock()
 	close(held)
 	if !awaitPayload(t, cb, []byte{4}, 30*time.Second) {
 		t.Fatal("the messages after JetStream returned never arrived")
@@ -571,10 +611,7 @@ func TestJetStream_UnsubAndCloseStopTheIterator(t *testing.T) {
 				_ = j.Close()
 			}
 			awaitDone(t, sub, 5*time.Second)
-			closer := it.(jsIter).MessagesContext.(interface{ Closed() <-chan struct{} })
-			select {
-			case <-closer.Closed():
-			case <-time.After(5 * time.Second):
+			if !iterClosed(it, 5*time.Second) {
 				t.Fatal("the iterator still runs after the loop returned")
 			}
 		})
@@ -684,4 +721,110 @@ func TestJetStream_CloseDuringTheRebuildWait(t *testing.T) {
 	}
 	_ = j.Close()
 	awaitDone(t, sub, 3*time.Second)
+}
+
+// Closing the connection while the loop rebuilds against a server without
+// JetStream ends the loop: within the rebuild wait (at most 10 s) and one
+// attempt.
+func TestJetStream_ClosedConnectionDuringARebuild(t *testing.T) {
+	storeDir := t.TempDir()
+	s := startJetStreamServerOn(t, -1, storeDir)
+	port := s.Addr().(*net.TCPAddr).Port
+	nc := dialReconnect(t, s.ClientURL())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	j, err := NewJetStream(ctx, nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed atomic.Int32
+	made := j.newIter
+	j.newIter = func(ctx context.Context, docName string, start uint64) (msgIter, error) {
+		it, err := made(ctx, docName, start)
+		if err != nil {
+			failed.Add(1)
+		}
+		return it, err
+	}
+	if _, err := j.Subscribe("d", func([]byte) {}); err != nil {
+		t.Fatal(err)
+	}
+	sub := soleSub(t, j)
+	s.Shutdown()
+	s.WaitForShutdown()
+	startServerWithoutJetStream(t, port)
+	deadline := time.Now().Add(30 * time.Second)
+	for failed.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the loop never rebuilt while JetStream was away")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	nc.Close()
+	awaitDone(t, sub, 25*time.Second)
+}
+
+// A slow onUpdate with a small buffer and a pull expiry and heartbeat shorter
+// than the stall: every message arrives once and in order, the trailing one
+// too, with no later publish to push it.
+func TestJetStream_SlowConsumerSmallBuffer(t *testing.T) {
+	url := runJetStreamServer(t)
+	a := newJetStream(t, url)
+	j := newJetStream(t, url)
+	j.testMessagesOpts = []jetstream.PullMessagesOpt{
+		jetstream.PullMaxMessages(2),
+		jetstream.PullExpiry(1200 * time.Millisecond),
+		jetstream.PullHeartbeat(500 * time.Millisecond), // nats.go's minimum
+	}
+	stall := make(chan struct{})
+	var once sync.Once
+	cb := newCollector()
+	if _, err := j.Subscribe("d", func(u []byte) {
+		once.Do(func() { <-stall })
+		cb.onUpdate(u)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := byte(1); i <= 10; i++ {
+		if err := a.Publish(context.Background(), "d", []byte{i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(4 * time.Second) // past the expiry and several heartbeats
+	close(stall)
+	if !awaitPayload(t, cb, []byte{10}, 15*time.Second) {
+		t.Fatal("the burst never arrived in full")
+	}
+	time.Sleep(2 * time.Second) // idle past the expiry again
+	if err := a.Publish(context.Background(), "d", []byte{11}); err != nil {
+		t.Fatal(err)
+	}
+	if !awaitPayload(t, cb, []byte{11}, 15*time.Second) {
+		t.Fatal("the trailing message never arrived")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := cb.count(); n != 11 {
+		t.Fatalf("%d deliveries, want 11", n)
+	}
+	for i := 0; i < 11; i++ {
+		if got := cb.at(i); !bytes.Equal(got, []byte{byte(i + 1)}) {
+			t.Fatalf("delivery %d = %v, want [%d]", i, got, i+1)
+		}
+	}
+}
+
+// iterClosed reports whether it's subscription is gone within d. Closed on
+// a Messages iterator checks the subscription once and gives a channel
+// that never closes when the unsubscribe Stop starts has not finished yet,
+// so it is asked again until it reports the subscription gone.
+func iterClosed(it msgIter, d time.Duration) bool {
+	closer := it.(jsIter).MessagesContext.(interface{ Closed() <-chan struct{} })
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		select {
+		case <-closer.Closed():
+			return true
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return false
 }
