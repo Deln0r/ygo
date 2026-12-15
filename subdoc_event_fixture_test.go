@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/Deln0r/ygo"
@@ -57,6 +58,8 @@ type subdocEventStep struct {
 	DestroyRoot bool            `json:"destroyRoot"`
 	SubTxn      []string        `json:"subTxn"`
 	Ops         []subdocEventOp `json:"ops"`
+	// OnDestroyLoad: from here on, handle [0]'s 'destroy' loads handle [1].
+	OnDestroyLoad []string `json:"onDestroyLoad"`
 }
 
 // labels numbers handles in the order first seen, as the generator does
@@ -82,6 +85,25 @@ func (l *labels) label(d *ygo.Doc) string {
 		l.byLabel[fmt.Sprintf("%s#%d", d.GUID(), l.n)] = d
 	}
 	return fmt.Sprintf("%s#%d", d.GUID(), l.ids[d])
+}
+
+// drops is the generator's drops line: every numbered handle's
+// ListenerDrops, in number order.
+func (l *labels) drops() string {
+	type e struct {
+		n int
+		s string
+	}
+	var es []e
+	for lb, d := range l.byLabel {
+		es = append(es, e{l.ids[d], fmt.Sprintf("%s=%d", lb, d.ListenerDrops())})
+	}
+	sort.Slice(es, func(i, j int) bool { return es[i].n < es[j].n })
+	parts := make([]string, len(es))
+	for i, x := range es {
+		parts[i] = x.s
+	}
+	return "drops " + strings.Join(parts, " ")
 }
 
 func (l *labels) list(docs []*ygo.Doc) string {
@@ -168,6 +190,9 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 							t.Fatal(err)
 						}
 						log = append(log, describeSubdocs(d, lab)...)
+						if lab != nil {
+							log = append(log, lab.drops())
+						}
 					}
 					log = append(log, "state "+hex.EncodeToString(ygo.EncodeStateAsUpdate(d))+" "+hex.EncodeToString(ygo.EncodeStateAsUpdateV2(d)))
 					want := sc.ExpectedRemote
@@ -269,6 +294,12 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 					h.Destroy()
 				case st.DestroyRoot:
 					d.Destroy()
+				case st.OnDestroyLoad != nil:
+					a, b := lab.byLabel[st.OnDestroyLoad[0]], lab.byLabel[st.OnDestroyLoad[1]]
+					if a == nil || b == nil {
+						t.Fatalf("no handles %v", st.OnDestroyLoad)
+					}
+					a.OnDestroy(func(*ygo.Doc) { b.Load() })
 				case st.Load != nil:
 					sub, ok := m.GetDoc(d, *st.Load)
 					if !ok {
@@ -281,6 +312,9 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 					um.Redo()
 				}
 				log = append(log, describeSubdocs(d, lab)...)
+				if lab != nil {
+					log = append(log, lab.drops())
+				}
 			}
 			compareDeepLogs(t, log, sc.ExpectedLocal)
 			if got := hex.EncodeToString(ygo.EncodeStateAsUpdate(d)); got != sc.StateV1 {

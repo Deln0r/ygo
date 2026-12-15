@@ -1,6 +1,10 @@
 package doc
 
-import "github.com/Deln0r/ygo/internal/block"
+import (
+	"time"
+
+	"github.com/Deln0r/ygo/internal/block"
+)
 
 // Destroying a document, as yjs's Doc.destroy: mark it destroyed; destroy
 // each of its subdocuments (the cascade); when it is a live reference,
@@ -25,9 +29,13 @@ type lateKind uint8
 const (
 	// lateLoad reports sub, a subdocument, loaded (Doc.Load).
 	lateLoad lateKind = iota
-	// lateDestroy destroys sub, a subdocument, reporting it in a
-	// transaction of the queue's document.
+	// lateDestroy destroys the handle item holds when the entry runs (sub
+	// when it is not attached): a subdocument of the queue's document,
+	// cascade and report.
 	lateDestroy
+	// lateReport reports sub, a subdocument whose cascade already ran,
+	// destroyed, and finishes it.
+	lateReport
 	// lateFinish runs sub's OnDestroy handlers and drops its listeners;
 	// sub is the queue's own document.
 	lateFinish
@@ -36,6 +44,7 @@ const (
 // lateEntry is work waiting for a document's lock (Doc.lateLoads).
 type lateEntry struct {
 	sub  *Doc
+	item *block.Item
 	kind lateKind
 }
 
@@ -185,38 +194,108 @@ func (s *Doc) cascadeNested(run func(func())) {
 	}
 }
 
-// destroyChildNested destroys c, a subdocument of s, reporting it in a
-// transaction of s if s's lock can be taken without waiting; else the
-// destroy waits in s's queue for whoever releases s's lock.
+// destroyChildNested destroys c, a subdocument of s, from inside a commit
+// that holds an ancestor's lock, as yjs's destroy() of c: c's own cascade
+// first, while s's lock is free (a Load a callback makes then reports at
+// once, in a transaction of s), then c's report in a transaction of s.
+// s's lock is taken only with TryLock: when another goroutine holds it,
+// the destroy (or, after the cascade, the report) waits in s's queue for
+// whoever releases it, and finds the handle of c's reference then.
 func (s *Doc) destroyChildNested(c *Doc, run func(func())) {
+	c.subdocsMu.Lock()
+	item := c.item
+	c.subdocsMu.Unlock()
+	if !s.mu.TryLock() {
+		s.queueLate(lateEntry{sub: c, item: item, kind: lateDestroy})
+		s.drainInto(run)
+		return
+	}
+	s.mu.Unlock()
+	c.markDestroyed()
+	c.cascadeNested(run)
 	if s.mu.TryLock() {
-		if v, ok := s.runDestroyLocked(c); ok {
+		if v, ok := s.runReportLocked(c); ok {
 			run(func() { panic(v) })
 		}
 	} else {
-		s.followMu.Lock()
-		s.lateLoads = append(s.lateLoads, lateEntry{sub: c, kind: lateDestroy})
-		s.followMu.Unlock()
+		s.queueLate(lateEntry{sub: c, item: item, kind: lateReport})
 	}
-	// The holder may have released the lock before the entry was queued.
+	s.drainInto(run)
+}
+
+func (s *Doc) queueLate(e lateEntry) {
+	s.followMu.Lock()
+	s.lateLoads = append(s.lateLoads, e)
+	s.followMu.Unlock()
+}
+
+// drainInto drains s's queue (the holder may have released the lock before
+// an entry was queued) and records a callback panic of it with run.
+func (s *Doc) drainInto(run func(func())) {
 	if v, ok := s.drainLateLoads(); ok {
 		run(func() { panic(v) })
 	}
 }
 
-// runDestroyLocked destroys c, a subdocument of d, in a transaction of d
-// whose write lock the caller holds (and which this releases), and returns
-// the panic of the last callback that panicked.
-func (d *Doc) runDestroyLocked(c *Doc) (v any, ok bool) {
+// runLateDestroy runs a lateDestroy or lateReport entry with d's lock
+// held (it releases it).
+func (d *Doc) runLateDestroy(e lateEntry) (v any, ok bool) {
 	acc := &callbackPanics{}
-	t := d.openLocked(nil)
-	c.markDestroyed()
-	c.cascadeNested(acc.run)
-	if fresh, item := d.detach(c); item != nil {
-		d.reportDetached(t, c, fresh, item)
+	h := e.sub
+	if e.item != nil {
+		if cur, _ := e.item.Content.DocHandle.(*Doc); cur != nil {
+			if e.kind == lateDestroy {
+				// The reference's handle now: an earlier entry (a removal's
+				// cascade before an echo's) may have replaced it.
+				h = cur
+			}
+		}
 	}
-	if pv, pok := t.commitHeld(false); pok {
+	if h == nil {
+		d.mu.Unlock()
+		return nil, false
+	}
+	if e.kind == lateDestroy {
+		locked := true
+		func() {
+			// A panic from ygo itself in the cascade must not leave d
+			// locked.
+			defer func() {
+				if locked && recover() != nil {
+					d.mu.Unlock()
+					locked = false
+				}
+			}()
+			h.markDestroyed()
+			h.cascadeNested(acc.run)
+		}()
+		if !locked {
+			return acc.v, acc.ok
+		}
+	}
+	if pv, pok := d.runReportLocked(h); pok {
 		acc.v, acc.ok = pv, true
+	}
+	return acc.v, acc.ok
+}
+
+// runReportLocked reports c, a subdocument of d whose cascade ran,
+// destroyed in a transaction of d whose write lock the caller holds (this
+// releases it), and finishes c's own destroy; it returns the panic of the
+// last callback that panicked. When c is no longer attached to d (a
+// removal detached it meanwhile, and destroyed it), only c's finish is
+// left to run.
+func (d *Doc) runReportLocked(c *Doc) (v any, ok bool) {
+	acc := &callbackPanics{}
+	fresh, item := d.detach(c)
+	if item == nil {
+		d.mu.Unlock()
+	} else {
+		t := d.openLocked(nil)
+		d.reportDetached(t, c, fresh, item)
+		if pv, pok := t.commitHeld(false); pok {
+			acc.v, acc.ok = pv, true
+		}
 	}
 	// The end of c's own destroy, after the one its report's commit ran.
 	c.finishOrQueue(acc.run)
@@ -227,22 +306,23 @@ func (d *Doc) runDestroyLocked(c *Doc) (v any, ok bool) {
 // (reports of a cascade that found s's lock held), after that work.
 func (s *Doc) finishOrQueue(run func(func())) {
 	s.followMu.Lock()
-	if len(s.lateLoads) == 0 {
+	if len(s.lateLoads) == 0 && !s.lateDraining {
 		s.followMu.Unlock()
 		s.finish(run)
 		return
 	}
 	s.lateLoads = append(s.lateLoads, lateEntry{sub: s, kind: lateFinish})
 	s.followMu.Unlock()
-	if v, ok := s.drainLateLoads(); ok {
-		run(func() { panic(v) })
-	}
+	s.drainInto(run)
 }
 
 // finish runs the OnDestroy handlers and drops every listener.
 func (s *Doc) finish(run func(func())) {
+	// The handlers are taken before they run, so two finishes at once (a
+	// removal and a Destroy on two goroutines) run each one once.
 	s.handlersMu.Lock()
-	hs := append([]*registeredDestroy(nil), s.destroyHandlers...)
+	hs := s.destroyHandlers
+	s.destroyHandlers = nil
 	s.handlersMu.Unlock()
 	for _, h := range hs {
 		run(func() { h.fn(s) })
@@ -260,10 +340,16 @@ func (s *Doc) finish(run func(func())) {
 func (d *Doc) awaitLate(acc *callbackPanics) {
 	for {
 		d.followMu.Lock()
-		n := len(d.lateLoads)
+		n, draining := len(d.lateLoads), d.lateDraining
 		d.followMu.Unlock()
-		if n == 0 {
+		if n == 0 && !draining {
 			return
+		}
+		if draining {
+			// Another goroutine runs the queue (an entry it took runs
+			// until its callbacks returned): wait for it.
+			time.Sleep(time.Millisecond)
+			continue
 		}
 		// The holder drains the queue when it releases the lock.
 		d.mu.Lock()

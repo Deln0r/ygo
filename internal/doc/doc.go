@@ -168,6 +168,8 @@ type Doc struct {
 	delivering *TransactionMut
 	endLoads   []*Doc
 	lateLoads  []lateEntry
+	// lateDraining is set while a goroutine runs lateLoads.
+	lateDraining bool
 
 	// destroyMu serializes direct Destroy calls on this document.
 	destroyMu sync.Mutex

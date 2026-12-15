@@ -534,40 +534,82 @@ func (d *Doc) reportLoad(sub *Doc) {
 // callback that panicked.
 func (d *Doc) drainLateLoads() (v any, ok bool) {
 	for {
+		// One goroutine runs a document's queue at a time, an entry until
+		// its callbacks returned; the others leave the queue to it.
 		d.followMu.Lock()
-		n := len(d.lateLoads)
-		d.followMu.Unlock()
-		if n == 0 || !d.mu.TryLock() {
+		if d.lateDraining || len(d.lateLoads) == 0 {
+			d.followMu.Unlock()
 			return v, ok
 		}
-		d.followMu.Lock()
-		if len(d.lateLoads) == 0 {
-			// Another drain took them; a Load that came in meanwhile
-			// failed its TryLock on us, so look again once unlocked.
-			d.followMu.Unlock()
-			d.mu.Unlock()
-			continue
-		}
-		e := d.lateLoads[0]
-		d.lateLoads[0] = lateEntry{}
-		d.lateLoads = d.lateLoads[1:]
+		d.lateDraining = true
 		d.followMu.Unlock()
-		var pv any
-		var pok bool
-		switch e.kind {
-		case lateLoad:
-			pv, pok = d.runLateLoad(e.sub)
-		case lateDestroy:
-			pv, pok = d.runDestroyLocked(e.sub)
-		case lateFinish:
-			d.mu.Unlock()
-			acc := &callbackPanics{}
-			e.sub.finish(acc.run)
-			pv, pok = acc.v, acc.ok
+		blocked := false
+		func() {
+			defer func() {
+				d.followMu.Lock()
+				d.lateDraining = false
+				d.followMu.Unlock()
+			}()
+			for {
+				d.followMu.Lock()
+				n := len(d.lateLoads)
+				d.followMu.Unlock()
+				if n == 0 {
+					return
+				}
+				if !d.mu.TryLock() {
+					// The holder drains when it releases the lock.
+					blocked = true
+					return
+				}
+				d.followMu.Lock()
+				e := d.lateLoads[0]
+				d.lateLoads[0] = lateEntry{}
+				d.lateLoads = d.lateLoads[1:]
+				d.followMu.Unlock()
+				var pv any
+				var pok bool
+				returned := false
+				func() {
+					defer func() {
+						if returned {
+							return
+						}
+						// A panic from ygo itself in this entry: the entries
+						// after it still run, then the panic goes on.
+						r := recover()
+						d.followMu.Lock()
+						d.lateDraining = false
+						d.followMu.Unlock()
+						d.drainLateLoads()
+						if r != nil {
+							panic(r)
+						}
+						// nil: a runtime.Goexit, which goes on by itself.
+					}()
+					switch e.kind {
+					case lateLoad:
+						pv, pok = d.runLateLoad(e.sub)
+					case lateDestroy, lateReport:
+						pv, pok = d.runLateDestroy(e)
+					case lateFinish:
+						d.mu.Unlock()
+						acc := &callbackPanics{}
+						e.sub.finish(acc.run)
+						pv, pok = acc.v, acc.ok
+					}
+					returned = true
+				}()
+				if pok {
+					v, ok = pv, true
+				}
+			}
+		}()
+		if blocked {
+			return v, ok
 		}
-		if pok {
-			v, ok = pv, true
-		}
+		// An entry queued while this drain was finishing found it running
+		// and left it: look again.
 	}
 }
 

@@ -1629,9 +1629,11 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "S#1 subdocs added=[\"G1#2\",\"G2#3\"] removed=[] loaded=[\"G1#2\",\"G2#3\"] guids=[\"G1\",\"G2\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 G1#2=0 G2#3=0",
     "--",
     "S#1 subdocs added=[\"G1#4\"] removed=[\"G1#2\"] loaded=[] guids=[\"G2\",\"G1\"]",
     "destroy G1#2",
@@ -1644,30 +1646,40 @@
     "destroy G2#5",
     "destroy S#1",
     "doc [\"S#6\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=2 G1#2=2 G2#3=2 G1#4=2 G2#5=2 S#6=0 G1#7=0 G2#8=0",
     "--",
     "destroy G1#7",
     "destroy G2#8",
-    "doc [\"S#6\",false,false,true,null,{\"$null\":true},true,false]"
+    "doc [\"S#6\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=3 G1#2=2 G2#3=2 G1#4=2 G2#5=2 S#6=0 G1#7=2 G2#8=2"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ]
   },
@@ -1729,9 +1741,11 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "S#1 subdocs added=[\"G#2\"] removed=[] loaded=[\"G#2\"] guids=[\"G\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 G#2=0",
     "--",
     "S#1 subdocs added=[\"G#3\"] removed=[\"G#2\"] loaded=[] guids=[\"G\"]",
     "destroy G#2",
@@ -1740,24 +1754,31 @@
     "destroy G#3",
     "destroy S#1",
     "destroy root#6",
-    "doc [\"S#4\",false,false,true,null,{\"$null\":true},true,false]"
+    "doc [\"S#4\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=2 G#2=2 G#3=2 S#4=0 G#5=0 root#6=1"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ]
   },
@@ -1824,33 +1845,42 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "S#1 subdocs added=[\"G#2\"] removed=[] loaded=[\"G#2\"] guids=[\"G\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 G#2=0",
     "--",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
     "S#1 subdocs added=[\"G#3\"] removed=[\"G#2\"] loaded=[] guids=[\"G\"]",
     "destroy G#2",
     "destroy S#1",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
-    "destroy G#3"
+    "destroy G#3",
+    "drops S#1=2 G#2=2 G#3=2"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
     "destroy S#1",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "drops S#1=2",
     "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
+    "drops ",
     "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ]
   },
@@ -1906,27 +1936,36 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
     "destroy S#1",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
-    "--"
+    "drops S#1=2",
+    "--",
+    "drops S#1=3"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
     "destroy S#1",
     "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "drops S#1=2",
     "--",
+    "drops S#1=2",
     "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
+    "drops ",
     "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ]
   },
@@ -1980,30 +2019,39 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "subdocs added=[\"S#2\"] removed=[\"S#1\"] loaded=[] guids=[\"S\"]",
     "destroy S#1",
     "doc [\"S#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=2 S#2=0",
     "--",
     "subdocs added=[] removed=[] loaded=[\"S#2\"] guids=[\"S\"]",
-    "doc [\"S#2\",true,false,true,null,{\"$null\":true},true,false]"
+    "doc [\"S#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=2 S#2=0"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ]
   },
@@ -2068,9 +2116,11 @@
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "S#1 subdocs added=[\"G#2\"] removed=[] loaded=[\"G#2\"] guids=[\"G\"]",
     "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 G#2=0",
     "--",
     "S#1 subdocs added=[\"G#3\"] removed=[\"G#2\"] loaded=[] guids=[\"G\"]",
     "destroy G#2",
@@ -2079,25 +2129,196 @@
     "destroy G#3",
     "destroy S#1",
     "subdocs added=[] removed=[] loaded=[\"S#4\"] guids=[\"S\"]",
-    "doc [\"S#4\",true,false,true,null,{\"$null\":true},true,false]"
+    "doc [\"S#4\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=2 G#2=2 G#3=2 S#4=0 G#5=0"
    ],
    "expected_remote": [
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "--",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
    ],
    "expected_reversed": [
     "--",
+    "drops ",
     "--",
+    "drops ",
     "--",
     "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
     "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
     "state 010107002901016d016b0153760000 000001070000012906036d6b53410101010000010100760000"
+   ]
+  },
+  {
+   "name": "load-from-a-destroy-handler-inside-a-cascade",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "k",
+       "opts": {
+        "guid": "S"
+       }
+      }
+     ]
+    },
+    {
+     "subTxn": [
+      "k"
+     ],
+     "ops": [
+      {
+       "op": "setDoc",
+       "key": "c",
+       "opts": {
+        "guid": "C"
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "d",
+       "opts": {
+        "guid": "D",
+        "shouldLoad": false
+       }
+      }
+     ]
+    },
+    {
+     "subTxn": [
+      "k",
+      "c"
+     ],
+     "ops": [
+      {
+       "op": "setDoc",
+       "key": "g",
+       "opts": {
+        "guid": "G"
+       }
+      }
+     ]
+    },
+    {
+     "onDestroyLoad": [
+      "G#4",
+      "D#3"
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "k"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d016b0153760000",
+     "v2": "000001070000012906036d6b53410101010000010100760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010001",
+     "v2": "0000000000000100000000000107010000"
+    }
+   ],
+   "state_v1": "010107002101016d016b010107010001",
+   "state_v2": "000001070000012105026d6b410001010001010101000107010000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"S#1\"] removed=[] loaded=[\"S#1\"] guids=[\"S\"]",
+    "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
+    "--",
+    "S#1 subdocs added=[\"C#2\",\"D#3\"] removed=[] loaded=[\"C#2\"] guids=[\"C\",\"D\"]",
+    "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 C#2=0 D#3=0",
+    "--",
+    "C#2 subdocs added=[\"G#4\"] removed=[] loaded=[\"G#4\"] guids=[\"G\"]",
+    "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 C#2=0 D#3=0 G#4=0",
+    "--",
+    "doc [\"S#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0 C#2=0 D#3=0 G#4=0",
+    "--",
+    "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "C#2 subdocs added=[\"G#5\"] removed=[\"G#4\"] loaded=[] guids=[\"G\"]",
+    "destroy G#4",
+    "S#1 subdocs added=[] removed=[] loaded=[\"D#3\"] guids=[\"C\",\"D\"]",
+    "S#1 subdocs added=[\"C#6\"] removed=[\"C#2\"] loaded=[] guids=[\"D\",\"C\"]",
+    "C#2 subdocs added=[\"G#7\"] removed=[\"G#5\"] loaded=[] guids=[\"G\"]",
+    "destroy G#5",
+    "destroy C#2",
+    "S#1 subdocs added=[\"D#8\"] removed=[\"D#3\"] loaded=[] guids=[\"C\",\"D\"]",
+    "destroy D#3",
+    "destroy S#1",
+    "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "destroy C#6",
+    "destroy D#8",
+    "drops S#1=2 C#2=2 D#3=2 G#4=2 G#5=2 C#6=2 G#7=0 D#8=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"S#1\"] removed=[] loaded=[] guids=[\"S\"]",
+    "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
+    "--",
+    "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
+    "--",
+    "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
+    "--",
+    "doc [\"S#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops S#1=0",
+    "--",
+    "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "destroy S#1",
+    "subdocs added=[] removed=[\"S#1\"] loaded=[] guids=[]",
+    "drops S#1=2",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ]
   }
  ]

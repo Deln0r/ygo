@@ -65,6 +65,8 @@ const subTxn = (path, ...ops) => ({ subTxn: path, ops });
 // Destroy the handle at path, with a one-shot 'subdocs' handler on the
 // writer that loads every handle it reports added (the fresh one).
 const destroyLoadingAdded = (...path) => ({ destroy: path, loadAdded: true });
+// From the next step on, the 'destroy' of handle a calls load() on handle b.
+const onDestroyLoad = (a, b) => ({ onDestroyLoad: [a, b] });
 
 const scenarios = [
   { name: "local-add-default", local: true, steps: [txn(setDoc("k", { guid: "s1" }))] },
@@ -107,6 +109,10 @@ const scenarios = [
   { name: "destroy-after-the-reference-was-deleted", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), txn(del("k")), destroyId("S#1")] },
   { name: "destroy-a-deferred-one-then-load-the-fresh-one", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S", shouldLoad: false })), destroy("k"), load("k")] },
   { name: "load-the-fresh-handle-from-the-parents-subdocs", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("g", { guid: "G" })), destroyLoadingAdded("k")] },
+  // A removal three levels deep, where a grandchild's 'destroy' loads a
+  // deferred sibling of its parent: the Load is reported at once, before
+  // the parent's own replacement report.
+  { name: "load-from-a-destroy-handler-inside-a-cascade", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("c", { guid: "C" }), setDoc("d", { guid: "D", shouldLoad: false })), subTxn(["k", "c"], setDoc("g", { guid: "G" })), onDestroyLoad("G#4", "D#3"), txn(del("k"))] },
 ];
 // setDoc's third argument (raw) replaces the options a reference is
 // written with, to send keys yjs reads but never writes.
@@ -115,6 +121,24 @@ const mk = (opts) => {
   const o = { ...opts };
   return new Y.Doc(o);
 };
+
+// Listener drops per document (ObservableV2.destroy, which Doc.destroy
+// ends with): ygo's ListenerDrops.
+const drops = new WeakMap();
+{
+  const proto = Object.getPrototypeOf(Y.Doc.prototype);
+  const orig = proto.destroy;
+  proto.destroy = function () {
+    drops.set(this, (drops.get(this) ?? 0) + 1);
+    return orig.call(this);
+  };
+}
+const dropsLine = () =>
+  "drops " +
+  [...byLabel.entries()]
+    .sort((a, b) => Number(a[0].split("#").pop()) - Number(b[0].split("#").pop()))
+    .map(([l, d]) => `${l}=${drops.get(d) ?? 0}`)
+    .join(" ");
 
 // Handle numbers for ids scenarios: the order a handle is first seen.
 let ids = null;
@@ -210,6 +234,9 @@ const out = scenarios.map((sc) => {
       byLabel.get(st.destroyId).destroy();
     } else if (st.destroyRoot) {
       w.destroy();
+    } else if (st.onDestroyLoad) {
+      const [a, b] = st.onDestroyLoad;
+      byLabel.get(a).on("destroy", () => byLabel.get(b).load());
     } else if (st.load !== undefined) {
       m.get(st.load).load();
     } else if (st.undo) {
@@ -218,6 +245,7 @@ const out = scenarios.map((sc) => {
       um.redo();
     }
     local.push(...describe(w).map((s) => "doc " + s));
+    if (sc.ids) local.push(dropsLine());
     updates.push({ v1: toHex(Y.encodeStateAsUpdate(w, before)), v2: toHex(Y.encodeStateAsUpdateV2(w, before)) });
   }
   const receive = (order, v2) => {
@@ -237,6 +265,7 @@ const out = scenarios.map((sc) => {
       if (v2) Y.applyUpdateV2(r, u);
       else Y.applyUpdate(r, u);
       log.push(...describe(r).map((s) => "doc " + s));
+      if (sc.ids) log.push(dropsLine());
     }
     log.push("state " + toHex(Y.encodeStateAsUpdate(r)) + " " + toHex(Y.encodeStateAsUpdateV2(r)));
     return log;

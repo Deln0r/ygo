@@ -97,6 +97,17 @@ func TestDestroy_Concurrent(t *testing.T) {
 		if removed != 1 {
 			t.Fatalf("run %d: the parent reported the handle removed %d times\n%v", i, removed, log())
 		}
+		// As two destroys in sequence: S's listeners see the first one's
+		// two cascades, and are gone for the second's.
+		cascades := 0
+		for _, l := range log() {
+			if l == "S subdocs added=[G] removed=[G]" {
+				cascades++
+			}
+		}
+		if cascades != 2 {
+			t.Fatalf("run %d: S's listeners saw %d cascade reports, want 2\n%v", i, cascades, log())
+		}
 		if n := s.ListenerDrops(); n != 3 {
 			t.Fatalf("run %d: %d drops, want 3", i, n)
 		}
@@ -150,6 +161,10 @@ func TestDestroy_RacesARemoval(t *testing.T) {
 func TestDestroy_CascadeWaitsForTheChildsLock(t *testing.T) {
 	w, s, g, log := destroyTree(t)
 	wm := ygo.NewMap(w, "m")
+	st := ygo.NewText(s, "t")
+	read := make(chan string, 1)
+	// The queued finish runs without S's lock: a handler can read S.
+	s.OnDestroy(func(*ygo.Doc) { read <- st.String() })
 	rt := s.ReadTxn() // S's lock is held
 	committed := make(chan struct{})
 	go func() {
@@ -171,7 +186,18 @@ func TestDestroy_CascadeWaitsForTheChildsLock(t *testing.T) {
 			t.Fatal("S's 'destroy' ran before the reports it queued")
 		}
 	}
-	rt.Close() // releases S's lock: the queue runs
+	closed := make(chan struct{})
+	go func() { rt.Close(); close(closed) }() // releases S's lock: the queue runs
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the queued destroy hung (a handler could not read S)")
+	}
+	select {
+	case <-read:
+	default:
+		t.Fatal("S's OnDestroy did not run")
+	}
 	if !g.IsDestroyed() {
 		t.Fatal("G was not destroyed once S's lock was released")
 	}
@@ -259,5 +285,92 @@ func TestDestroy_OnDestroyUnsubscribe(t *testing.T) {
 	}
 	if !d.IsDestroyed() {
 		t.Fatal("a root Destroy did not mark the document")
+	}
+}
+
+// A removal's cascade destroys a grandchild as yjs does: its own destroy
+// and the one its report's commit runs drop its listeners twice.
+func TestDestroy_RemovalCascadeDrops(t *testing.T) {
+	w, s, g, _ := destroyTree(t)
+	wm := ygo.NewMap(w, "m")
+	txn := w.WriteTxn()
+	wm.Delete(txn, "k")
+	txn.Commit()
+	if n := g.ListenerDrops(); n != 2 {
+		t.Fatalf("G: %d drops, want 2", n)
+	}
+	// The echo destroyed the removal's replacement of G too; S now holds a
+	// fresh one.
+	subs := s.GetSubdocs()
+	if len(subs) != 1 || subs[0] == g || subs[0].IsDestroyed() {
+		t.Fatalf("S holds %v", subs)
+	}
+}
+
+// A removal whose cascade finds S's lock held: once it is released, the
+// echo's cascade destroys the handle the removal's cascade put on G's
+// reference, not G again, as two cascades in sequence do.
+func TestDestroy_ContendedEchoDestroysTheReplacement(t *testing.T) {
+	w, s, g, _ := destroyTree(t)
+	wm := ygo.NewMap(w, "m")
+	sm := ygo.NewMap(s, "m")
+	rt := s.ReadTxn()
+	txn := w.WriteTxn()
+	wm.Delete(txn, "k")
+	txn.Commit()
+	rt.Close()
+	if n := g.ListenerDrops(); n != 2 {
+		t.Fatalf("G: %d drops, want 2 (destroyed once)", n)
+	}
+	cur, ok := sm.GetDoc(s, "g")
+	if !ok || cur == g || cur.IsDestroyed() {
+		t.Fatalf("G's reference holds %v (G itself: %v)", cur, cur == g)
+	}
+	// Exactly one handle between G and the current one, destroyed by the
+	// echo: S's registry holds only the current one.
+	if subs := s.GetSubdocs(); len(subs) != 1 || subs[0] != cur {
+		t.Fatalf("S's registry %v", subs)
+	}
+}
+
+// A removal and a Destroy of the same handle on two goroutines run its
+// OnDestroy handler once.
+func TestDestroy_HandlerRunsOnceForConcurrentFinishes(t *testing.T) {
+	w := ygo.NewDoc()
+	wm := ygo.NewMap(w, "m")
+	s := ygo.NewDocWithOptions(ygo.Options{GUID: "S"})
+	txn := w.WriteTxn()
+	if err := wm.SetSubdoc(txn, "k", s); err != nil {
+		t.Fatal(err)
+	}
+	txn.Commit()
+	var mu sync.Mutex
+	calls := 0
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.OnDestroy(func(*ygo.Doc) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		once.Do(func() { close(entered); <-release })
+	})
+	go func() {
+		txn := w.WriteTxn()
+		wm.Delete(txn, "k")
+		txn.Commit()
+	}()
+	<-entered // the removal's finish runs the handler
+	done := make(chan struct{})
+	go func() { s.Destroy(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Destroy waited for the removal's handler")
+	}
+	close(release)
+	mu.Lock()
+	defer mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("the handler ran %d times, want 1", calls)
 	}
 }
