@@ -88,7 +88,10 @@ it arrived may read memory Go has reused. Kotlin and Java get a copy.
 
 A shared type in a value (a nested Map, Array or Text, an XML node, a
 subdocument) is `null` in every listener, as `GetJSON` reads it: read it
-through `GetMap` / `GetArray` / `GetText`. A map listener's `oldValue` is
+through `GetMap` / `GetArray` / `GetText`. The one exception is an XML
+element or XmlText inserted as a child or an array item, which the deep
+listeners and the XML listeners give as a snapshot of its subtree (below).
+A map listener's `oldValue` is
 there for an update or a delete, `null` for a stored null, and left out
 for an undefined value, as `JSON.stringify` leaves it out.
 

@@ -16,7 +16,10 @@ import (
 //
 // An insert value is either a string (text) or a JSON object (an embed,
 // e.g. an image). Indices and retain / delete counts are UTF-16 units,
-// matching ObserveChanges and JS Yjs.
+// matching ObserveChanges and JS Yjs. A null insert is refused, as yjs
+// applyDelta refuses one, so a delta ObserveChanges gave with
+// {"insert":null} (a null or undefined embed, or a shared type a peer
+// embedded) cannot be applied back.
 func (t *Text) ApplyDelta(deltaJSON []byte) error {
 	ops, err := parseQuillDelta(deltaJSON)
 	if err != nil {
