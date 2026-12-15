@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.72.0] - 2026-12-15
+
+One release for performance (a transaction no longer costs every client the document has seen; array inserts and encoding), the documentation, now in guides under `docs/`, and the dependencies of the nested modules: `persist/sqlite/v1.72.0`, `gomobile/v1.72.0` and `cmd/yserve/v1.72.0` (which require core v1.72.0 and persist/sqlite v1.72.0), `server/backplane/nats/v0.2.3` and `integration/matrix/v0.1.4` (their sections at the end of this file).
+
 ### Added
 
 - **ygo against native yrs on the same machine** ([`benchmarks/cross`](benchmarks/cross)): the crdt-benchmarks workloads B1-B4, written as tapes of the operations the Go benchmarks make (same seeds, client IDs and exchanges; byte-identical documents), replayed by a ygo player and a yrs 0.28.2 player. `run.py check` requires both to reach the same canonical documents and each to reach them from the other's V1, V2 and emitted updates (a Unicode tape covers UTF-16 offsets); `run.py bench` times 20 alternating pairs per workload in calibrated batches of at least 10 ms. Results in BENCHMARKS.md: ygo is faster where a transaction carries many edits (B4 in one transaction 0.91 s against 52 s; per edit 0.61 s against 3.66 s) and slower on B1.9, B3, V2 encoding and parsing (1 to 8 times); the gaps are in docs/tech-debt.md.
@@ -28,9 +32,8 @@ listed in the core's entries.
 ### Changed
 
 - **The B4 trace is pinned**: `testdata/gen/fetch-b4-trace.mjs` downloads crdt-benchmarks at commit 79fae67 and checks the file's SHA-256 (it read the mutable default branch).
-
-- **coder/websocket 1.8.16 in the modules that need Go 1.26** (yserve and gomobile; Dependabot #36, #37), **modernc.org/sqlite 1.64.0** in persist/sqlite (#38), **prosemirror-view 1.44.3** in the fixture generators (#39; fixtures unchanged). The core stays on coder/websocket 1.8.15 (#35 not taken): 1.8.16 declares Go 1.26 and the core builds with Go 1.23 (docs/tech-debt.md). The core's server, client and protocol tests pass against 1.8.16, which the Go 1.26 modules now build it with.
-- **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests); the Matrix transport takes mautrix 0.33.0; the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators and the differential fuzzer's oracle take lib0 0.2.120 (the fixtures' bytes are unchanged; their generator labels name the new version). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
+- **coder/websocket 1.8.16 in the modules that need Go 1.26** (`cmd/yserve/v1.72.0` and `gomobile/v1.72.0`; Dependabot #36, #37), **modernc.org/sqlite 1.64.0** in `persist/sqlite/v1.72.0`, and through it in yserve and gomobile (#38), **prosemirror-view 1.44.3** in the fixture generators (#39; fixtures unchanged). The core stays on coder/websocket 1.8.15 (#35 not taken): 1.8.16 declares Go 1.26 and the core builds with Go 1.23 (docs/tech-debt.md). The core's server, client and protocol tests pass against 1.8.16, which the Go 1.26 modules now build it with.
+- **Dependencies of the nested modules** (Dependabot #25-#28, #33, #34): the NATS backplane takes nats.go 1.56.0 (and nats-server 2.15.3 in its tests; `server/backplane/nats/v0.2.3`); the Matrix transport takes mautrix 0.33.0 (`integration/matrix/v0.1.4`); the examples require ygo v1.71.1, up from v1.47.0, so they build outside the repository against the current release; the fixture generators and the differential fuzzer's oracle take lib0 0.2.120 (the fixtures' bytes are unchanged; their generator labels name the new version). nats.go 1.56.0 changes `Fetch` and TLS selection; the ordered consumer the JetStream adapter uses is the same as in 1.55.0.
 
 ### Performance
 
@@ -40,20 +43,23 @@ listed in the core's entries.
 
 ### Tests
 
+- **The Go client in Hocuspocus mode against the ygo server.** `TestClient_HocuspocusAgainstYgoServer` syncs a client in Hocuspocus mode (the server's base endpoint) with a y-websocket client of the same document, both ways; nothing had checked the client against ygo's own Hocuspocus endpoint.
 - **State vector snapshots are checked against the client lists.** Under the `ygoverify` build tag every snapshot a transaction takes is compared with a state vector built from the client lists, and every reader that moved from maps to snapshots (the transaction's update, squash, undo's insertions and their order, event `adds`, the format cleanup, the change checks) also runs the map code it replaced and compares. New tests pin the bytes of updates emitted after a follow-up and a pending release as 79c15a1 wrote them, undo's deletion order across clients, the public state maps read after later transactions and from several goroutines, and the snapshot store (random against a map, re-sharding inside a transaction, ownership after publication, the epoch counter wrapping).
 - **A webhook retry test no longer moves its clock too early.** `TestRetries/a newer window during the wait` waited for "one timer set", which the retry's timer satisfies until the lane stops it; moving the fake clock between the lane computing its backoff and setting the backoff's timer left that timer due after the moved clock, and the test timed out (once, in the local gates under load). It now waits for a timer set after the retry's. With both windows widened by sleeps, the old test fails every time and the new one passes.
 
 ### Infrastructure
 
+- **CI checks the documentation** (job `docs`): every relative link and anchor in the repository's Markdown resolves (`tools/check-doc-links.py`, offline, with GitHub's heading ids), and every Go sample of README.md and the guides is a gofmt-formatted program that builds, and that runs and prints what the page shows where the page shows output (`TestDocSamples`, with `YGO_DOC_SAMPLES=1`; samples with a server and clients on a local port included). A fragment must name a test that uses what it shows. `check-fixture-counts.mjs` checks the counts in docs/compatibility.md as well as the README's.
 - **CI runs the suite with the `ygoverify` tag** (core at the Go floor, the nested modules in the workspace, both backplanes).
 - **CI checks ygo against yrs** (job `cross-yrs`): every workload replayed in both engines must reach the same documents. No timing in CI.
 - **The mobile CI jobs tidy the binding module before they bind it.** They point gomobile at the checkout's core and persist/sqlite; when the checkout's persist/sqlite needs newer modules than gomobile/go.sum lists (modernc.org/sqlite 1.64.0 here), the Android job's bindings test failed on a missing go.sum entry. Both jobs (and `gomobile/swift/check.sh`) run `go mod tidy` after the replace directives.
 - **Dependabot leaves ygo's own modules alone in the released modules.** The release process moves a nested module's requirement of the core (a library keeps the lowest core it works with; gomobile and the commands pin the core they are released with), so the weekly pull requests bumping it, which went stale, stop. The examples still follow the latest release.
-
 - **gomobile: iOS in CI.** A job on macOS 26 binds the package for device and simulator, links the Swift tests in `gomobile/swift` for a device and runs them on an iOS simulator: text, map, XML and subdocument listeners, client IDs, errors thrown to Swift, edits from several threads. It fails unless every test in the Swift sources ran and passed (read from the result bundle). `gomobile/swift/check.sh` runs the same by hand without changing the checkout.
 
 ### Documentation
 
+- **Guides in `docs/`, the README as the entry.** The README's usage sections, its status table and the fixture inventory moved into guides indexed by [docs/README.md](docs/README.md): getting started, shared types and values, events and origins, history (undo, snapshots, attribution), subdocuments, sync (the update utilities, early updates, the y-protocols messages, awareness), compatibility with yjs (the checks, every known difference in one list, the status of each layer), the Go client, the server package (who may connect, hooks, documents in memory and in storage, limits, deployment), persistence and scaling out. yserve.md, logging.md and the module READMEs stay where they are. The README went from 365 lines to 184.
+- **Statements that were wrong:** the README said the iOS xcframework is built by hand and that the iOS bind does not run in CI (CI binds both, and runs the Swift tests on a simulator, with this release's iOS job); `client.Options.Hocuspocus` said yserve does not serve the Hocuspocus protocol (its base endpoint does since 1.37.0); `Doc.OnUpdate` named an update-event divergence resolved in 1.48.0; the `persist` package named `internal/persist/sqlite` for the `persist/sqlite` module; the status table counted 7 deep and XML event scenarios (9).
 - **BENCHMARKS.md: ygo against yrs measured again after the B1.9 and B3 changes** (14 Dec, ygo 540d821; the 13 Dec reports stay in `benchmarks/cross/results`). The gaps left are in docs/tech-debt.md with their causes: B3 apply (per-document allocations), B3.4 and parsing (a boxed value per decoded number), the key order of objects when encoding, V2 encoding.
 - **gomobile: a listener's bytes in Swift are valid only during the call.** gobind hands Go's memory to Objective-C without copying, so a Swift app must decode or copy them before the callback returns (README, package doc). Kotlin and Java get a copy.
 
@@ -3173,6 +3179,15 @@ The optional NATS backplane adapter is a separate Go module
 (`github.com/Deln0r/ygo/server/backplane/nats`) so the ygo core stays
 dependency-free. It is versioned independently of ygo itself.
 
+## [nats/0.2.3] - 2026-12-15
+
+Dependencies only; no change in the adapter. Requires ygo v1.30.0, as before.
+
+### Changed
+- nats.go v1.55.0 to v1.56.0 (its `Fetch` and TLS selection changed; the
+  ordered consumer the JetStream adapter uses is the same), and nats-server
+  v2.15.2 to v2.15.3 in the tests (Dependabot #27, #28).
+
 ## [nats/0.2.2] - 2026-12-11
 
 ### Fixed
@@ -3249,6 +3264,14 @@ The Matrix transport is a separate Go module
 (`github.com/Deln0r/ygo/integration/matrix`) so that importing ygo does not
 pull mautrix and its transitive tree into a build that only wants the CRDT. It
 is versioned independently of ygo itself.
+
+## [matrix/0.1.4] - 2026-12-15
+
+Dependencies only; no change in the transport. Requires ygo v1.30.0, as
+before.
+
+### Changed
+- mautrix v0.32.0 to v0.33.0, with go.mau.fi/util v0.11.1 (Dependabot #26).
 
 ## [matrix/0.1.3] - 2026-12-11
 
@@ -3330,6 +3353,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.72.0]: https://github.com/Deln0r/ygo/releases/tag/v1.72.0
 [1.71.1]: https://github.com/Deln0r/ygo/releases/tag/v1.71.1
 [1.71.0]: https://github.com/Deln0r/ygo/releases/tag/v1.71.0
 [1.70.0]: https://github.com/Deln0r/ygo/releases/tag/v1.70.0
@@ -3419,10 +3443,12 @@ not tested (the compose stack runs a single homeserver).
 [0.10.0]: https://github.com/Deln0r/ygo/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Deln0r/ygo/releases/tag/v0.9.0
 [redis/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/redis/v0.1.0
+[nats/0.2.3]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.3
 [nats/0.2.2]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.2
 [nats/0.2.1]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.1
 [nats/0.2.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.2.0
 [nats/0.1.0]: https://github.com/Deln0r/ygo/releases/tag/server/backplane/nats/v0.1.0
+[matrix/0.1.4]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.4
 [matrix/0.1.3]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.3
 [matrix/0.1.2]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.2
 [matrix/0.1.1]: https://github.com/Deln0r/ygo/releases/tag/integration/matrix/v0.1.1
