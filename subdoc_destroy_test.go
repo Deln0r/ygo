@@ -470,7 +470,7 @@ func TestDestroy_GoexitInAQueuedCascadeReleasesTheLocks(t *testing.T) {
 // drops), the reference ends with a live fresh handle, S's registry holds
 // only that one, and nothing is left waiting.
 func TestDestroy_ReadersDuringARemoval(t *testing.T) {
-	for i := 0; i < 100; i++ {
+	for i := 0; i < 300; i++ {
 		w, s, g, log := destroyTree(t)
 		wm, sm := ygo.NewMap(w, "m"), ygo.NewMap(s, "m")
 		stop := make(chan struct{})

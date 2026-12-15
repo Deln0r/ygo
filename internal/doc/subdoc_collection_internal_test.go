@@ -88,3 +88,60 @@ func TestAddedSubdoc_DestroyedAfterItsClaim(t *testing.T) {
 		t.Fatalf("registry %v", got)
 	}
 }
+
+// A cascade that walks a registry copy older than the reference (the
+// handle was replaced since) destroys the handle the reference holds now,
+// not the replaced one again.
+func TestDestroy_ChildNestedStaleRegistryCopy(t *testing.T) {
+	s := NewDocWithOptions(Options{GUID: "S"})
+	g := NewDocWithOptions(Options{GUID: "G"})
+	if err := s.ClaimSubdoc(g); err != nil {
+		t.Fatal(err)
+	}
+	item := &block.Item{Content: SubdocContent(g)}
+	txn := s.WriteTxn()
+	txn.AddedSubdoc(item)
+	txn.Commit()
+	g.Destroy() // replaces g on the reference
+	g1, _ := item.Content.DocHandle.(*Doc)
+	if g1 == nil || g1 == g || g.ListenerDrops() != 2 {
+		t.Fatalf("setup: fresh %v, drops %d", g1, g.ListenerDrops())
+	}
+	// A cascade whose registry copy still had g.
+	s.destroyChildNested(g, func(fn func()) { fn() })
+	if n := g.ListenerDrops(); n != 2 {
+		t.Errorf("the replaced handle was destroyed again: %d drops", n)
+	}
+	if !g1.IsDestroyed() {
+		t.Error("the reference's current handle was not destroyed")
+	}
+}
+
+// The same through the queue: S's lock is held when the cascade with the
+// stale copy runs, so the destroy waits; when it runs it finds the
+// reference through the replaced handle and destroys the current one.
+func TestDestroy_ChildNestedStaleRegistryCopyQueued(t *testing.T) {
+	s := NewDocWithOptions(Options{GUID: "S"})
+	g := NewDocWithOptions(Options{GUID: "G"})
+	if err := s.ClaimSubdoc(g); err != nil {
+		t.Fatal(err)
+	}
+	item := &block.Item{Content: SubdocContent(g)}
+	txn := s.WriteTxn()
+	txn.AddedSubdoc(item)
+	txn.Commit()
+	g.Destroy()
+	g1, _ := item.Content.DocHandle.(*Doc)
+	rt := s.ReadTxn()
+	s.destroyChildNested(g, func(fn func()) { fn() })
+	if g1.IsDestroyed() {
+		t.Fatal("ran while S's lock was held")
+	}
+	rt.Close()
+	if n := g.ListenerDrops(); n != 2 {
+		t.Errorf("the replaced handle was destroyed again: %d drops", n)
+	}
+	if !g1.IsDestroyed() {
+		t.Error("the reference's current handle was not destroyed")
+	}
+}
