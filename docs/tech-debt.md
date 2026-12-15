@@ -622,7 +622,7 @@
 
 - **Was:** the ordered consumer's `Consume` advances its cursor and releases its lock before it calls the adapter's handler; a reset in that gap (after a reconnect) resumed after the message still on its way, so the replacement consumer's next message reached onUpdate first. Reproduced on 15 Dec 2026: with message 3 held before its delivery and `ForceReconnect`, message 4 arrived first, 3 times out of 3 (`TestJetStream_OrderAcrossAReconnect` against the old code).
 - **Resolved by (nats/Unreleased):** one delivery loop per subscription over the ordered consumer's `Messages()` / `Next`, which resets inside `Next` and hands out the next message only after onUpdate has returned. The loop alone stops its iterator (a Stop from unsub could race nats.go installing a replacement inside `Next`); resets make one attempt (`MaxResetAttempts: 1`), and when one fails the loop makes a new consumer after the last stream sequence `Next` returned.
-- **Remaining:** an unsub or Close that meets a reset in progress waits for nothing, but the loop's exit waits for that reset's one attempt (up to nats.go's 10 s request timeout) and for the onUpdate call running.
+- **Remaining:** unsub and Close wait for nothing, but the loop ends only after what it is in: a reset's one attempt (up to nats.go's 10 s request timeout) or the onUpdate call running. A connection the caller closes while the loop waits between failed rebuilds is noticed at the end of that wait (up to 10 s) and the attempt after it. Closing nc does not end the wait early: the loop waits on its own context, which only unsub and Close cancel.
 
 ### Server logging: what it does not do (1.55.0)
 
