@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-16
+
+One release for subdocument Loads, which now report where yjs's `load()` does, and for the server's close of a Hocuspocus socket: `gomobile/v1.74.0` and `cmd/yserve/v1.74.0` require core v1.74.0, so the mobile SDK and the yserve binary carry both.
+
 **Upgrade impact:** two orders of subdocument events change to yjs's, listed under Fixed: a `Load` from an observer or an after-transaction, update or `OnSubdocs` handler of the parent's commit is reported before that commit's destroy echo, where it came after; and a handler of an outside `Load`'s report that calls `Load` on the same subdocument now gets a second report, where it got none. An application that starts a sync per reported load and loads from that handler should check the second report.
 
 ### Fixed
@@ -28,6 +32,11 @@ listed in the core's entries.
 - **A `Load` from a callback of the parent's commit was reported after everything else that commit ran.** yjs's `load()` opens its transaction at the call. ygo reported it after every transaction the commit ran after its own, so a `Load` from an observer, or from an after-transaction, update or `OnSubdocs` handler, came after the destroy echo of a reference that commit removed; it now comes in its place, after the transactions queued before the call and before those queued after it. Checked against yjs 13.6.33 by 5 new subdocument event scenarios.
 - **A `Load` from a callback of its own report did not report again.** An outside `Load` marks the subdocument (`ShouldLoad`) once its report has committed, as yjs sets `shouldLoad` after its transaction; a `Load` of the same subdocument from a handler of that report found the report on its way and did nothing, and `ShouldLoad` stayed false there. yjs reports it a second time, and marks it at that call. ygo does too now (2 new scenarios); a `Load` from another goroutine at that moment is still reported once.
 - **server: a Hocuspocus client could get `Shutdown` or `CloseDocument` as a dropped connection with no close code.** The goroutine that closes the socket with 1001 is not the session's own. When the session finished first (its key's load ended with the shutdown, or it read a frame after the close was decided), its last step cut the socket before the close frame went out, and the client saw the connection drop (a browser reports 1006). A shutdown test saw it in 5 runs out of 3000. The session's last step now waits for that close. A provider reconnected either way.
+
+### Infrastructure
+
+- The subdocument event fixtures add 7 scenarios from yjs 13.6.33 (34 in all): a `Load` from an observer and from an after-transaction, update, 'subdocs' and 'destroy' handler of the parent's commit, and again from a callback of its own report.
+- `TestClient_AwarenessBackAfterStaleConnectionEnds` reports what each side holds when the removal it waits for does not come. It failed once in CI's race and coverage step and in none of 750 runs elsewhere (docs/tech-debt.md).
 
 ## [1.73.0] - 2026-12-16
 
@@ -3400,6 +3409,7 @@ conflicting items, a room set to `history_visibility: joined` hands a newcomer a
 partial document, redaction makes old and new readers diverge, and federation is
 not tested (the compose stack runs a single homeserver).
 
+[1.74.0]: https://github.com/Deln0r/ygo/releases/tag/v1.74.0
 [1.73.0]: https://github.com/Deln0r/ygo/releases/tag/v1.73.0
 [1.72.0]: https://github.com/Deln0r/ygo/releases/tag/v1.72.0
 [1.71.1]: https://github.com/Deln0r/ygo/releases/tag/v1.71.1
