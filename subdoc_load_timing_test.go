@@ -2,6 +2,7 @@ package ygo_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -43,8 +44,10 @@ func TestSubdocLoad_OrderAmongFollowUps(t *testing.T) {
 	d.OnUpdate(func([]byte, any) { updates++ })
 	d.OnUpdateV2(func([]byte, any) { updates++ })
 	n := 0
+	var states []map[uint64]uint64 // each transaction's before and after state
 	d.OnAfterTransaction(func(tx *ygo.TransactionMut) {
 		n++
+		states = append(states, tx.BeforeState(), tx.AfterState())
 		log = append(log, fmt.Sprintf("txn %d loaded=%s", n, joined(tx.SubdocsLoaded())))
 		if slices.Contains(tx.SubdocsLoaded(), "A") {
 			e.Load()
@@ -66,6 +69,16 @@ func TestSubdocLoad_OrderAmongFollowUps(t *testing.T) {
 	}
 	if updates != 2 {
 		t.Errorf("%d updates (V1 and V2), want the insert's two only", updates)
+	}
+	// The transactions after the insert's open and end at the state the
+	// insert left, as yjs's opened at their calls do.
+	if len(states) != 2*len(want) || maps.Equal(states[0], states[1]) {
+		t.Fatalf("states %v", states)
+	}
+	for i := 2; i < len(states); i++ {
+		if !maps.Equal(states[i], states[1]) {
+			t.Errorf("transaction %d's %s state %v, want the insert's after-state %v", i/2+1, []string{"before", "after"}[i%2], states[i], states[1])
+		}
 	}
 }
 

@@ -21,7 +21,7 @@ listed in the core's entries.
 
 ## [Unreleased]
 
-**Upgrade impact:** two orders of subdocument events change to yjs's, listed under Fixed: a `Load` from a callback of the parent's commit is reported before that commit's destroy echo, where it came after; and a handler of an outside `Load`'s report that calls `Load` on the same subdocument now gets a second report, where it got none. An application that starts a sync per reported load and loads from that handler should check the second report.
+**Upgrade impact:** two orders of subdocument events change to yjs's, listed under Fixed: a `Load` from an observer or an after-transaction, update or `OnSubdocs` handler of the parent's commit is reported before that commit's destroy echo, where it came after; and a handler of an outside `Load`'s report that calls `Load` on the same subdocument now gets a second report, where it got none. An application that starts a sync per reported load and loads from that handler should check the second report.
 
 ### Fixed
 

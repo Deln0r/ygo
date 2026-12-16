@@ -481,7 +481,9 @@ func (t *TransactionMut) SubdocsLoaded() []string {
 // inside the parent's transactions and callbacks included. A callback's
 // panic in the transaction Load runs is raised by Load (or by the call
 // that released the lock), and the subdocument is then not marked, so a
-// later Load reports it again.
+// later Load reports it again, unless a Load from a callback of that
+// transaction marked it first (its second report is then made all the
+// same).
 func (d *Doc) Load() {
 	d.subdocsMu.Lock()
 	parent := d.owner
