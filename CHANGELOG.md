@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Fixed
+
+- **server: a Hocuspocus client could get `Shutdown` or `CloseDocument` as a dropped connection with no close code.** The goroutine that closes the socket with 1001 is not the session's own. When the session finished first (its key's load ended with the shutdown, or it read a frame after the close was decided), its last step cut the socket before the close frame went out, and the client saw the connection drop (a browser reports 1006). A shutdown test saw it in 5 runs out of 3000. The session's last step now waits for that close. A provider reconnected either way.
+
 ## [1.73.0] - 2026-12-16
 
 One release for subdocuments (`Doc.Destroy` in yjs's order of events, collection IDs of any type), the mobile SDK's change listeners and the JetStream backplane's delivery order: `gomobile/v1.73.0` (which requires core v1.73.0) and `server/backplane/nats/v0.2.4` (its section at the end of this file).

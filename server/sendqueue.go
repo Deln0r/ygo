@@ -75,6 +75,12 @@ type sendQueue struct {
 	cause     closeCause
 	wake      chan struct{} // one slot: an append or a terminal cause
 	done      chan struct{} // closed when the writer exits; nil if it never started
+	// serverClosed is made when causeServerClose is set and closed once the
+	// close its owner started has returned (conn.closeFromServer). The owner
+	// may be another goroutine (Shutdown, CloseDocument) still on its way to
+	// the close frame when the connection's own goroutine finishes; see
+	// conn.finishTransport.
+	serverClosed chan struct{}
 }
 
 func newSendQueue(maxLen int, maxBytes int64, maxAge time.Duration) *sendQueue {
@@ -197,6 +203,9 @@ func (q *sendQueue) terminateLocked(cause closeCause) bool {
 		return false
 	}
 	q.cause = cause
+	if cause == causeServerClose {
+		q.serverClosed = make(chan struct{})
+	}
 	for i := range q.items {
 		if r := q.items[i].result; r != nil {
 			r <- errConnClosing // one slot, never full: a reply is completed once
@@ -214,6 +223,14 @@ func (q *sendQueue) terminalCause() closeCause {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.cause
+}
+
+// serverClose returns the channel closed when the close the server started
+// has returned, or nil when the terminal cause is not causeServerClose.
+func (q *sendQueue) serverClose() chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.serverClosed
 }
 
 // backlog returns the envelopes queued and not yet taken, and their bytes,

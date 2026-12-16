@@ -2412,6 +2412,9 @@ func (c *conn) closeFromServer(code websocket.StatusCode, reason string) {
 // call closes: before the close handshake, which can take closeLimit.
 func (c *conn) closeFromServerLogged(code websocket.StatusCode, reason string, logf func()) {
 	if c.queue.terminate(causeServerClose) {
+		// finishTransport waits for this close, even one a panicking logf
+		// never reaches.
+		defer close(c.queue.serverClose())
 		if logf != nil {
 			logf()
 		}
@@ -2419,13 +2422,25 @@ func (c *conn) closeFromServerLogged(code websocket.StatusCode, reason string, l
 	}
 }
 
-// finishTransport waits for the writer to exit, then closes the socket
+// finishTransport waits for the writer to exit and for a close the server
+// started (closeFromServer, bounded by closeLimit), then closes the socket
 // without a handshake when no one has closed it yet (an OnConnect panic, or
 // a read error coder/websocket does not close on). Called by releaseConn,
 // outside every lock.
+//
+// The wait for the server's close matters when another goroutine owns it
+// (Shutdown, CloseDocument) and this one finished first, as a Hocuspocus
+// session does when its key's load ends with the shutdown: a CloseNow
+// before that goroutine's Close would take the socket from it, and the
+// client would see the connection drop with no close code.
 func (c *conn) finishTransport() {
-	if c.queue != nil && c.queue.done != nil {
-		<-c.queue.done
+	if c.queue != nil {
+		if c.queue.done != nil {
+			<-c.queue.done
+		}
+		if ch := c.queue.serverClose(); ch != nil {
+			<-ch
+		}
 	}
 	if c.ws != nil {
 		_ = c.ws.CloseNow()
