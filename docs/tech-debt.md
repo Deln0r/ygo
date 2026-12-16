@@ -875,6 +875,12 @@
 - **What:** the test uploads 8 MiB through a proxy at 2 MiB/s with a 3-second `LivenessTimeout`. Once the client has handed the last piece to the kernel, nothing counts as progress until the socket's buffer has drained through the proxy and a pong comes back; on Linux that buffer can hold a few MiB, so the drain alone can take most of the 3 seconds. On 14 Dec it dropped the connection once in CI (the Go 1.23 leg, `-race`, the whole module's tests running beside it; 10.1 s) and passed on the rerun. It passed 8 of 8 in a Linux container limited to 2 CPUs with `-race`, at the commit and at the one before (6.0-6.2 s each), and 6 of 6 on macOS under load: a timing margin, not a change in the client. The default timeout, 30 seconds, leaves the same drain plenty of room.
 - **When to address:** if it fails again: count the kernel's send buffer as pending progress, or give the test a timeout above the drain time of a full buffer at the proxy's rate.
 
+### TestClient_AwarenessBackAfterStaleConnectionEnds failed once in CI (16 Dec 2026)
+
+- **Where:** `client/awareness_renew_test.go` `TestClient_AwarenessBackAfterStaleConnectionEnds`; the server's removal of a connection's awareness clients (`releaseConn`, `sync.Conn.Disconnect`).
+- **What:** in CI's race and coverage step on main at 18c3121, b did not see client a removed within 5 seconds after a's stale connection (half-open behind a proxy, a already reconnected) was closed; every earlier step had taken 0.27 s, so it was not a slow runner. Not reproduced in 750 runs: 300 with `-race` on macOS, 300 with `-race`, coverage and `-cpu 1,2`, 300 in a Linux container limited to 2 CPUs on Go 1.27 with race and coverage; not seen in the 200 CI runs before. The change at that commit touches subdocument Loads only. The test now reports, on that timeout, a's clock for itself before and after, b's clock and state for a, and how many awareness updates b got after the close: whether the server sent no removal (b got nothing) or b did not take one.
+- **When to address:** when it fails again, from that report.
+
 ## Benchmarks
 
 ### B3.2 (Many clients set Object in shared Map) currently skipped

@@ -333,7 +333,9 @@ func TestClient_AwarenessBackAfterStaleConnectionEnds(t *testing.T) {
 	waitFor(t, "a synced", a.Synced)
 	waitFor(t, "b synced", b.Synced)
 	var bLostA atomic.Bool
+	var bUpdates atomic.Int32
 	b.Awareness().OnUpdate(func(s awareness.Summary, _ any) {
+		bUpdates.Add(1)
 		for _, id := range s.Removed {
 			if id == 69 {
 				bLostA.Store(true)
@@ -350,8 +352,24 @@ func TestClient_AwarenessBackAfterStaleConnectionEnds(t *testing.T) {
 		t.Fatal("b lost a before the stale connection ended")
 	}
 
+	bClock, _, _ := b.Awareness().Meta(69)
+	aClock, _, _ := a.Awareness().Meta(69)
+	before := bUpdates.Load()
 	proxy.closeStale()
-	waitFor(t, "the server to remove a with the stale connection", bLostA.Load)
+	deadline := time.Now().Add(5 * time.Second)
+	for !bLostA.Load() {
+		if time.Now().After(deadline) {
+			// Failed once in CI's race and coverage step (16 Dec 2026, 1 run
+			// in 200, none in 750 runs here); what each side holds tells
+			// whether the server sent no removal or b did not take it.
+			nb, _, _ := b.Awareness().Meta(69)
+			na, _, _ := a.Awareness().Meta(69)
+			t.Fatalf("timeout waiting for the server to remove a with the stale connection: "+
+				"a's clock for itself %d before the close, %d now; b's for a %d, now %d, state %q; b's awareness updates since the close: %d",
+				aClock, na, bClock, nb, b.Awareness().States()[69], bUpdates.Load()-before)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	waitFor(t, "b sees a again", func() bool { return string(b.Awareness().States()[69]) == `{"name":"a"}` })
 }
 
