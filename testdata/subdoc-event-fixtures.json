@@ -2320,6 +2320,691 @@
     "drops ",
     "state 010107002101016d016b010107010001 000001070000012105026d6b410001010001010101000107010000"
    ]
+  },
+  {
+   "name": "load-from-an-observer-before-the-removal-echo",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      }
+     ]
+    },
+    {
+     "loadFrom": {
+      "cb": "observe",
+      "key": "a"
+     }
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010101",
+     "v2": "0000000000000100000000000107010100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002101016d0162010107010101",
+   "state_v2": "0000010700000329002108056d61416d624103010100010101020076000107010100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[\"B#2\"] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "load A#1 shouldLoad false->true",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ]
+  },
+  {
+   "name": "load-from-a-subdocs-handler-before-the-removal-echo",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      }
+     ]
+    },
+    {
+     "loadFrom": {
+      "cb": "subdocs",
+      "key": "a"
+     }
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010101",
+     "v2": "0000000000000100000000000107010100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002101016d0162010107010101",
+   "state_v2": "0000010700000329002108056d61416d624103010100010101020076000107010100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[\"B#2\"] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "load A#1 shouldLoad false->true",
+    "destroy B#2",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ]
+  },
+  {
+   "name": "load-from-an-update-handler-before-the-removal-echo",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      }
+     ]
+    },
+    {
+     "loadFrom": {
+      "cb": "update",
+      "key": "a"
+     }
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010101",
+     "v2": "0000000000000100000000000107010100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002101016d0162010107010101",
+   "state_v2": "0000010700000329002108056d61416d624103010100010101020076000107010100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[\"B#2\"] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "load A#1 shouldLoad false->true",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ]
+  },
+  {
+   "name": "load-from-an-after-transaction-handler-before-the-removal-echo",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      }
+     ]
+    },
+    {
+     "loadFrom": {
+      "cb": "afterTransaction",
+      "key": "a"
+     }
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010101",
+     "v2": "0000000000000100000000000107010100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002101016d0162010107010101",
+   "state_v2": "0000010700000329002108056d61416d624103010100010101020076000107010100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[\"B#2\"] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "load A#1 shouldLoad false->true",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ]
+  },
+  {
+   "name": "load-again-from-the-subdocs-handler-of-its-report",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      }
+     ]
+    },
+    {
+     "loadAgain": {
+      "cb": "subdocs",
+      "key": "a"
+     }
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d01610141760000",
+     "v2": "000001070000012906036d6141410101010000010100760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    }
+   ],
+   "state_v1": "010107002901016d01610141760000",
+   "state_v2": "000001070000012906036d6141410101010000010100760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "--",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "load A#1 shouldLoad false->true",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "load A#1 shouldLoad true->true",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010107002901016d01610141760000 000001070000012906036d6141410101010000010100760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010107002901016d01610141760000 000001070000012906036d6141410101010000010100760000"
+   ]
+  },
+  {
+   "name": "load-again-from-an-after-transaction-handler-of-its-report",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      }
+     ]
+    },
+    {
+     "loadAgain": {
+      "cb": "afterTransaction",
+      "key": "a"
+     }
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010107002901016d01610141760000",
+     "v2": "000001070000012906036d6141410101010000010100760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    }
+   ],
+   "state_v1": "010107002901016d01610141760000",
+   "state_v2": "000001070000012906036d6141410101010000010100760000",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "--",
+    "load A#1 shouldLoad false->true",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "load A#1 shouldLoad true->true",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010107002901016d01610141760000 000001070000012906036d6141410101010000010100760000"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010107002901016d01610141760000 000001070000012906036d6141410101010000010100760000"
+   ]
+  },
+  {
+   "name": "load-from-the-destroy-handler-of-a-removed-reference",
+   "local": true,
+   "parent": {},
+   "parent_receiver": {},
+   "receiver_client": 9,
+   "undo": false,
+   "ids": true,
+   "steps": [
+    {
+     "txn": [
+      {
+       "op": "setDoc",
+       "key": "a",
+       "opts": {
+        "guid": "A",
+        "shouldLoad": false
+       }
+      },
+      {
+       "op": "setDoc",
+       "key": "b",
+       "opts": {
+        "guid": "B"
+       }
+      }
+     ]
+    },
+    {
+     "onDestroyLoad": [
+      "B#2",
+      "A#1"
+     ]
+    },
+    {
+     "txn": [
+      {
+       "op": "delete",
+       "key": "b"
+      }
+     ]
+    }
+   ],
+   "updates": [
+    {
+     "v1": "010207002901016d0161014176002901016d01620142760000",
+     "v2": "000001070000012909066d61416d62424104010100000102007600760000"
+    },
+    {
+     "v1": "0000",
+     "v2": "00000000000001000000000000"
+    },
+    {
+     "v1": "000107010101",
+     "v2": "0000000000000100000000000107010100"
+    }
+   ],
+   "state_v1": "010207002901016d0161014176002101016d0162010107010101",
+   "state_v2": "0000010700000329002108056d61416d624103010100010101020076000107010100",
+   "expected_local": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[\"B#2\"] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "subdocs added=[] removed=[] loaded=[\"A#1\"] guids=[\"A\"]",
+    "doc [\"A#1\",true,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2"
+   ],
+   "expected_remote": [
+    "--",
+    "subdocs added=[\"A#1\",\"B#2\"] removed=[] loaded=[] guids=[\"A\",\"B\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "doc [\"B#2\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=0",
+    "--",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "destroy B#2",
+    "subdocs added=[] removed=[\"B#2\"] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0 B#2=2",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ],
+   "expected_reversed": [
+    "--",
+    "drops ",
+    "--",
+    "drops ",
+    "--",
+    "subdocs added=[\"A#1\"] removed=[] loaded=[] guids=[\"A\"]",
+    "doc [\"A#1\",false,false,true,null,{\"$null\":true},true,false]",
+    "drops A#1=0",
+    "state 010207002901016d0161014176002101016d0162010107010101 0000010700000329002108056d61416d624103010100010101020076000107010100"
+   ]
   }
  ]
 }

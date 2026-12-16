@@ -382,10 +382,22 @@ func (t *TransactionMut) Collected() (own []byte, followUps [][]byte) {
 // request stays made whatever panics after it.
 func (t *TransactionMut) RequestFormatCleanup() { t.formatCleanup = true }
 
+// followUp is one entry of the follow-up queue: a transaction OpenFollowUp
+// opened, or a subdocument a Load reports in a transaction of its own,
+// which the Commit opens when the entry's turn comes. Its before-state is
+// taken then, not at the call: nothing in between moves the clocks (the
+// entries before it applied their changes when they were opened, and
+// they delete or report only; work queued with QueueUnderLock must not
+// write either), so it is yjs's before-state at the call.
+type followUp struct {
+	txn  *TransactionMut
+	load *Doc
+}
+
 // runCommit runs t's lifecycle and then its follow-ups' (see Commit).
 func (t *TransactionMut) runCommit() {
 	d := t.doc
-	// The body is over: a Load from now on reports after the follow-ups.
+	// The body is over: a Load from now on reports in a follow-up.
 	d.followMu.Lock()
 	if d.bodyTxn == t {
 		d.bodyTxn = nil
@@ -393,34 +405,15 @@ func (t *TransactionMut) runCommit() {
 	d.delivering = t
 	d.followMu.Unlock()
 	t.commitLocked()
-	// The follow-ups, in the order they were opened, as yjs cleans up
+	// The follow-ups, in the order they were queued, as yjs cleans up
 	// transactionCleanups: those opened while this transaction's
-	// observers ran (an event's delta read, ReadDelta), its format
-	// cleanup, then those their own observers open. Work an update or
+	// observers ran (an event's delta read, ReadDelta, a Load), its format
+	// cleanup, then those their own callbacks open. Work an update or
 	// subdoc handler queued (an UndoManager Clear, say) is done before
 	// each one's observers, as yjs's synchronous Clear would have done it.
 	for {
 		d.followMu.Lock()
 		if len(d.followUps) == 0 {
-			if len(d.endLoads) > 0 {
-				// A Load called while this commit was delivering: a
-				// transaction of its own, after the other follow-ups. It
-				// stays queued until that transaction committed, so a
-				// panic from ygo itself leaves it to the late queue
-				// (finishCommit).
-				sub := d.endLoads[0]
-				f := d.newLockedTxnNoQueue()
-				f.opener = t
-				f.subLoaded = []*Doc{sub}
-				d.followMu.Unlock()
-				d.runQueued(f)
-				f.commitLocked()
-				d.followMu.Lock()
-				d.endLoads[0] = nil
-				d.endLoads = d.endLoads[1:]
-				d.followMu.Unlock()
-				continue
-			}
 			// Delivered under the queue's lock, so a follow-up or a Load is
 			// either queued before this point and run, or refused (a Load
 			// then waits for the lock).
@@ -430,24 +423,46 @@ func (t *TransactionMut) runCommit() {
 			d.followMu.Unlock()
 			break
 		}
-		f := d.followUps[0]
-		d.followUps[0] = nil
+		e := d.followUps[0]
+		if e.load != nil {
+			// A Load called while this commit was delivering: a transaction
+			// of its own. The entry stays queued until that transaction
+			// committed, so a panic from ygo itself leaves it to the late
+			// queue (finishCommit).
+			f := d.newLockedTxnNoQueue()
+			f.opener = t
+			f.subLoaded = []*Doc{e.load}
+			d.followMu.Unlock()
+			d.runQueued(f)
+			f.commitLocked()
+			d.followMu.Lock()
+			d.followUps[0] = followUp{}
+			d.followUps = d.followUps[1:]
+			d.followMu.Unlock()
+			continue
+		}
+		d.followUps[0] = followUp{}
 		d.followUps = d.followUps[1:]
 		d.followMu.Unlock()
-		d.runQueued(f)
-		f.commitLocked()
+		d.runQueued(e.txn)
+		e.txn.commitLocked()
 	}
 }
 
 // finishCommit closes the follow-up queue and releases the lock, after
 // runCommit returned or panicked. A follow-up still queued means a panic
-// from ygo itself cut the commit short: it is dropped, and any later
-// OpenFollowUp is refused.
+// from ygo itself cut the commit short: a transaction is dropped, and any
+// later OpenFollowUp is refused; a Load's report (the one that was running
+// included) waits for the lock, in order.
 func (t *TransactionMut) finishCommit() {
 	d := t.doc
 	d.followMu.Lock()
-	for _, f := range d.followUps {
-		f.closed = true
+	for _, e := range d.followUps {
+		if e.load != nil {
+			d.lateLoads = append(d.lateLoads, lateEntry{sub: e.load, kind: lateLoad})
+			continue
+		}
+		e.txn.closed = true
 	}
 	d.followUps = nil
 	if d.bodyTxn == t {
@@ -456,11 +471,6 @@ func (t *TransactionMut) finishCommit() {
 	if d.delivering == t {
 		d.delivering = nil
 	}
-	// Loads a panic from ygo itself left undelivered wait for the lock.
-	for _, sub := range d.endLoads {
-		d.lateLoads = append(d.lateLoads, lateEntry{sub: sub, kind: lateLoad})
-	}
-	d.endLoads = nil
 	t.delivered.Store(true)
 	d.followMu.Unlock()
 	// No transaction is open now: the store records splits into none, so it
@@ -492,7 +502,7 @@ func OpenFollowUp(t *TransactionMut) *TransactionMut {
 	}
 	f := d.newLockedTxnNoQueue()
 	f.opener = root
-	d.followUps = append(d.followUps, f)
+	d.followUps = append(d.followUps, followUp{txn: f})
 	d.followMu.Unlock()
 	// Queued work runs outside followMu, so it may open a follow-up too.
 	d.runQueued(f)

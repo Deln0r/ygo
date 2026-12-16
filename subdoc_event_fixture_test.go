@@ -60,6 +60,19 @@ type subdocEventStep struct {
 	Ops         []subdocEventOp `json:"ops"`
 	// OnDestroyLoad: from here on, handle [0]'s 'destroy' loads handle [1].
 	OnDestroyLoad []string `json:"onDestroyLoad"`
+	// LoadFrom: the next call of a callback (Cb: "observe" on the map, or
+	// a "subdocs", "update" or "afterTransaction" handler of the writer)
+	// loads the handle under Key once and logs its ShouldLoad before and
+	// after. LoadAgain: the same on every call (up to three), then a Load
+	// of that handle outside any transaction, whose own report calls the
+	// callback first.
+	LoadFrom  *subdocLoadFrom `json:"loadFrom"`
+	LoadAgain *subdocLoadFrom `json:"loadAgain"`
+}
+
+type subdocLoadFrom struct {
+	Cb  string `json:"cb"`
+	Key string `json:"key"`
 }
 
 // labels numbers handles in the order first seen, as the generator does
@@ -300,6 +313,41 @@ func TestSubdocEvents_Fixtures(t *testing.T) {
 						t.Fatalf("no handles %v", st.OnDestroyLoad)
 					}
 					a.OnDestroy(func(*ygo.Doc) { b.Load() })
+				case st.LoadFrom != nil || st.LoadAgain != nil:
+					lf := st.LoadFrom
+					if lf == nil {
+						lf = st.LoadAgain
+					}
+					h := keyHandle(t, m, lf.Key)
+					limit := 1
+					if st.LoadAgain != nil {
+						limit = 3
+					}
+					calls := 0
+					fire := func() {
+						if calls == limit {
+							return
+						}
+						calls++
+						before := h.ShouldLoad()
+						h.Load()
+						log = append(log, fmt.Sprintf("load %s shouldLoad %v->%v", lab.label(h), before, h.ShouldLoad()))
+					}
+					switch lf.Cb {
+					case "observe":
+						m.Observe(func(*ygo.MapEvent) { fire() })
+					case "subdocs":
+						d.OnSubdocs(func(ygo.SubdocsEvent) { fire() })
+					case "update":
+						d.OnUpdate(func([]byte, any) { fire() })
+					case "afterTransaction":
+						d.OnAfterTransaction(func(*ygo.TransactionMut) { fire() })
+					default:
+						t.Fatalf("callback %q", lf.Cb)
+					}
+					if st.LoadAgain != nil {
+						h.Load()
+					}
 				case st.Load != nil:
 					sub, ok := m.GetDoc(d, *st.Load)
 					if !ok {

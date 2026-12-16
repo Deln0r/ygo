@@ -462,7 +462,11 @@ func (t *TransactionMut) SubdocsLoaded() []string {
 //     in that transaction, as yjs's load() joins an open transaction;
 //   - called while the parent's commit is delivering (from one of its
 //     observers or handlers, or from another goroutine), in a transaction
-//     after the commit's other follow-ups;
+//     that commit runs after the follow-ups queued before the call and
+//     before those queued after it, as yjs's load() opens its transaction
+//     at the call: a Load from an observer, or an after-transaction,
+//     update or OnSubdocs handler, is reported before the destroy echo of
+//     a reference that commit removed;
 //   - otherwise at once, when the parent is free, or by whoever releases
 //     the parent's lock next (a read transaction's Close, the end of a
 //     commit).
@@ -470,11 +474,14 @@ func (t *TransactionMut) SubdocsLoaded() []string {
 // In the first two cases ShouldLoad is true when Load returns; in the
 // last, once the parent's transaction committed without a callback
 // panicking (yjs sets shouldLoad after its transaction, so an OnSubdocs
-// handler of that transaction still sees false). Load never blocks and is
-// safe anywhere, inside the parent's transactions and callbacks included.
-// A callback's panic in the transaction Load runs is raised by Load (or by
-// the call that released the lock), and the subdocument is then not
-// marked, so a later Load reports it again.
+// handler of that transaction still sees false, and a Load from a
+// callback of that transaction reports the subdocument again, in a
+// transaction of its own, and marks it). Concurrent Loads from other
+// goroutines report it once. Load never blocks and is safe anywhere,
+// inside the parent's transactions and callbacks included. A callback's
+// panic in the transaction Load runs is raised by Load (or by the call
+// that released the lock), and the subdocument is then not marked, so a
+// later Load reports it again.
 func (d *Doc) Load() {
 	d.subdocsMu.Lock()
 	parent := d.owner
@@ -483,49 +490,94 @@ func (d *Doc) Load() {
 		d.subdocsMu.Unlock()
 		return
 	}
-	if d.requested {
-		// A report is on its way and sets ShouldLoad when it is made; one
-		// that fails leaves both unset, so a later Load reports again.
-		d.subdocsMu.Unlock()
+	// The goroutine's ID only where it decides: a report of an outside Load
+	// is being committed, and this may be a callback of it.
+	needID := d.requested && d.reporter != 0
+	d.subdocsMu.Unlock()
+	var me uint64
+	if needID {
+		me = goid()
+	}
+	parent.reportLoad(d, me)
+}
+
+// endReport ends the report runLateLoad committed for d: d is marked when
+// it was made, or left for a later Load to report again when a callback
+// of its transaction panicked.
+func (d *Doc) endReport(made bool) {
+	d.subdocsMu.Lock()
+	d.reporter = 0
+	if made {
+		d.shouldLoad = true
+	} else {
+		d.requested = false
+	}
+	d.subdocsMu.Unlock()
+}
+
+// reportLoad has d, the parent, report sub loaded (see Doc.Load). me is
+// the calling goroutine's ID when Load read it (0 otherwise). The check
+// and the queuing are one critical section (d's followMu, then sub's
+// subdocsMu), so a Load that finds sub requested also finds its entry.
+func (d *Doc) reportLoad(sub *Doc, me uint64) {
+	d.followMu.Lock()
+	sub.subdocsMu.Lock()
+	if sub.owner != d || sub.item == nil || sub.shouldLoad {
+		// Detached or marked since Load looked: as Load's first case.
+		sub.shouldLoad = true
+		sub.subdocsMu.Unlock()
+		d.followMu.Unlock()
 		return
 	}
-	d.requested = true
-	d.subdocsMu.Unlock()
-	parent.reportLoad(d)
-}
-
-func (d *Doc) setShouldLoad() {
-	d.subdocsMu.Lock()
-	d.shouldLoad = true
-	d.subdocsMu.Unlock()
-}
-
-func (d *Doc) clearRequested() {
-	d.subdocsMu.Lock()
-	d.requested = false
-	d.subdocsMu.Unlock()
-}
-
-// reportLoad has d, the parent, report sub loaded (see Doc.Load).
-func (d *Doc) reportLoad(sub *Doc) {
-	d.followMu.Lock()
+	if sub.requested {
+		switch {
+		case me != 0 && me == sub.reporter && d.delivering != nil:
+			// A callback of the commit of sub's own report (an outside
+			// Load's): yjs's shouldLoad is still false there, so its load()
+			// reports again, in a transaction after the ones already queued.
+		case d.delivering != nil && d.takeLateLoad(sub):
+			// Queued for the lock by a Load that found it held with no
+			// transaction open: reported here, at this call, instead.
+		default:
+			// A report is on its way: once, however many goroutines Load.
+			sub.subdocsMu.Unlock()
+			d.followMu.Unlock()
+			return
+		}
+	}
+	sub.requested = true
 	if t := d.bodyTxn; t != nil {
 		t.subLoaded = addDoc(t.subLoaded, sub)
+		sub.shouldLoad = true
+		sub.subdocsMu.Unlock()
 		d.followMu.Unlock()
-		sub.setShouldLoad()
 		return
 	}
 	if d.delivering != nil {
-		d.endLoads = append(d.endLoads, sub)
+		d.followUps = append(d.followUps, followUp{load: sub})
+		sub.shouldLoad = true
+		sub.subdocsMu.Unlock()
 		d.followMu.Unlock()
-		sub.setShouldLoad()
 		return
 	}
 	d.lateLoads = append(d.lateLoads, lateEntry{sub: sub, kind: lateLoad})
+	sub.subdocsMu.Unlock()
 	d.followMu.Unlock()
 	if v, ok := d.drainLateLoads(); ok {
 		panic(v)
 	}
+}
+
+// takeLateLoad removes sub's Load from d's late queue and reports whether
+// it was there. Called with followMu held.
+func (d *Doc) takeLateLoad(sub *Doc) bool {
+	for i, e := range d.lateLoads {
+		if e.kind == lateLoad && e.sub == sub {
+			d.lateLoads = slices.Delete(d.lateLoads, i, i+1)
+			return true
+		}
+	}
+	return false
 }
 
 // drainLateLoads runs, in order, the work that found the lock taken (Loads
@@ -564,11 +616,21 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 				if n == 0 {
 					return
 				}
+				if testDrainHook != nil {
+					testDrainHook()
+				}
 				if !d.mu.TryLock() {
 					blocked = true
 					return
 				}
 				d.followMu.Lock()
+				if len(d.lateLoads) == 0 {
+					// A Load during a commit took the entry since the
+					// length was read (reportLoad): look again.
+					d.followMu.Unlock()
+					d.mu.Unlock()
+					return
+				}
 				e := d.lateLoads[0]
 				d.lateLoads[0] = lateEntry{}
 				d.lateLoads = d.lateLoads[1:]
@@ -631,6 +693,9 @@ func (d *Doc) drainLateLoads() (v any, ok bool) {
 // unrequested, so a later Load reports it, runs the Loads still queued,
 // and goes on.
 func (d *Doc) runLateLoad(sub *Doc) (v any, ok bool) {
+	// Read before the transaction opens (goid never panics; 0 when it
+	// cannot read the ID, which leaves a callback's Load deduplicated).
+	me := goid()
 	t := d.openLocked(func() {
 		d.followMu.Lock()
 		d.lateLoads = append([]lateEntry{{sub: sub, kind: lateLoad}}, d.lateLoads...)
@@ -639,22 +704,27 @@ func (d *Doc) runLateLoad(sub *Doc) (v any, ok bool) {
 	done := false
 	defer func() {
 		if !done {
-			sub.clearRequested()
+			sub.endReport(false)
 			d.drainLateLoads()
 		}
 	}()
 	d.followMu.Lock()
 	t.subLoaded = addDoc(t.subLoaded, sub)
 	d.followMu.Unlock()
+	// A Load on this goroutine while the commit runs is from one of its
+	// callbacks: it reports again, as yjs's does (Doc.Load).
+	sub.subdocsMu.Lock()
+	sub.reporter = me
+	sub.subdocsMu.Unlock()
 	v, ok = t.commitHeld(false)
 	done = true
-	if ok {
-		sub.clearRequested()
-	} else {
-		sub.setShouldLoad()
-	}
+	sub.endReport(!ok)
 	return v, ok
 }
+
+// testDrainHook, set by tests only, runs in drainLateLoads between
+// reading the queue's length and taking the lock.
+var testDrainHook func()
 
 // releaseDrain drains the late Loads after a lock release and raises a
 // callback panic of theirs; for the release sites that return nothing.

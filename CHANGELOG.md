@@ -21,8 +21,12 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+**Upgrade impact:** two orders of subdocument events change to yjs's, listed under Fixed: a `Load` from a callback of the parent's commit is reported before that commit's destroy echo, where it came after; and a handler of an outside `Load`'s report that calls `Load` on the same subdocument now gets a second report, where it got none. An application that starts a sync per reported load and loads from that handler should check the second report.
+
 ### Fixed
 
+- **A `Load` from a callback of the parent's commit was reported after everything else that commit ran.** yjs's `load()` opens its transaction at the call. ygo reported it after every transaction the commit ran after its own, so a `Load` from an observer, or from an after-transaction, update or `OnSubdocs` handler, came after the destroy echo of a reference that commit removed; it now comes in its place, after the transactions queued before the call and before those queued after it. Checked against yjs 13.6.33 by 5 new subdocument event scenarios.
+- **A `Load` from a callback of its own report did not report again.** An outside `Load` marks the subdocument (`ShouldLoad`) once its report has committed, as yjs sets `shouldLoad` after its transaction; a `Load` of the same subdocument from a handler of that report found the report on its way and did nothing, and `ShouldLoad` stayed false there. yjs reports it a second time, and marks it at that call. ygo does too now (2 new scenarios); a `Load` from another goroutine at that moment is still reported once.
 - **server: a Hocuspocus client could get `Shutdown` or `CloseDocument` as a dropped connection with no close code.** The goroutine that closes the socket with 1001 is not the session's own. When the session finished first (its key's load ended with the shutdown, or it read a frame after the close was decided), its last step cut the socket before the close frame went out, and the client saw the connection drop (a browser reports 1006). A shutdown test saw it in 5 runs out of 3000. The session's last step now waits for that close. A provider reconnected either way.
 
 ## [1.73.0] - 2026-12-16

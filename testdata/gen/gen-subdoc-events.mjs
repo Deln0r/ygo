@@ -67,6 +67,14 @@ const subTxn = (path, ...ops) => ({ subTxn: path, ops });
 const destroyLoadingAdded = (...path) => ({ destroy: path, loadAdded: true });
 // From the next step on, the 'destroy' of handle a calls load() on handle b.
 const onDestroyLoad = (a, b) => ({ onDestroyLoad: [a, b] });
+// The next call of a callback on the writer (cb: "observe" on the map,
+// or a 'subdocs', 'update' or 'afterTransaction' handler) calls load()
+// on the handle under key once, and logs its shouldLoad before and after.
+const loadFrom = (cb, key) => ({ loadFrom: { cb, key } });
+// load() on the handle under key, outside any transaction, with such a
+// callback, which its own report's transaction calls first; this one
+// loads and logs on every call (up to three), so a third report shows.
+const loadAgain = (cb, key) => ({ loadAgain: { cb, key } });
 
 const scenarios = [
   { name: "local-add-default", local: true, steps: [txn(setDoc("k", { guid: "s1" }))] },
@@ -113,6 +121,23 @@ const scenarios = [
   // deferred sibling of its parent: the Load is reported at once, before
   // the parent's own replacement report.
   { name: "load-from-a-destroy-handler-inside-a-cascade", local: true, ids: true, steps: [txn(setDoc("k", { guid: "S" })), subTxn(["k"], setDoc("c", { guid: "C" }), setDoc("d", { guid: "D", shouldLoad: false })), subTxn(["k", "c"], setDoc("g", { guid: "G" })), onDestroyLoad("G#4", "D#3"), txn(del("k"))] },
+  // A load() from a callback of the parent's commit opens its transaction
+  // at the call, so the report comes before the destroy echo of the
+  // reference that commit removed, whichever callback calls it.
+  ...["observe", "subdocs", "update", "afterTransaction"].map((cb) => ({
+    name: `load-from-${{ observe: "an-observer", subdocs: "a-subdocs-handler", update: "an-update-handler", afterTransaction: "an-after-transaction-handler" }[cb]}-before-the-removal-echo`,
+    local: true,
+    ids: true,
+    steps: [txn(setDoc("a", { guid: "A", shouldLoad: false }), setDoc("b", { guid: "B" })), loadFrom(cb, "a"), txn(del("b"))],
+  })),
+  // An outside load() sets shouldLoad after its transaction's cleanup: a
+  // load() of the same handle from a callback of that cleanup reports it
+  // again, and sets shouldLoad, so there is no third.
+  { name: "load-again-from-the-subdocs-handler-of-its-report", local: true, ids: true, steps: [txn(setDoc("a", { guid: "A", shouldLoad: false })), loadAgain("subdocs", "a")] },
+  { name: "load-again-from-an-after-transaction-handler-of-its-report", local: true, ids: true, steps: [txn(setDoc("a", { guid: "A", shouldLoad: false })), loadAgain("afterTransaction", "a")] },
+  // A removed reference's destroy opens its echo before its 'destroy'
+  // handlers run, so a load() from one is reported after the echo.
+  { name: "load-from-the-destroy-handler-of-a-removed-reference", local: true, ids: true, steps: [txn(setDoc("a", { guid: "A", shouldLoad: false }), setDoc("b", { guid: "B" })), onDestroyLoad("B#2", "A#1"), txn(del("b"))] },
 ];
 // setDoc's third argument (raw) replaces the options a reference is
 // written with, to send keys yjs reads but never writes.
@@ -237,6 +262,20 @@ const out = scenarios.map((sc) => {
     } else if (st.onDestroyLoad) {
       const [a, b] = st.onDestroyLoad;
       byLabel.get(a).on("destroy", () => byLabel.get(b).load());
+    } else if (st.loadFrom || st.loadAgain) {
+      const { cb, key } = st.loadFrom ?? st.loadAgain;
+      const h = m.get(key);
+      let calls = 0;
+      const fire = () => {
+        if (calls === (st.loadAgain ? 3 : 1)) return;
+        calls++;
+        const before = h.shouldLoad;
+        h.load();
+        local.push(`load ${label(h)} shouldLoad ${before}->${h.shouldLoad}`);
+      };
+      if (cb === "observe") m.observe(fire);
+      else w.on(cb, fire);
+      if (st.loadAgain) h.load();
     } else if (st.load !== undefined) {
       m.get(st.load).load();
     } else if (st.undo) {

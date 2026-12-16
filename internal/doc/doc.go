@@ -102,9 +102,10 @@ type Doc struct {
 	clientID atomic.Uint64
 	// clientIDBits is the width of the random IDs it draws (32..53).
 	clientIDBits int
-	// followUps are the transactions the running Commit has yet to run
-	// (OpenFollowUp), under the write lock and followMu.
-	followUps    []*TransactionMut
+	// followUps is what the running Commit has yet to run, in the order it
+	// was queued (OpenFollowUp, and a Load called while it delivers), under
+	// the write lock and followMu.
+	followUps    []followUp
 	followMu     sync.Mutex
 	guid         string
 	store        *store.BlockStore
@@ -117,8 +118,9 @@ type Doc struct {
 	// document's own state as a subdocument (shouldLoad, requested,
 	// owner, item, destroyed, collection). It is not the doc lock, which a
 	// transaction holds while it integrates a reference. Lock order:
-	// a parent's mu, then a handle's subdocsMu; a parent's followMu is
-	// never taken while a handle's subdocsMu is held.
+	// a parent's mu, then a handle's subdocsMu; a parent's followMu, then a
+	// handle's subdocsMu (a Load's report); a parent's followMu is never
+	// taken while a handle's subdocsMu is held.
 	subdocsMu sync.Mutex
 	// subdocList holds the handles of the subdocuments referenced from
 	// this document, in the order yjs's doc.subdocs Set gets them (added
@@ -133,9 +135,16 @@ type Doc struct {
 	// NewDocWithOptions without DeferLoad, and for a subdocument handle
 	// when its reference asks for autoLoad or someone called Load.
 	shouldLoad bool
-	// requested is set when a Load decided to report this subdocument to
-	// its parent, so concurrent Loads report it once.
+	// requested is set when a Load queued this subdocument's report with
+	// its parent (with the parent's followMu held, as the entry was
+	// queued), so concurrent Loads report it once.
 	requested bool
+	// reporter is the ID of the goroutine committing this subdocument's
+	// report for a Load made outside the parent's transactions (runLateLoad),
+	// while it does (0: none). A Load on that goroutine, from a callback of
+	// that commit, reports again, as yjs's does before its shouldLoad is
+	// set; a Load on any other goroutine is deduplicated.
+	reporter uint64
 	// autoLoad, meta and metaOrder are the subdocument options written in
 	// a reference to this document (yjs autoLoad and meta).
 	autoLoad  bool
@@ -164,13 +173,12 @@ type Doc struct {
 
 	// Load state, guarded by followMu: the write transaction whose body
 	// is open (bodyTxn), the transaction whose commit is delivering
-	// (delivering), the Loads to report after the commit's follow-ups
-	// (endLoads), and the work waiting for the lock (lateLoads): Loads of
-	// subdocuments to report, destroys of subdocuments to report, and the
-	// finish of this document's own destroy, in order.
+	// (delivering; a Load then queues its report in followUps), and the
+	// work waiting for the lock (lateLoads): Loads of subdocuments to
+	// report, destroys of subdocuments to report, and the finish of this
+	// document's own destroy, in order.
 	bodyTxn    *TransactionMut
 	delivering *TransactionMut
-	endLoads   []*Doc
 	lateLoads  []lateEntry
 	// lateDrainTok is the token of the goroutine running lateLoads (0:
 	// none); lateDrainSeq numbers the tokens.

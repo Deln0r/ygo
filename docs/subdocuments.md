@@ -115,6 +115,20 @@ The replica's handle is marked to load because the reference has
 `AutoLoad`; without it, the provider loads it when the application asks
 (`Doc.Load`, which makes the parent report it loaded).
 
+`Load` reports where yjs's `load()` does. Inside a write transaction of
+the parent it joins it. From a callback of the parent's commit (an
+observer, an after-transaction, update, `OnSubdocs` or `OnDestroy`
+handler) it is reported in a transaction of its own, which the commit
+runs after the transactions queued before the call and before those
+queued after it: from an observer or an after-transaction, update or
+`OnSubdocs` handler, before the destroy echo of a reference that commit
+removed. Anywhere else it is reported at once, or when the parent's lock
+is released.
+`ShouldLoad` stays false until such an outside report has committed, so
+a handler of that report that calls `Load` on the same subdocument gets
+a second report, as in yjs; `Load` calls from other goroutines at that
+moment are reported once.
+
 ## Destroying one
 
 `Doc.Destroy` is yjs's `destroy()`: the handle is marked destroyed, its
