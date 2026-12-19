@@ -67,6 +67,8 @@ The API reference is on
 
 ## About the project
 
+- [Features in detail](features.md): how far each part goes, what it needs
+  and where it stops; goals and non-goals.
 - [Design](../DESIGN.md), [benchmarks](../BENCHMARKS.md) and the
   [changelog](../CHANGELOG.md), with an upgrade note on every release
   that changes what a running deployment does.

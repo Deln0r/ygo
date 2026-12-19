@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Documentation
+
+- The README is shorter: what ygo is for, who uses it, and a server and a Go program to start from. The detailed feature list, the goals and the non-goals moved to [docs/features.md](docs/features.md).
+
 ## [1.74.0] - 2026-12-16
 
 One release for subdocument Loads, which now report where yjs's `load()` does, and for the server's close of a Hocuspocus socket: `gomobile/v1.74.0` and `cmd/yserve/v1.74.0` require core v1.74.0, so the mobile SDK and the yserve binary carry both.
