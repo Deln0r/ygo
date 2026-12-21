@@ -11,7 +11,7 @@
     "@hocuspocus/extension-webhook": "4.10.0",
     "@hocuspocus/transformer": "4.10.0",
     "@tiptap/core": "3.35.2",
-    "@tiptap/pm": "3.35.2",
+    "@tiptap/pm": "3.35.3",
     "@tiptap/starter-kit": "3.35.2",
     "lib0": "0.2.121",
     "prosemirror-model": "1.25.13",
