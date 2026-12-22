@@ -1113,16 +1113,25 @@ func (st *docState) stopBackplane() {
 
 // deliverBackplane applies a Backplane message to state unless the server
 // let state go (bpStopped). A call that read the flag before it was set
-// still applies: the server does not wait for deliveries in flight, as an
-// eviction can run inside one (a hook or observer closing the document).
+// still applies, with its follow-ups: the server does not wait for
+// deliveries in flight, as an eviction can run inside one (a hook or
+// observer closing the document), and the follow-ups are real changes
+// (docs/tech-debt.md).
 func (s *Server) deliverBackplane(state *docState, update []byte, logf logFunc) {
 	s.backplaneDelivery(func() {
 		if state.bpStopped.Load() {
 			return
 		}
+		if testAfterDeliveryCheck != nil {
+			testAfterDeliveryCheck(state)
+		}
 		s.applyBackplaneMessage(state, update, logf)
 	})
 }
+
+// testAfterDeliveryCheck, set by tests only, runs in deliverBackplane
+// between the stop check and the apply.
+var testAfterDeliveryCheck func(*docState)
 
 func (s *Server) backplaneDelivery(apply func()) {
 	if !s.bpCallbacks.tryAdd() {
