@@ -21,6 +21,10 @@ listed in the core's entries.
 
 ## [Unreleased]
 
+### Infrastructure
+
+- **Dependencies** (Dependabot #41-#45, #47): coder/websocket 1.8.17 in `cmd/yserve` and `gomobile`, nats-server 2.15.4 in the NATS backplane's tests, and tiptap 3.35.3 and prosemirror-view 1.44.4 in the webhook fixture generator (the fixtures are unchanged). mautrix 0.34.0 (#46) is not taken: it imports `encoding/json/v2`, which Go 1.26 builds only with `GOEXPERIMENT=jsonv2`, and the Matrix transport needs Go 1.26 (docs/tech-debt.md).
+
 ### Documentation
 
 - The README is shorter: what ygo is for, who uses it, and a server and a Go program to start from. The detailed feature list, the goals and the non-goals moved to [docs/features.md](docs/features.md).

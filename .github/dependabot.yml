@@ -16,6 +16,11 @@ updates:
     ignore:
       - dependency-name: "github.com/Deln0r/ygo"
       - dependency-name: "github.com/Deln0r/ygo/*"
+      # mautrix 0.34.0 imports encoding/json/v2, which Go 1.26 builds only
+      # with GOEXPERIMENT=jsonv2, and the Matrix transport needs Go 1.26
+      # (docs/tech-debt.md). Lift with its Go floor.
+      - dependency-name: "maunium.net/go/mautrix"
+        versions: [">= 0.34.0"]
     schedule:
       interval: weekly
       day: monday

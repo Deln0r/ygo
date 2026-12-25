@@ -134,6 +134,12 @@
 - **Resolved by:** int64 forms of each (`NewDocWithClientID64`, `Doc.ClientID64`, `NewAwarenessWithClientID64`, `Awareness.ClientID64`, `Client.ClientID64`); a client ID a JavaScript peer reads has at most 53 bits.
 - **Remaining:** the uint64 forms stay Go-only (gomobile/bind-skips.txt). The getters give -1 for an ID above 2^63-1, which only those Go-only constructors make. The Swift initializers gobind makes from the constructors return nil without the error's text; the function forms report it.
 
+### The Matrix transport's Go 1.26 floor holds mautrix at 0.33.0 (checked 25 Dec 2026)
+
+- **Where:** `integration/matrix/go.mod`, `.github/dependabot.yml`.
+- **What:** mautrix 0.34.0 declares Go 1.26 but imports `encoding/json/v2` and `encoding/json/jsontext` with no build constraint; Go 1.26 builds those only with `GOEXPERIMENT=jsonv2` (Go 1.27 has them). With it, the transport stops building for a user on Go 1.26, which its go.mod allows; CI passed on the update only because it runs Go 1.27. The module stays on 0.33.0, and Dependabot ignores 0.34.0 and later.
+- **When to address:** when the transport's Go floor goes to 1.27 (a maintainer's decision), or when a mautrix release builds on Go 1.26 again.
+
 ### The core's Go 1.23 floor holds coder/websocket at 1.8.15
 
 - **Where:** `go.mod` (core), `.github/dependabot.yml`.

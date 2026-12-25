@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/Deln0r/ygo v1.74.0
 	github.com/Deln0r/ygo/persist/sqlite v1.72.0
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 )
 
 require (
