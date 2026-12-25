@@ -19,7 +19,7 @@ Try the [live demo](https://ygo.deln0r.com) in two browser tabs: a stock JavaScr
 
 Projects whose public code uses ygo:
 
-- [Orbit](https://github.com/coollabsio/orbit), a self-hosted team workspace: collaborative docs in its Go server, on a patched copy of v1.61.0.
+- [Orbit](https://github.com/coollabsio/orbit), a self-hosted team workspace: collaborative docs in its Go server.
 - [FeatherWings](https://github.com/MythicalLTD/FeatherWings), the node daemon of the FeatherPanel game server panel: collaborative file editing.
 - [FydeOS Notes server](https://github.com/FydeOS/fydeos-notes-server), the self-hosted backend of a notes and whiteboard app: its Yjs documents.
 - [molecule](https://github.com/molecule-dev/molecule), building blocks for web and mobile apps: the Yjs collaboration package for Go backends.
