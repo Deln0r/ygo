@@ -125,7 +125,7 @@ func bodyFixture(t *testing.T, f *fixtures, name string) struct {
 }
 
 // TestBodies_Extension: the change, connect and disconnect bodies equal
-// what @hocuspocus/extension-webhook 4.10.0 sends for the same document,
+// what @hocuspocus/extension-webhook 4.11.0 sends for the same document,
 // context and request, and they are signed as it signs: where every key
 // order is defined (connect), the body and its signature byte for byte.
 func TestBodies_Extension(t *testing.T) {

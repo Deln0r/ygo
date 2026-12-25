@@ -8,7 +8,7 @@
 //   - headers: raw HTTP requests parsed by Node's http server: req.headers
 //     (what Hocuspocus 2 and 3 pass as requestHeaders) and the parameters
 //     Hocuspocus 4's getParameters gives for the URL.
-//   - bodies: @hocuspocus/extension-webhook 4.10.0 run against a local
+//   - bodies: @hocuspocus/extension-webhook 4.11.0 run against a local
 //     receiver: each request's body and signature header.
 //   - debounce: the extension's own debounce run on a virtual clock: when
 //     each window is sent for a list of call times.
@@ -837,7 +837,7 @@ toYdocCase('null node', 'starterkit', 'default', JSON.stringify({ type: 'doc', c
 process.stdout.write(JSON.stringify({
   yjs: '13.6.33',
   yProsemirror: '1.3.7',
-  hocuspocusWebhook: '4.10.0',
+  hocuspocusWebhook: '4.11.0',
   secret,
   context: JSON.stringify(context),
   bodyState: hex(bodyState),
