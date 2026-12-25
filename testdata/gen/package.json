@@ -8,7 +8,7 @@
     "gen": "node gen-lib0.mjs"
   },
   "dependencies": {
-    "@hocuspocus/extension-webhook": "4.10.0",
+    "@hocuspocus/extension-webhook": "4.11.0",
     "@hocuspocus/transformer": "4.10.0",
     "@tiptap/core": "3.35.3",
     "@tiptap/pm": "3.35.3",
